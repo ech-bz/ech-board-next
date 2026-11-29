@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::net::IpAddr;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use actix_multipart::form::bytes::Bytes as MultipartBytes;
 use actix_multipart::form::tempfile::TempFile;
@@ -13,15 +13,16 @@ use futures_util::future::try_join_all;
 use futures_util::stream::{self, StreamExt as _, TryStreamExt as _};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
+use tokio::time::{self, MissedTickBehavior};
 use tracing::Instrument;
 
 use ech_board_entity::{Entity, Stored};
+use ech_board_program::component::bans::Ban;
 use ech_board_program::context::Tripcode;
 use ech_board_program::context::UserRequests;
 use ech_board_program::entity::{
     Board, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta, ThreadPage,
 };
-use ech_board_program::component::bans::Ban;
 use ech_board_program::types::{Esid, Hash};
 use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
@@ -204,26 +205,32 @@ async fn sse_board(
 
 fn events(app: &App, subscription: Subscription) -> HttpResponse {
     let receiver = app.hub.subscribe();
+    let period = Duration::from_secs(15);
+    let mut heartbeat = time::interval_at(time::Instant::now() + period, period);
+    heartbeat.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let body = stream::unfold(
-        (receiver, subscription),
-        |(mut receiver, subscription)| async move {
-            loop {
-                match receiver.recv().await {
-                    Ok(event) => {
-                        if !visible(&subscription, &event) {
-                            continue;
+        (receiver, subscription, heartbeat),
+        |(mut receiver, subscription, mut heartbeat)| async move {
+            let chunk = loop {
+                tokio::select! {
+                    _ = heartbeat.tick() => break web::Bytes::from_static(b": heartbeat\n\n"),
+                    event = receiver.recv() => match event {
+                        Ok(event) => {
+                            if !visible(&subscription, &event) {
+                                continue;
+                            }
+                            let data = serde_json::to_string(&event).ok()?;
+                            break web::Bytes::from(format!("event: append\ndata: {data}\n\n"));
                         }
-                        let data = serde_json::to_string(&event).ok()?;
-                        let chunk = web::Bytes::from(format!("event: append\ndata: {data}\n\n"));
-                        return Some((
-                            Ok::<web::Bytes, actix_web::Error>(chunk),
-                            (receiver, subscription),
-                        ));
+                        Err(broadcast::error::RecvError::Lagged(_)) => return None,
+                        Err(broadcast::error::RecvError::Closed) => return None,
                     }
-                    Err(broadcast::error::RecvError::Lagged(_)) => return None,
-                    Err(broadcast::error::RecvError::Closed) => return None,
                 }
-            }
+            };
+            Some((
+                Ok::<web::Bytes, actix_web::Error>(chunk),
+                (receiver, subscription, heartbeat),
+            ))
         },
     );
     let ready = format!(
