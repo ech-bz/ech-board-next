@@ -8,7 +8,6 @@ use ech_board_program::entity::Forum as ForumEntity;
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
 use ech_db_protocol::error::Reject;
-use ech_db_protocol::hash::Blake2b256;
 use ech_db_protocol::id::{Root, Txid};
 use ech_db_protocol::value::{Author, Call, Esid, Program, Record, Request, Tx, UserPart};
 use ech_db_sdk::Domain;
@@ -362,31 +361,6 @@ impl Forum {
             call: Call {
                 program: Program::Txid(self.program),
                 function: function.to_string(),
-                args,
-            },
-            author: Author::Server,
-        }
-    }
-
-    pub fn import_part(
-        &self,
-        function: String,
-        args: Vec<u8>,
-        country: Option<u32>,
-        trip: Option<Tripcode>,
-        source: [u8; 32],
-    ) -> UserPart {
-        UserPart {
-            nonce: Blake2b256::hash(&[function.as_bytes(), args.as_slice(), &source]),
-            ctx: UserRequests {
-                geo: country.is_some(),
-                trip: trip.is_some(),
-                postcount: false,
-            }
-            .encode(),
-            call: Call {
-                program: Program::Txid(self.program),
-                function,
                 args,
             },
             author: Author::Server,

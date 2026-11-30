@@ -18,7 +18,6 @@ use tracing::Instrument;
 
 use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
-use ech_board_program::context::Tripcode;
 use ech_board_program::context::UserRequests;
 use ech_board_program::entity::{
     Board, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta, ThreadPage,
@@ -97,27 +96,6 @@ struct SubmitForm {
     signed: Vec<MultipartBytes>,
     blob: Vec<TempFile>,
     trip: Vec<Text<String>>,
-}
-
-#[derive(MultipartForm)]
-struct ImportForm {
-    request: MultipartBytes,
-    blob: Vec<TempFile>,
-}
-
-#[derive(MultipartForm)]
-struct ImportBatchForm {
-    requests: MultipartBytes,
-}
-
-#[derive(Deserialize, Serialize)]
-struct ImportRequest {
-    function: String,
-    args: Vec<u8>,
-    time: u64,
-    country: Option<u32>,
-    trip: Option<Tripcode>,
-    source: [u8; 32],
 }
 
 #[derive(Deserialize)]
@@ -302,72 +280,6 @@ fn decode_signed(parts: &[MultipartBytes]) -> Result<Vec<Signed>, DomainError> {
         .iter()
         .map(|part| from_bytes(&part.data).map_err(Into::into))
         .collect()
-}
-
-async fn import_admin(
-    app: web::Data<App>,
-    form: MultipartForm<ImportForm>,
-) -> Result<HttpResponse, DomainError> {
-    let request: ImportRequest = from_bytes(&form.request.data)?;
-    let user = app.forum.import_part(
-        request.function,
-        request.args,
-        request.country,
-        request.trip.clone(),
-        request.source,
-    );
-    submit_content(&app, &form.blob, &[user.clone()], &[false]).await?;
-    let mut outputs = app
-        .forum
-        .append_at(
-            vec![Submission {
-                user,
-                decryptions: Vec::new(),
-                country: request.country,
-                trip: request.trip,
-            }],
-            request.time,
-        )
-        .await?;
-    Ok(HttpResponse::Ok()
-        .content_type(CONTENT_TYPE)
-        .body(outputs.remove(0).result))
-}
-
-async fn import_batch_admin(
-    app: web::Data<App>,
-    form: MultipartForm<ImportBatchForm>,
-) -> Result<HttpResponse, DomainError> {
-    let requests: Vec<ImportRequest> = from_bytes(&form.requests.data)?;
-    let mut entries = Vec::with_capacity(requests.len());
-    for request in requests {
-        let user = app.forum.import_part(
-            request.function,
-            request.args,
-            request.country,
-            request.trip.clone(),
-            request.source,
-        );
-        entries.push((
-            Submission {
-                user,
-                decryptions: Vec::new(),
-                country: request.country,
-                trip: request.trip,
-            },
-            request.time,
-        ));
-    }
-    let results = app
-        .forum
-        .append_each(entries)
-        .await?
-        .into_iter()
-        .map(|output| output.result)
-        .collect::<Vec<_>>();
-    Ok(HttpResponse::Ok()
-        .content_type(CONTENT_TYPE)
-        .body(bcs::to_bytes(&results)?))
 }
 
 async fn submit_core(
@@ -738,8 +650,6 @@ pub fn admin_routes(config: &mut web::ServiceConfig) {
         .app_data(web::PayloadConfig::new(BODY_LIMIT))
         .app_data(MultipartFormConfig::default().total_limit(BODY_LIMIT))
         .route("/api/submit", web::post().to(submit_admin))
-        .route("/api/import", web::post().to(import_admin))
-        .route("/api/import/batch", web::post().to(import_batch_admin))
         .route("/api/query", web::post().to(query_admin))
         .route("/moderators", web::get().to(admin_moderators))
         .route("/moderators", web::post().to(admin_add_moderator))
