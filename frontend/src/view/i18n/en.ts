@@ -74,6 +74,7 @@ export const en: Dict = {
   'error.ReactionRequiresPost': 'Reactions are available after first post',
   'error.PowRequired': 'Insufficient proof of work',
   'error.NotEnoughPosts': 'This thread requires more posts by the author',
+  'error.MediaRequiresPost': 'Media is available after your first post on the board',
   'error.NoChange': 'No change',
   'error.InvalidBoardSlug': 'Invalid board slug',
   'error.InvalidBumpLimit': 'Invalid bump limit',

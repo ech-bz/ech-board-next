@@ -72,6 +72,7 @@ export const ru = {
   'error.ReactionRequiresPost': 'Реакции доступны после первого поста',
   'error.PowRequired': 'Недостаточно выполнена работа над nonce',
   'error.NotEnoughPosts': 'Для постинга в этот тред нужно больше постов',
+  'error.MediaRequiresPost': 'Медиа доступны после первого поста на доске',
   'error.NoChange': 'Изменений нет',
   'error.InvalidBoardSlug': 'Некорректный адрес доски',
   'error.InvalidBumpLimit': 'Некорректный бамп-лимит',

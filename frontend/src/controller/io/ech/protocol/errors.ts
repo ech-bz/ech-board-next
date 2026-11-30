@@ -64,6 +64,7 @@ export const ForumErrorSchema = bcs.enum('ForumError', {
   ReactionRequiresPost: null,
   PowRequired: null,
   NotEnoughPosts: null,
+  MediaRequiresPost: null,
 })
 
 export type ForumError = typeof ForumErrorSchema.$inferType
