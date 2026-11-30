@@ -175,6 +175,8 @@ export const ru = {
   'settings.user.lastPost': 'Последний пост',
   'settings.user.lastReaction': 'Последняя реакция',
   'settings.user.genesis': 'Первая транзакция',
+  'settings.user.boards': 'По доскам',
+  'settings.user.boardCounts': '{posts} постов, {threads} тредов',
   'settings.user.never': 'не было',
   'settings.copy': 'Скопировать',
   'settings.copied': 'скопировано',

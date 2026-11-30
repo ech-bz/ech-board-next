@@ -3,7 +3,7 @@ import type { BoardEntity, ForumEntity, PostEntity, ThreadEntity, UserEntity } f
 export function postValue(entity: PostEntity) {
   switch (entity.value.$kind) {
     case 'V1': return entity.value.V1
-    default: throw new Error(`Unsupported post version: ${entity.value.$kind}`)
+    default: throw new Error('Unsupported post version')
   }
 }
 
@@ -31,8 +31,9 @@ export function forumValue(entity: ForumEntity) {
 
 export function userValue(entity: UserEntity) {
   switch (entity.value.$kind) {
-    case 'V1': return entity.value.V1
-    default: throw new Error(`Unsupported user version: ${entity.value.$kind}`)
+    case 'V1': return { last_post: entity.value.V1.last_post, last_reaction: entity.value.V1.last_reaction, board_counters: new Map() }
+    case 'V2': return entity.value.V2
+    default: throw new Error('Unsupported user version')
   }
 }
 

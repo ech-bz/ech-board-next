@@ -1,6 +1,6 @@
 import { blake2b } from '@noble/hashes/blake2'
-import { requestsPostcount } from '../../model/content/requests'
 import { describeError } from '../../model/errors'
+import { requestsPostcount } from '../../model/content/requests'
 import type { RoleOption } from '../../model/rules/roles'
 import type { ComposerDraft } from '../../model/state/composer'
 import type { ForumState } from '../../model/state/forum'

@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority'
-import { createEffect, createSignal, Show, type JSX } from 'solid-js'
+import { createEffect, createSignal, For, Show, type JSX } from 'solid-js'
 import type { UserViewData } from '../../controller/forumGateway'
 import { useForumController, useForumModel } from '../bindings/forum'
 import { useEntityActions } from '../entityActions'
@@ -70,6 +70,18 @@ export function UserView() {
                   {short(user().genesis)}
                 </button>
               </Row>
+              <Show when={user().boardCounters.length > 0}>
+                <div class={titleVariants()}>{t('settings.user.boards')}</div>
+                <For each={user().boardCounters}>
+                  {(board) => (
+                    <Row label={`/${board.slug}/`}>
+                      <span class={valueVariants()}>
+                        {t('settings.user.boardCounts', { posts: board.posts.toLocaleString(), threads: board.threads.toLocaleString() })}
+                      </span>
+                    </Row>
+                  )}
+                </For>
+              </Show>
             </div>
           )}
           </Show>

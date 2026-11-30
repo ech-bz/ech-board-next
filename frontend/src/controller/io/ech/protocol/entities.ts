@@ -144,7 +144,18 @@ const UserV1Schema = struct('UserV1', {
   last_reaction: bcs.u64(),
 })
 
-export const UserEntitySchema = entity(bcs.bytes(32), enumeration('User', { V1: UserV1Schema }))
+const BoardCountersSchema = struct('BoardCounters', {
+  posts: bcs.u64(),
+  threads: bcs.u64(),
+})
+
+const UserV2Schema = struct('UserV2', {
+  last_post: bcs.u64(),
+  last_reaction: bcs.u64(),
+  board_counters: bcs.map(bcs.string(), BoardCountersSchema),
+})
+
+export const UserEntitySchema = entity(bcs.bytes(32), enumeration('User', { V1: UserV1Schema, V2: UserV2Schema }))
 export type UserEntity = typeof UserEntitySchema.$inferType
 
 export const HistoryPageSchema = struct('HistoryPage', {

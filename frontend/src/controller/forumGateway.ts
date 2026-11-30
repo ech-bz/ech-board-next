@@ -54,6 +54,7 @@ export interface UserViewData {
   threadCount: number
   lastPost: number
   lastReaction: number
+  boardCounters: { slug: string; posts: number; threads: number }[]
 }
 
 function toBans(values: BanMapValue): Map<BanScope, Uint8Array[]> {
@@ -195,13 +196,15 @@ export function createForumGateway(model: ForumState, commit: Commit) {
     const entity = await api.user()
     if (!entity) return null
     const value = userValue(entity)
+    const boardCounters = [...value.board_counters].map(([slug, counters]) => ({ slug, posts: Number(counters.posts), threads: Number(counters.threads) }))
     return {
       genesis: relay.hex(entity.genesis),
       history: Number(entity.history.length),
-      postCount: Number(value.post_count),
-      threadCount: Number(value.thread_count),
+      postCount: boardCounters.reduce((sum, item) => sum + item.posts, 0),
+      threadCount: boardCounters.reduce((sum, item) => sum + item.threads, 0),
       lastPost: Number(value.last_post),
       lastReaction: Number(value.last_reaction),
+      boardCounters,
     }
   }
 

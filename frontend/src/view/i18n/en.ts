@@ -177,6 +177,8 @@ export const en: Dict = {
   'settings.user.lastPost': 'Last post',
   'settings.user.lastReaction': 'Last reaction',
   'settings.user.genesis': 'First transaction',
+  'settings.user.boards': 'By board',
+  'settings.user.boardCounts': '{posts} posts, {threads} threads',
   'settings.user.never': 'never',
   'settings.copy': 'Copy',
   'settings.copied': 'copied',
