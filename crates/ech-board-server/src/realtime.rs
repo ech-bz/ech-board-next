@@ -373,9 +373,13 @@ fn changed_entity<T: Stored>(
     };
     let bytes =
         hex::decode(&entity.value).map_err(|error| DomainError::Store(error.to_string()))?;
+    let mut value: Entity<T> = bcs::from_bytes(&bytes)?;
+    value
+        .migrate()
+        .map_err(|error| DomainError::Store(error.to_string()))?;
     Ok(Some(ChangedEntity {
         id: entity.id.clone(),
-        value: bcs::from_bytes(&bytes)?,
+        value,
     }))
 }
 

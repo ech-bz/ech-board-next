@@ -169,10 +169,10 @@ impl Resources {
 
     pub fn decode(namespace: &str, bytes: &[u8]) -> Result<Self, DomainError> {
         Ok(match namespace {
-            "post" => bcs::from_bytes::<Entity<Post>>(bytes)?.resources(),
-            "thread" => bcs::from_bytes::<Entity<Thread>>(bytes)?.resources(),
-            "board" => bcs::from_bytes::<Entity<Board>>(bytes)?.resources(),
-            "forum" => bcs::from_bytes::<Entity<Forum>>(bytes)?.resources(),
+            "post" => migrated::<Post>(bytes)?.resources(),
+            "thread" => migrated::<Thread>(bytes)?.resources(),
+            "board" => migrated::<Board>(bytes)?.resources(),
+            "forum" => migrated::<Forum>(bytes)?.resources(),
             _ => return Err(DomainError::NotFound),
         })
     }
@@ -184,7 +184,7 @@ impl Resources {
         let pending = std::mem::take(&mut self.threads);
         for (id, resources) in pending {
             let bytes = threads.get(&id).ok_or(DomainError::NotFound)?;
-            let thread: Entity<Thread> = bcs::from_bytes(bytes)?;
+            let thread = migrated::<Thread>(bytes)?;
             if !thread.deleted {
                 self.extend(&resources);
             }
@@ -390,9 +390,17 @@ async fn entity<T: Stored>(forum: &ForumApi, id: Hash) -> Result<Entity<T>, Doma
             }
             _ => error,
         })?;
-    let entity: Entity<T> = bcs::from_bytes(&bytes)?;
+    let entity: Entity<T> = migrated(&bytes)?;
     if entity.id() != id {
         return Err(DomainError::NotFound);
     }
+    Ok(entity)
+}
+
+fn migrated<T: Stored>(bytes: &[u8]) -> Result<Entity<T>, DomainError> {
+    let mut entity: Entity<T> = bcs::from_bytes(bytes)?;
+    entity
+        .migrate()
+        .map_err(|error| DomainError::Store(error.to_string()))?;
     Ok(entity)
 }
