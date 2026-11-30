@@ -40,8 +40,15 @@ impl User {
         }
     }
 
-    pub(crate) fn record_post(post_rate_limit_ms: u32, pow_bits: u8) -> Result<Entity<Self>> {
+    pub(crate) fn record_post(
+        post_rate_limit_ms: u32,
+        pow_bits: u8,
+        min_posts: u64,
+    ) -> Result<Entity<Self>> {
         Self::update(|user| {
+            if user.post_count < min_posts {
+                return Err(ForumError::NotEnoughPosts);
+            }
             let now = Context::time();
             if now.saturating_sub(user.last_post) < post_rate_limit_ms as u64 {
                 return Err(ForumError::RateLimited);

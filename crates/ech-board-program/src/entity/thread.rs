@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use ech_board_entity::{entity, profile, Entity};
+use ech_board_entity::{entity, profile, Entity, EntityError, Upgrade};
 use ech_db_guest::Author;
 use ech_db_guest::BigMap;
 use ech_db_guest::Bind;
@@ -28,6 +28,7 @@ pub struct ThreadKey {
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Thread {
     V1(ThreadV1),
+    V2(ThreadV2),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -44,6 +45,43 @@ pub struct ThreadV1 {
     pub moderators: Vec<Esid>,
     pub posts: BigMap<u64, u64>,
     pub bans: Bans,
+}
+
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ThreadV2 {
+    pub topic_hash: Option<Hash>,
+    pub closed: bool,
+    pub pinned: bool,
+    pub deleted: bool,
+    pub post_count: u64,
+    pub deleted_count: u64,
+    pub bump: u64,
+    pub last_posts: Vec<u64>,
+    pub admin: Option<Esid>,
+    pub moderators: Vec<Esid>,
+    pub posts: BigMap<u64, u64>,
+    pub bans: Bans,
+    pub min_posts: u64,
+}
+
+impl Upgrade<ThreadV2> for ThreadV1 {
+    fn upgrade(&self) -> std::result::Result<ThreadV2, EntityError> {
+        Ok(ThreadV2 {
+            topic_hash: self.topic_hash.clone(),
+            closed: self.closed,
+            pinned: self.pinned,
+            deleted: self.deleted,
+            post_count: self.post_count,
+            deleted_count: self.deleted_count,
+            bump: self.bump,
+            last_posts: self.last_posts.clone(),
+            admin: self.admin.clone(),
+            moderators: self.moderators.clone(),
+            posts: self.posts.clone(),
+            bans: self.bans.clone(),
+            min_posts: 0,
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -123,7 +161,7 @@ impl Thread {
                 board: board.key.slug.clone(),
                 number,
             },
-            Thread::from(ThreadV1 {
+            Thread::from(ThreadV2 {
                 topic_hash,
                 closed: false,
                 pinned: false,
@@ -136,6 +174,7 @@ impl Thread {
                 moderators: Vec::new(),
                 posts: BigMap::new(),
                 bans: Bans::default(),
+                min_posts: 0,
             }),
         )?);
         board.thread_count = board
@@ -178,7 +217,7 @@ impl Thread {
                 board: board.key.slug.clone(),
                 number,
             },
-            Thread::from(ThreadV1 {
+            Thread::from(ThreadV2 {
                 topic_hash,
                 closed,
                 pinned: false,
@@ -191,6 +230,7 @@ impl Thread {
                 moderators: Vec::new(),
                 posts: BigMap::new(),
                 bans: Bans::default(),
+                min_posts: 0,
             }),
         )?);
         board.thread_count = board
@@ -395,6 +435,18 @@ impl Thread {
             return Err(ForumError::NotAuthorized);
         }
         thread.topic_hash = value;
+        thread.save()?;
+        Ok(())
+    }
+
+    pub(crate) fn set_min_posts(thread: &mut Write<Thread>, value: u64) -> Result<()> {
+        Self::check_bans(thread)?;
+        let forum = Forum::current()?;
+        let board = Board::open(thread.key.board.clone())?;
+        if Self::permissions(thread, &forum, &board)? < Permissions::ThreadMod {
+            return Err(ForumError::NotAuthorized);
+        }
+        thread.min_posts = value;
         thread.save()?;
         Ok(())
     }

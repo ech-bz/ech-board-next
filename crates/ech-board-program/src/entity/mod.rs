@@ -30,7 +30,7 @@ pub(crate) fn transactions(txids: Vec<Txid>) -> Result<Vec<(Hash, Tx)>> {
 pub use board::{Board, BoardCursor, BoardKey, BoardPage, BoardV1};
 pub use forum::{Forum, ForumKey, ForumPage, ForumV1};
 pub use post::{Post, PostKey, PostPage, PostV1};
-pub use thread::{Thread, ThreadKey, ThreadMeta, ThreadPage, ThreadPreview, ThreadV1};
+pub use thread::{Thread, ThreadKey, ThreadMeta, ThreadPage, ThreadPreview, ThreadV1, ThreadV2};
 pub use user::User;
 
 pub use ech_board_entity::call::{Read, Write};

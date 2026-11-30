@@ -87,6 +87,8 @@ pub enum ForumError {
     ReactionRequiresPost,
     #[error("proof of work required")]
     PowRequired,
+    #[error("author has too few posts")]
+    NotEnoughPosts,
 }
 
 pub type Result<T> = std::result::Result<T, ForumError>;

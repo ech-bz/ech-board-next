@@ -113,7 +113,12 @@ impl Post {
         }
         let requests = Context::requests();
         let pow_bits = board.pow_bits.max(forum.pow_bits);
-        let user = User::record_post(board.post_rate_limit_ms, pow_bits)?;
+        let min_posts = if permissions < Permissions::ThreadMod {
+            thread.min_posts
+        } else {
+            0
+        };
+        let user = User::record_post(board.post_rate_limit_ms, pow_bits, min_posts)?;
         let post = Entity::<Post>::insert(
             PostKey {
                 board: board.key.slug.clone(),
