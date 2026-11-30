@@ -9,7 +9,7 @@ import type { ForumGateway } from '../forumGateway'
 import { boardChanges, forumChanges, pageReplacement, threadChanges } from '../ingestion/pages'
 import type { Receive } from '../ingestion/receive'
 import { saveCollapsedForums, saveSidebarCollapsed } from '../io/browser/preferences'
-import { saveForums } from '../io/browser/relays'
+import { saveForums, SUGGESTED_RELAY_URL } from '../io/browser/relays'
 import { relayEndpoint } from '../io/ech/resolve'
 import { EntityId } from '../io/ech/protocol/entityId'
 import type { Realtime } from '../synchronization/realtime'
@@ -81,6 +81,25 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
     async loadForums() {
       await ready
       await Promise.all(model.navigation.forums.map((forum) => loadForum(forum)))
+    },
+    async suggestRelay() {
+      await ready
+      if (isDisposed()) return
+      if (model.navigation.forums.some((forum) => forum.relayUrl === SUGGESTED_RELAY_URL)) return
+      try {
+        const source = model.navigation.forums.find((forum) => forum.forumId === model.navigation.defaultForumId) ?? model.navigation.forums[0] ?? null
+        if (!source) return
+        const user = await gateway.readUser(source.relayUrl)
+        if (!user || user.postCount < 1) return
+        const api = await gateway.connect(SUGGESTED_RELAY_URL)
+        if (isDisposed()) return
+        const forumId = forumKey(toHex(api.root))
+        if (model.navigation.forums.some((forum) => forum.forumId === forumId)) return
+        const forums = [...model.navigation.forums, { forumId, relayUrl: SUGGESTED_RELAY_URL }]
+        commit({ type: 'navigation.patch', value: { forums } })
+        saveForums(forums)
+        await loadForum({ forumId, relayUrl: SUGGESTED_RELAY_URL })
+      } catch { }
     },
     async retryForum(forumId: string) {
       const forum = model.navigation.forums.find((item) => item.forumId === forumId)

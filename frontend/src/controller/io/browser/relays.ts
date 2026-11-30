@@ -3,6 +3,7 @@ import type { ForumInfo } from '../../../model/state/navigation'
 
 export const SERVER_URL = (import.meta.env.VITE_ECH_SERVER ?? 'https://ech.u/new').replace(/\/$/, '')
 export const DEFAULT_RELAY_URL = SERVER_URL
+export const SUGGESTED_RELAY_URL = 'https://echan.u'
 
 const TABS_KEY = 'ech-forum/relay-tabs'
 

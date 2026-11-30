@@ -50,6 +50,7 @@ export function createController() {
     })
     const navigation = createNavigation(model, write, gateway, receive, ready, realtime, isDisposed, notify)
     void ready.then(() => navigation.loadForums())
+    void navigation.suggestRelay()
     const posts = createPostCommands(model, write, gateway, receive)
     const previews = createPreviewCommands(model, write, gateway, receive, isDisposed)
     synchronizeDeadlines(model, write)
