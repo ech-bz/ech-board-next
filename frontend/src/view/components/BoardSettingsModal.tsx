@@ -24,8 +24,9 @@ const chipVariants = cva('relative size-12 overflow-hidden rounded-md bg-panel2'
 const chipImgVariants = cva('size-full object-cover')
 const chipRemoveVariants = cva('absolute right-0.5 top-0.5 bg-scrim text-sm leading-none')
 const listVariants = cva('mt-2.5 flex flex-col gap-1.5')
-const listItemVariants = cva('flex items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 font-mono text-sm text-secondary break-all')
-const listRemoveVariants = cva('cursor-pointer border-0 bg-transparent text-fg')
+const listItemVariants = cva('flex items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 font-mono text-sm text-secondary')
+const listAddressVariants = cva('min-w-0 flex-1 break-all')
+const listRemoveVariants = cva('flex-none cursor-pointer whitespace-nowrap border-0 bg-transparent text-fg')
 const toggleLabelVariants = cva('flex items-center gap-2 text-lg')
 const hiddenInputVariants = cva('hidden')
 
@@ -299,7 +300,7 @@ export function BoardSettingsModal(props: {
             <For each={pinned()}>
               {(entry, index) => (
                 <div class={listItemVariants()}>
-                  <span>#{entry}</span>
+                  <span class={listAddressVariants()}>#{entry}</span>
                   <button
                     type="button"
                     class={listRemoveVariants()}
@@ -337,7 +338,7 @@ export function BoardSettingsModal(props: {
             <For each={props.moderators}>
               {(moderator) => (
                 <div class={listItemVariants()}>
-                  <span>{moderator}</span>
+                  <span class={listAddressVariants()}>{moderator}</span>
                   <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.runBoardDelModerator(moderator)}>
                     {t('settings.remove')}
                   </button>

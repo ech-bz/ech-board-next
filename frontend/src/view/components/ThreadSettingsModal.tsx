@@ -10,8 +10,9 @@ const sectionVariants = cva('mb-4')
 const labelVariants = cva('mb-2 font-bold')
 const rowVariants = cva('flex flex-wrap items-center gap-2')
 const listVariants = cva('mt-2.5 flex flex-col gap-1.5')
-const listItemVariants = cva('flex items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 font-mono text-sm text-secondary break-all')
-const listRemoveVariants = cva('cursor-pointer border-0 bg-transparent text-fg')
+const listItemVariants = cva('flex items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 font-mono text-sm text-secondary')
+const listAddressVariants = cva('min-w-0 flex-1 break-all')
+const listRemoveVariants = cva('flex-none cursor-pointer whitespace-nowrap border-0 bg-transparent text-fg')
 
 export interface ThreadSettingsActions {
   busy: boolean
@@ -183,7 +184,7 @@ export function ThreadSettingsModal(props: {
             <For each={props.moderators}>
               {(moderator) => (
                 <div class={listItemVariants()}>
-                  <span>{moderator}</span>
+                  <span class={listAddressVariants()}>{moderator}</span>
                   <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.removeModerator(props.threadId, moderator)}>
                     {t('settings.remove')}
                   </button>
@@ -216,7 +217,7 @@ export function ThreadSettingsModal(props: {
             {(admin) => (
               <div class={listVariants()}>
                 <div class={listItemVariants()}>
-                  <span>{admin()}</span>
+                  <span class={listAddressVariants()}>{admin()}</span>
                   <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.setAdmin(props.threadId, null)}>
                     {t('settings.remove')}
                   </button>
