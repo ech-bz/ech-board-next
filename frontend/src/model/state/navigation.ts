@@ -36,4 +36,5 @@ export interface NavigationState {
   reconnecting: boolean
   error: Failure | null
   collapsed: boolean
+  ready: boolean
 }

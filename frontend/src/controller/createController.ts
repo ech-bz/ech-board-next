@@ -40,7 +40,7 @@ export function createController() {
     const { receive, prepare } = createReceiver(model, write, isDisposed)
     const startup = new AbortController()
     const ready = initializeModel(model, write, gateway, startup.signal, notify).catch((error) => {
-      write({ type: 'navigation.patch', value: { loading: false, error: failure(error) } })
+      write({ type: 'navigation.patch', value: { loading: false, error: failure(error), ready: true } })
     })
     const realtime = createRealtime(model, write, gateway, receive, prepare, isDisposed, () => {
       const route = model.navigation.route

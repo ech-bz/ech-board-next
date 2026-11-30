@@ -32,6 +32,7 @@ export async function initializeModel(model: ForumState, commit: Commit, gateway
     value: {
       defaultForumId: contextForum?.forumId ?? null,
       context: contextForum ? { forumId: contextForum.forumId, relayUrl: contextForum.relayUrl } : null,
+      ready: true,
     },
   })
 }

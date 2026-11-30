@@ -64,9 +64,10 @@ function Shell() {
   const refreshing = () => model.navigation.refreshing
 
   createEffect(() => {
+    if (!model.navigation.ready) return
     const current = parseRoute(location.pathname + location.hash, model.navigation.defaultForumId)
     void store.navigate(current).then((redirect) => { if (redirect) nav.navigate(redirect) })
-    if (current.page === 'boards' && location.pathname !== '/') nav.home()
+    if (current.page === 'boards' && location.pathname !== '/' && model.navigation.defaultForumId !== null) nav.home()
   })
   createEffect(() => {
     for (const item of model.notifications) {
