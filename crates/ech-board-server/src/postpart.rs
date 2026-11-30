@@ -119,6 +119,76 @@ fn decode_expected(function: &str, args: &[u8]) -> Option<Expected> {
     Some(expected)
 }
 
+fn is_separator(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0C' | '\x0B')
+}
+
+pub fn art(bytes: &[u8]) -> Result<bool, bcs::Error> {
+    let parts: Vec<PostPart> = bcs::from_bytes(bytes)?;
+    Ok(find_art(&parts))
+}
+
+fn find_art(parts: &[PostPart]) -> bool {
+    parts.iter().any(|part| match part {
+        PostPart::Plain(value) => value.split(is_separator).any(|word| word == "@art"),
+        PostPart::Bold(children)
+        | PostPart::Italic(children)
+        | PostPart::Underline(children)
+        | PostPart::Overline(children)
+        | PostPart::Spoiler(children)
+        | PostPart::Strike(children)
+        | PostPart::Sup(children)
+        | PostPart::Sub(children)
+        | PostPart::Fold { children, .. } => find_art(children),
+        PostPart::Code(_)
+        | PostPart::Secret { .. }
+        | PostPart::ReplyTo { .. }
+        | PostPart::Link { .. } => false,
+    })
+}
+
+pub fn prompt(bytes: &[u8]) -> Result<String, bcs::Error> {
+    let parts: Vec<PostPart> = bcs::from_bytes(bytes)?;
+    let mut text = String::new();
+    flatten(parts, &mut text);
+    Ok(strip_art(&text).trim().to_string())
+}
+
+fn strip_art(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while let Some(offset) = text[index..].find("@art") {
+        let start = index + offset;
+        let end = start + "@art".len();
+        let standalone = text[..start].chars().next_back().map_or(true, is_separator)
+            && text[end..].chars().next().map_or(true, is_separator);
+        let keep = if standalone { start } else { end };
+        out.push_str(&text[index..keep]);
+        index = end;
+    }
+    out.push_str(&text[index..]);
+    out
+}
+
+fn flatten(parts: Vec<PostPart>, text: &mut String) {
+    for part in parts {
+        match part {
+            PostPart::Plain(value) => text.push_str(&value),
+            PostPart::Bold(children)
+            | PostPart::Italic(children)
+            | PostPart::Underline(children)
+            | PostPart::Overline(children)
+            | PostPart::Spoiler(children)
+            | PostPart::Strike(children)
+            | PostPart::Sup(children)
+            | PostPart::Sub(children)
+            | PostPart::Fold { children, .. }
+            | PostPart::Link { children, .. } => flatten(children, text),
+            PostPart::Code(_) | PostPart::Secret { .. } | PostPart::ReplyTo { .. } => {}
+        }
+    }
+}
+
 pub fn validate(bytes: &[u8]) -> bool {
     bcs::from_bytes::<Vec<PostPart>>(bytes).is_ok()
 }

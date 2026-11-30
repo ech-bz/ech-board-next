@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use ech_board_entity::{entity, Entity, Stored};
+use ech_board_entity::{entity, Entity, EntityError, Stored, Upgrade};
 use ech_db_guest::{Author, BigMap, Bind, Txid};
 
 use crate::component::bans::{BanScope, Bans};
@@ -22,6 +22,7 @@ pub struct PostKey {
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Post {
     V1(PostV1),
+    V2(PostV2),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -41,6 +42,49 @@ pub struct PostV1 {
     pub mod_note_hash: Option<Hash>,
     pub postcount: Option<u64>,
     pub threadcount: Option<u64>,
+}
+
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PostV2 {
+    pub thread: u64,
+    pub text_hash: Option<Hash>,
+    pub media_hashes: Vec<Hash>,
+    pub name_hash: Option<Hash>,
+    pub deleted: bool,
+    pub banned_media: Vec<Hash>,
+    pub edited: bool,
+    pub multi_vote: bool,
+    pub votes: Vec<(Hash, u64)>,
+    pub reactions: Vec<(Hash, u64)>,
+    pub voted: BigMap<Sid, Vec<Hash>>,
+    pub reacted: BigMap<Sid, Hash>,
+    pub mod_note_hash: Option<Hash>,
+    pub postcount: Option<u64>,
+    pub threadcount: Option<u64>,
+    pub art: Option<Hash>,
+}
+
+impl Upgrade<PostV2> for PostV1 {
+    fn upgrade(&self) -> std::result::Result<PostV2, EntityError> {
+        Ok(PostV2 {
+            thread: self.thread,
+            text_hash: self.text_hash.clone(),
+            media_hashes: self.media_hashes.clone(),
+            name_hash: self.name_hash.clone(),
+            deleted: self.deleted,
+            banned_media: self.banned_media.clone(),
+            edited: self.edited,
+            multi_vote: self.multi_vote,
+            votes: self.votes.clone(),
+            reactions: self.reactions.clone(),
+            voted: self.voted.clone(),
+            reacted: self.reacted.clone(),
+            mod_note_hash: self.mod_note_hash.clone(),
+            postcount: self.postcount,
+            threadcount: self.threadcount,
+            art: None,
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -131,7 +175,7 @@ impl Post {
                 board: board.key.slug.clone(),
                 number: post_number,
             },
-            Post::from(PostV1 {
+            Post::from(PostV2 {
                 thread: number,
                 text_hash,
                 media_hashes,
@@ -147,6 +191,7 @@ impl Post {
                 mod_note_hash: None,
                 postcount: requests.postcount.then_some(totals.posts),
                 threadcount: requests.postcount.then_some(totals.threads),
+                art: Context::art(),
             }),
         )?;
         thread.post_count = thread
@@ -197,7 +242,7 @@ impl Post {
         }
         if ban {
             for hash in &hashes {
-                if !post.media_hashes.contains(hash) {
+                if !post.media_hashes.contains(hash) && post.art != Some(*hash) {
                     return Err(ForumError::MediaNotFound);
                 }
             }

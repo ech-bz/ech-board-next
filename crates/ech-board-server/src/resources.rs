@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
 use ech_board_program::entity::{
-    Board, BoardPage, Forum, ForumKey, ForumPage, Post, PostPage, PostV1, Thread, ThreadKey,
+    Board, BoardPage, Forum, ForumKey, ForumPage, Post, PostPage, PostV1, PostV2, Thread, ThreadKey,
     ThreadMeta, ThreadPage, ThreadPreview,
 };
 use ech_board_program::error::ForumError;
@@ -157,8 +157,10 @@ impl Resources {
         if post.key.board != board.key.slug || post.thread != thread.key.number || post.deleted {
             return Err(DomainError::NotFound);
         }
-        let Post::V1(value) = &post.value;
-        Ok(value.resources())
+        Ok(match &post.value {
+            Post::V1(value) => value.resources(),
+            Post::V2(value) => value.resources(),
+        })
     }
 
     pub async fn forum(forum: &ForumApi) -> Result<Self, DomainError> {
@@ -342,6 +344,28 @@ impl PageResources for PostV1 {
     }
 }
 
+impl PageResources for PostV2 {
+    fn resources(&self) -> Resources {
+        let mut resources = Resources::default();
+        if self.deleted {
+            return resources;
+        }
+        resources.text(Kind::Text, self.text_hash);
+        resources.text(Kind::Plaintext, self.name_hash);
+        resources.text(Kind::Plaintext, self.mod_note_hash);
+        resources.text(Kind::Plaintext, self.votes.iter().map(|(hash, _)| *hash));
+        resources.media(
+            Kind::Media,
+            self.media_hashes
+                .iter()
+                .filter(|hash| !self.banned_media.contains(hash))
+                .copied()
+                .chain(self.art.filter(|hash| !self.banned_media.contains(hash))),
+        );
+        resources
+    }
+}
+
 impl PageResources for PostPage {
     fn resources(&self) -> Resources {
         self.post.resources()
@@ -368,8 +392,11 @@ impl PageResources for Entity<Post> {
                 board: self.key.board.clone(),
                 number: self.thread,
             });
-            let Post::V1(value) = &self.value;
-            resources.threads.insert(thread, value.resources());
+            let value = match &self.value {
+                Post::V1(value) => value.resources(),
+                Post::V2(value) => value.resources(),
+            };
+            resources.threads.insert(thread, value);
         }
         resources
     }

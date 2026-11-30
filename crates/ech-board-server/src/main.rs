@@ -7,6 +7,7 @@ use actix_web::web;
 use clap::Parser;
 use tracing_subscriber::EnvFilter;
 
+use ech_board_server::art::Art;
 use ech_board_server::config::Config;
 use ech_board_server::content::Store;
 use ech_board_server::db::DbClient;
@@ -45,6 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let content = Arc::new(Store::new(&config.content)?);
     let geo = Arc::new(Geo::load(&content, &config.geo.object).await?);
     let trips = Arc::new(Trips::new(config.tripcode.secret.clone()));
+    let art = Arc::new(Art::new(&config.art)?);
     hub.spawn(forum.clone(), content.clone());
     let app = Arc::new(App {
         forum,
@@ -52,6 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         content,
         geo,
         trips,
+        art,
     });
     tracing::info!(
         root = %app.forum.root(),

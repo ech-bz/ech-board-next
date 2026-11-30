@@ -2,12 +2,13 @@ use std::collections::BTreeMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use ech_board_entity::{Entity, Output};
-use ech_board_program::context::{ServerContext, Tripcode, UserRequests};
+use ech_board_program::context::{ServerContext, ServerContextV1, Tripcode, UserRequests};
 use ech_board_program::debug::Changes;
 use ech_board_program::entity::{BoardCounters, Forum as ForumEntity};
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
 use ech_db_protocol::error::Reject;
+use ech_db_protocol::hash::Blake2b256;
 use ech_db_protocol::id::{Root, Txid};
 use ech_db_protocol::value::{Author, Call, Esid, Program, Record, Request, Tx, UserPart};
 use ech_db_sdk::Domain;
@@ -40,6 +41,7 @@ pub struct Submission {
     pub decryptions: Vec<Esid>,
     pub country: Option<u32>,
     pub trip: Option<Tripcode>,
+    pub art: Option<Hash>,
 }
 
 impl Forum {
@@ -58,7 +60,7 @@ impl Forum {
             author: Author::Server,
         };
         let program = domain
-            .sign(upload.clone(), Self::context(None, None, now()))?
+            .sign(upload.clone(), Self::context(None, None, None, now()))?
             .txid(&domain.root())?;
         Ok(Self {
             db,
@@ -91,7 +93,7 @@ impl Forum {
     }
 
     pub async fn deploy(&self) -> Result<(), DomainError> {
-        let request = self.request(self.upload.clone(), Vec::new(), None, None, now())?;
+        let request = self.request(self.upload.clone(), Vec::new(), None, None, None, now())?;
         match self
             .db
             .append(&self.root(), std::slice::from_ref(&request))
@@ -145,6 +147,7 @@ impl Forum {
                 decryptions: vec![esid],
                 country: None,
                 trip: None,
+                art: None,
             })
             .collect();
         self.append(submissions).await?;
@@ -214,6 +217,7 @@ impl Forum {
                 submission.decryptions,
                 submission.country,
                 submission.trip,
+                submission.art,
                 time,
             )?;
             txids.push(request.tx.txid(&self.root())?);
@@ -255,7 +259,7 @@ impl Forum {
         for query in queries {
             self.check_program(&query.user)?;
             requests.push(timing::measure("prepare", || {
-                self.request(query.user, query.decryptions, None, None, now())
+                self.request(query.user, query.decryptions, None, None, None, now())
             })?);
         }
         let outcomes = self.db.query(&self.root(), &requests).await?;
@@ -265,6 +269,11 @@ impl Forum {
                 .map(|outcome| decode(&outcome.result))
                 .collect()
         })
+    }
+
+    pub fn txid(&self, user: &UserPart) -> Result<Txid, DomainError> {
+        let bytes = bcs::to_bytes(&(self.root(), user))?;
+        Ok(Txid::new(Blake2b256::hash(&[bytes.as_slice()])))
     }
 
     pub async fn call(&self, function: &str, args: Vec<u8>) -> Result<Vec<u8>, DomainError> {
@@ -284,6 +293,7 @@ impl Forum {
                 decryptions: Vec::new(),
                 country: None,
                 trip: None,
+                art: None,
             }])
             .await?;
         Ok(outputs.remove(0).result)
@@ -307,20 +317,29 @@ impl Forum {
             .next())
     }
 
-    pub async fn record(&self, txid: Txid) -> Result<Record, DomainError> {
-        let (mut records, _) = self
+    pub async fn lookup(&self, txid: Txid) -> Result<Option<Record>, DomainError> {
+        let (mut records, _) = match self
             .db
             .history(&self.root(), "forward", Some(txid), 1, None)
-            .await?;
-        let record = records
-            .first_mut()
-            .ok_or_else(|| DomainError::BadRequest(format!("transaction {txid} not found")))?;
+            .await
+        {
+            Ok(history) => history,
+            Err(DbError::Reject(Reject::NotFound)) => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        let Some(record) = records.first() else {
+            return Ok(None);
+        };
         if record.tx.txid(&self.root())? != txid {
-            return Err(DomainError::BadRequest(format!(
-                "transaction {txid} not found"
-            )));
+            return Ok(None);
         }
-        Ok(records.remove(0))
+        Ok(Some(records.remove(0)))
+    }
+
+    pub async fn record(&self, txid: Txid) -> Result<Record, DomainError> {
+        self.lookup(txid)
+            .await?
+            .ok_or_else(|| DomainError::BadRequest(format!("transaction {txid} not found")))
     }
 
     pub async fn author_history(
@@ -363,9 +382,12 @@ impl Forum {
         decryptions: Vec<Esid>,
         country: Option<u32>,
         trip: Option<Tripcode>,
+        art: Option<Hash>,
         time: u64,
     ) -> Result<Request, DomainError> {
-        let tx = self.domain.sign(user, Self::context(country, trip, time))?;
+        let tx = self
+            .domain
+            .sign(user, Self::context(country, trip, art, time))?;
         let mut resolved = BTreeMap::new();
         for esid in decryptions {
             resolved.insert(esid, self.domain.decrypt(&esid)?);
@@ -389,12 +411,18 @@ impl Forum {
         }
     }
 
-    fn context(country: Option<u32>, trip: Option<Tripcode>, time: u64) -> Vec<u8> {
-        ServerContext {
+    fn context(
+        country: Option<u32>,
+        trip: Option<Tripcode>,
+        art: Option<Hash>,
+        time: u64,
+    ) -> Vec<u8> {
+        ServerContext::from(ServerContextV1 {
             time,
             country,
             trip,
-        }
+            art,
+        })
         .encode()
     }
 }

@@ -27,6 +27,14 @@ pub struct Config {
     pub content: ContentConfig,
     pub geo: GeoConfig,
     pub tripcode: TripcodeConfig,
+    pub art: ArtConfig,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArtConfig {
+    pub account_id: String,
+    pub api_token: String,
 }
 
 #[derive(Clone, Deserialize)]

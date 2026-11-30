@@ -12,6 +12,7 @@ use ech_board_program::types::Hash;
 use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
 
+use crate::art::Art;
 use crate::content::Store;
 use crate::error::DomainError;
 use crate::forum::Forum as ForumApi;
@@ -27,6 +28,7 @@ pub struct App {
     pub content: Arc<Store>,
     pub geo: Arc<Geo>,
     pub trips: Arc<Trips>,
+    pub art: Arc<Art>,
 }
 
 #[derive(Clone, Serialize)]

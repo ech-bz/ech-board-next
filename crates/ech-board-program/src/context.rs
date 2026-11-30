@@ -1,13 +1,14 @@
 use std::cell::RefCell;
 
-use bcs::{from_bytes, to_bytes};
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_arch = "wasm32")]
 use ech_db_guest::Host;
+use ech_board_entity_macros::versioned;
 use ech_db_guest::{Author, Call, Esid, Request};
 
 use crate::error::{ForumError, Result};
+use crate::types::Hash;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Tripcode {
@@ -16,36 +17,72 @@ pub struct Tripcode {
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct ServerContext {
+pub struct ServerContextLegacy {
     pub time: u64,
     pub country: Option<u32>,
     pub trip: Option<Tripcode>,
 }
 
-impl ServerContext {
-    pub fn decode(bytes: &[u8]) -> Result<Self> {
-        from_bytes(bytes).map_err(|_| ForumError::NotAuthorized)
-    }
+#[versioned(magic = b"echctx\xff\xff", legacy = ServerContextLegacy)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub enum ServerContext {
+    V1(ServerContextV1),
+}
 
-    pub fn encode(&self) -> Vec<u8> {
-        to_bytes(self).expect("server context encodes")
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ServerContextV1 {
+    pub time: u64,
+    pub country: Option<u32>,
+    pub trip: Option<Tripcode>,
+    pub art: Option<Hash>,
+}
+
+impl From<ServerContextLegacy> for ServerContextV1 {
+    fn from(value: ServerContextLegacy) -> Self {
+        Self {
+            time: value.time,
+            country: value.country,
+            trip: value.trip,
+            art: None,
+        }
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct UserRequests {
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct UserRequestsLegacy {
     pub geo: bool,
     pub trip: bool,
     pub postcount: bool,
 }
 
-impl UserRequests {
-    pub fn decode(bytes: &[u8]) -> Result<Self> {
-        from_bytes(bytes).map_err(|_| ForumError::NotAuthorized)
-    }
+#[versioned(magic = b"echctx\xff\xff", legacy = UserRequestsLegacy)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UserRequests {
+    V1(UserRequestsV1),
+}
 
-    pub fn encode(&self) -> Vec<u8> {
-        to_bytes(self).expect("user requests encode")
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct UserRequestsV1 {
+    pub geo: bool,
+    pub trip: bool,
+    pub postcount: bool,
+    pub art: bool,
+}
+
+impl From<UserRequestsLegacy> for UserRequestsV1 {
+    fn from(value: UserRequestsLegacy) -> Self {
+        Self {
+            geo: value.geo,
+            trip: value.trip,
+            postcount: value.postcount,
+            art: false,
+        }
+    }
+}
+
+impl Default for UserRequests {
+    fn default() -> Self {
+        Self::from(UserRequestsV1::default())
     }
 }
 
@@ -62,16 +99,20 @@ pub struct Context {
     author: Author,
     time: u64,
     requests: UserRequests,
+    art: Option<Hash>,
     txid: [u8; 32],
 }
 
 impl Context {
     fn new(request: &Request, txid: [u8; 32]) -> Result<Self> {
-        let requests = UserRequests::decode(&request.tx.user.ctx)?;
-        let server = ServerContext::decode(&request.tx.server.ctx)?;
+        let requests = UserRequests::decode(&request.tx.user.ctx)
+            .map_err(|_| ForumError::NotAuthorized)?;
+        let server = ServerContext::decode(&request.tx.server.ctx)
+            .map_err(|_| ForumError::NotAuthorized)?;
         if [
             (requests.geo, server.country.is_some()),
             (requests.trip, server.trip.is_some()),
+            (requests.art, server.art.is_some()),
         ]
         .into_iter()
         .any(|(requested, provided)| requested != provided)
@@ -82,6 +123,7 @@ impl Context {
             author: request.tx.user.author.clone(),
             time: server.time,
             requests,
+            art: server.art,
             txid,
         })
     }
@@ -116,6 +158,10 @@ impl Context {
 
     pub fn requests() -> UserRequests {
         Self::state(|state| state.context.requests)
+    }
+
+    pub fn art() -> Option<Hash> {
+        Self::state(|state| state.context.art)
     }
 
     pub fn esid() -> Result<Esid> {

@@ -18,7 +18,7 @@ use tracing::Instrument;
 
 use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
-use ech_board_program::context::UserRequests;
+use ech_board_program::context::{ServerContext, UserRequests};
 use ech_board_program::entity::{
     Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta,
     ThreadPage,
@@ -28,6 +28,7 @@ use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
 
 use crate::assets;
+use crate::content::{self, Key, Kind};
 use crate::error::DomainError;
 use crate::forum::{Query, Submission};
 use crate::postpart;
@@ -302,17 +303,27 @@ async fn submit_core(
         .and_then(|ip| app.geo.country(ip))
         .unwrap_or(0);
     let mut users = Vec::with_capacity(signed.len());
-    let mut postcounts = Vec::with_capacity(signed.len());
+    let mut requests = Vec::with_capacity(signed.len());
     let mut submissions = Vec::with_capacity(signed.len());
     for (index, signed) in signed.into_iter().enumerate() {
-        let requests = UserRequests::decode(&signed.user.ctx)
+        let request = UserRequests::decode(&signed.user.ctx)
             .map_err(|_| DomainError::BadRequest("invalid user requests".to_string()))?;
+        if request.art
+            && !matches!(
+                signed.user.call.function.as_str(),
+                "thread.create" | "post.create"
+            )
+        {
+            return Err(DomainError::BadRequest(
+                "art is only allowed when creating a post".to_string(),
+            ));
+        }
         let raw_trip = form
             .trip
             .get(index)
             .map(|trip| trip.0.as_str())
             .filter(|trip| !trip.is_empty());
-        let trip = match (raw_trip, requests.trip) {
+        let trip = match (raw_trip, request.trip) {
             (Some(raw), true) => Some(app.trips.compute(raw)?),
             (None, false) => None,
             (Some(_), false) => {
@@ -326,21 +337,45 @@ async fn submit_core(
                 ))
             }
         };
-        postcounts.push(requests.postcount);
+        requests.push(request);
         users.push(signed.user.clone());
         submissions.push(Submission {
             user: signed.user,
             decryptions: signed.decryptions,
-            country: requests.geo.then_some(geo_country),
+            country: request.geo.then_some(geo_country),
             trip,
+            art: None,
         });
     }
-    let content = submit_content(&app, &form.blob, &users, &postcounts).await;
+    let content = submit_content(&app, &form.blob, &users, &requests).await;
     let content_ms = started.elapsed().as_secs_f64() * 1000.0;
-    if let Err(error) = content {
-        tracing::warn!(%error, content_ms, "submit content rejected");
-        return Err(error);
+    let prompts = match content {
+        Ok(prompts) => prompts,
+        Err(error) => {
+            tracing::warn!(%error, content_ms, "submit content rejected");
+            return Err(error);
+        }
+    };
+    let generation_started = Instant::now();
+    for (index, prompt) in prompts.into_iter().enumerate() {
+        let Some(prompt) = prompt else {
+            continue;
+        };
+        let txid = app.forum.txid(&submissions[index].user)?;
+        if let Some(record) = app.forum.lookup(txid).await? {
+            let context = ServerContext::decode(&record.tx.server.ctx)
+                .map_err(|error| DomainError::Internal(error.to_string()))?;
+            submissions[index].art = context.art;
+            continue;
+        }
+        let bytes = app.art.generate(&prompt).await?;
+        let hash = content::hash(&bytes);
+        app.content
+            .upload_bytes(Key::new(Kind::Media, hash), bytes)
+            .await?;
+        submissions[index].art = Some(hash);
     }
+    let generation_ms = generation_started.elapsed().as_secs_f64() * 1000.0;
     let transaction_started = Instant::now();
     let outputs = app.forum.append(submissions).await;
     let transaction_ms = transaction_started.elapsed().as_secs_f64() * 1000.0;
@@ -356,6 +391,7 @@ async fn submit_core(
         tracing::info!(
             transactions = outputs.len(),
             content_ms,
+            generation_ms,
             transaction_ms,
             total_ms,
             "slow submit"
@@ -367,7 +403,7 @@ async fn submit_core(
         .insert_header((
             "Server-Timing",
             format!(
-                "content;dur={content_ms:.2}, transaction;dur={transaction_ms:.2}, total;dur={total_ms:.2}"
+                "content;dur={content_ms:.2}, generation;dur={generation_ms:.2}, transaction;dur={transaction_ms:.2}, total;dur={total_ms:.2}"
             ),
         ))
         .body(to_bytes(&results)?))
@@ -377,8 +413,8 @@ async fn submit_content(
     app: &App,
     blobs: &[TempFile],
     users: &[UserPart],
-    postcounts: &[bool],
-) -> Result<(), DomainError> {
+    requests: &[UserRequests],
+) -> Result<Vec<Option<String>>, DomainError> {
     let expected: Vec<_> = users
         .iter()
         .map(|user| postpart::expected(&user.call.function, &user.call.args))
@@ -387,7 +423,7 @@ async fn submit_content(
     let mut uploads = Vec::new();
     for part in blobs {
         let path = part.file.path().to_path_buf();
-        let hash = crate::content::hash_file(&path).await?;
+        let hash = content::hash_file(&path).await?;
         let mut matched = false;
         for entry in &expected {
             for key in &entry.keys {
@@ -417,7 +453,7 @@ async fn submit_content(
                 continue;
             }
             let ready = match key.kind {
-                crate::content::Kind::Media | crate::content::Kind::Reaction => {
+                Kind::Media | Kind::Reaction => {
                     app.content.exists(key).await? && app.content.exists(key.metadata()).await?
                 }
                 _ => app.content.exists(key).await?,
@@ -427,6 +463,7 @@ async fn submit_content(
             }
         }
     }
+    let mut prompts = vec![None; expected.len()];
     for (index, entry) in expected.iter().enumerate() {
         if !matches!(
             users[index].call.function.as_str(),
@@ -434,21 +471,40 @@ async fn submit_content(
         ) {
             continue;
         }
-        let text = entry
-            .keys
-            .iter()
-            .find(|key| key.kind == crate::content::Kind::Text);
-        let requested = match text {
-            Some(key) => postpart::requests_postcount(&app.content.get(*key).await?)?,
+        let text = entry.keys.iter().find(|key| key.kind == Kind::Text);
+        let bytes = match text {
+            Some(key) => Some(app.content.get(*key).await?),
+            None => None,
+        };
+        let requested = match &bytes {
+            Some(bytes) => postpart::requests_postcount(bytes)?,
             None => false,
         };
-        if requested != postcounts[index] {
+        if requested != requests[index].postcount {
             return Err(DomainError::BadRequest(
                 "postcount request does not match the post text".to_string(),
             ));
         }
+        let requested = match &bytes {
+            Some(bytes) => postpart::art(bytes)?,
+            None => false,
+        };
+        if requested != requests[index].art {
+            return Err(DomainError::BadRequest(
+                "art request does not match the post text".to_string(),
+            ));
+        }
+        if requests[index].art {
+            let bytes = bytes
+                .ok_or_else(|| DomainError::BadRequest("art requires post text".to_string()))?;
+            let prompt = postpart::prompt(&bytes)?;
+            if prompt.is_empty() {
+                return Err(DomainError::BadRequest("art prompt is empty".to_string()));
+            }
+            prompts[index] = Some(prompt);
+        }
     }
-    Ok(())
+    Ok(prompts)
 }
 
 async fn query_user(app: web::Data<App>, body: web::Bytes) -> Result<HttpResponse, DomainError> {
