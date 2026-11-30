@@ -1,15 +1,18 @@
-use ech_board_entity::{entity, Entity, EntityError};
+use std::collections::BTreeMap;
+
+use ech_board_entity::{entity, Entity, EntityError, Upgrade};
 use ech_db_guest::Bind;
 use serde::{Deserialize, Serialize};
 
 use crate::context::Context;
 use crate::error::{ForumError, Result};
-use crate::types::Sid;
+use crate::types::{Esid, Sid};
 
 #[entity(Sid, private)]
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum User {
     V1(UserV1),
+    V2(UserV2),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -18,6 +21,41 @@ pub struct UserV1 {
     pub thread_count: u64,
     pub last_post: u64,
     pub last_reaction: u64,
+}
+
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct UserV2 {
+    pub last_post: u64,
+    pub last_reaction: u64,
+    pub board_counters: BTreeMap<String, BoardCounters>,
+}
+
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct BoardCounters {
+    pub posts: u64,
+    pub threads: u64,
+}
+
+impl Upgrade<UserV2> for UserV1 {
+    fn upgrade(&self) -> std::result::Result<UserV2, EntityError> {
+        Ok(UserV2 {
+            last_post: self.last_post,
+            last_reaction: self.last_reaction,
+            board_counters: BTreeMap::new(),
+        })
+    }
+}
+
+impl UserV2 {
+    pub(crate) fn total_counters(&self) -> BoardCounters {
+        self.board_counters
+            .values()
+            .fold(BoardCounters::default(), |mut totals, counters| {
+                totals.posts += counters.posts;
+                totals.threads += counters.threads;
+                totals
+            })
+    }
 }
 
 impl User {
@@ -33,7 +71,11 @@ impl User {
     }
 
     pub(crate) fn get() -> Result<Option<Entity<Self>>> {
-        match Entity::<Self>::load(&Context::author_sid()?) {
+        Self::get_by(Context::author_sid()?)
+    }
+
+    fn get_by(sid: Sid) -> Result<Option<Entity<Self>>> {
+        match Entity::<Self>::load(&sid) {
             Ok(user) => Ok(Some(user)),
             Err(EntityError::NotFound) => Ok(None),
             Err(error) => Err(error.into()),
@@ -44,23 +86,25 @@ impl User {
         post_rate_limit_ms: u32,
         pow_bits: u8,
         min_posts: u64,
+        board: String,
     ) -> Result<Entity<Self>> {
         Self::update(|user| {
-            if user.post_count < min_posts {
+            let totals = user.total_counters();
+            if totals.posts < min_posts {
                 return Err(ForumError::NotEnoughPosts);
             }
             let now = Context::time();
             if now.saturating_sub(user.last_post) < post_rate_limit_ms as u64 {
                 return Err(ForumError::RateLimited);
             }
-            if user.post_count == 0
-                && Self::leading_zero_bits(&Context::txid()) < u32::from(pow_bits)
+            if totals.posts == 0 && Self::leading_zero_bits(&Context::txid()) < u32::from(pow_bits)
             {
                 return Err(ForumError::PowRequired);
             }
             user.last_post = now;
-            user.post_count = user
-                .post_count
+            let count = user.board_counters.entry(board).or_default();
+            count.posts = count
+                .posts
                 .checked_add(1)
                 .ok_or(ForumError::CounterOverflow)?;
             Ok(())
@@ -69,7 +113,7 @@ impl User {
 
     pub(crate) fn record_reaction(rate_limit_ms: u32) -> Result<Entity<Self>> {
         Self::update(|user| {
-            if user.post_count == 0 {
+            if user.total_counters().posts == 0 {
                 return Err(ForumError::ReactionRequiresPost);
             }
             let now = Context::time();
@@ -81,28 +125,46 @@ impl User {
         })
     }
 
-    pub(crate) fn record_thread() -> Result<Entity<Self>> {
+    pub(crate) fn record_thread(board: String) -> Result<Entity<Self>> {
         Self::update(|user| {
-            user.thread_count = user
-                .thread_count
+            let count = user.board_counters.entry(board).or_default();
+            count.threads = count
+                .threads
                 .checked_add(1)
                 .ok_or(ForumError::CounterOverflow)?;
             Ok(())
         })
     }
 
+    pub(crate) fn backfill_board_counters(
+        esid: Esid,
+        counts: Vec<(String, BoardCounters)>,
+    ) -> Result<()> {
+        if !Context::is_server() {
+            return Err(ForumError::NotAuthorized);
+        }
+        let sid = Context::sid(&esid)?;
+        Self::update_with(sid, |user| {
+            user.board_counters = counts.into_iter().collect();
+            Ok(())
+        })?;
+        Ok(())
+    }
+
     fn update(f: impl FnOnce(&mut Self) -> Result<()>) -> Result<Entity<Self>> {
-        let sid = Context::author_sid()?;
-        let existing = Self::get()?;
+        Self::update_with(Context::author_sid()?, f)
+    }
+
+    fn update_with(sid: Sid, f: impl FnOnce(&mut Self) -> Result<()>) -> Result<Entity<Self>> {
+        let existing = Self::get_by(sid)?;
         let mut value = existing
             .as_ref()
             .map(|user| user.value.clone())
             .unwrap_or_else(|| {
-                Self::from(UserV1 {
-                    post_count: 0,
-                    thread_count: 0,
+                Self::from(UserV2 {
                     last_post: 0,
                     last_reaction: 0,
+                    board_counters: BTreeMap::new(),
                 })
             });
         f(&mut value)?;

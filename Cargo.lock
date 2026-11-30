@@ -961,7 +961,7 @@ dependencies = [
 [[package]]
 name = "ech-db-guest"
 version = "0.1.0"
-source = "git+https://github.com/ech-bz/ech-db.git?rev=e5393dad5aae29611ae8adb1979196cbcfef1738#e5393dad5aae29611ae8adb1979196cbcfef1738"
+source = "git+https://github.com/ech-bz/ech-db.git?rev=526b44a568e0e84a76b357bbaeccd2e994f40f61#526b44a568e0e84a76b357bbaeccd2e994f40f61"
 dependencies = [
  "bcs",
  "ech-db-macros",
@@ -974,7 +974,7 @@ dependencies = [
 [[package]]
 name = "ech-db-macros"
 version = "0.1.0"
-source = "git+https://github.com/ech-bz/ech-db.git?rev=e5393dad5aae29611ae8adb1979196cbcfef1738#e5393dad5aae29611ae8adb1979196cbcfef1738"
+source = "git+https://github.com/ech-bz/ech-db.git?rev=526b44a568e0e84a76b357bbaeccd2e994f40f61#526b44a568e0e84a76b357bbaeccd2e994f40f61"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -984,7 +984,7 @@ dependencies = [
 [[package]]
 name = "ech-db-protocol"
 version = "0.1.0"
-source = "git+https://github.com/ech-bz/ech-db.git?rev=e5393dad5aae29611ae8adb1979196cbcfef1738#e5393dad5aae29611ae8adb1979196cbcfef1738"
+source = "git+https://github.com/ech-bz/ech-db.git?rev=526b44a568e0e84a76b357bbaeccd2e994f40f61#526b44a568e0e84a76b357bbaeccd2e994f40f61"
 dependencies = [
  "bcs",
  "blake2b_simd",
@@ -999,7 +999,7 @@ dependencies = [
 [[package]]
 name = "ech-db-sdk"
 version = "0.1.0"
-source = "git+https://github.com/ech-bz/ech-db.git?rev=e5393dad5aae29611ae8adb1979196cbcfef1738#e5393dad5aae29611ae8adb1979196cbcfef1738"
+source = "git+https://github.com/ech-bz/ech-db.git?rev=526b44a568e0e84a76b357bbaeccd2e994f40f61#526b44a568e0e84a76b357bbaeccd2e994f40f61"
 dependencies = [
  "bcs",
  "blake2b_simd",

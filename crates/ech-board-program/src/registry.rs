@@ -66,6 +66,10 @@ pub fn registry() -> Functions<ForumError> {
     functions.add("post.set_mod_note", Post::set_mod_note);
 
     functions.add("user.get", User::get);
+    functions.add(
+        "user.backfill_board_counters",
+        User::backfill_board_counters,
+    );
 
     functions.add_raw("debug.entity", Debug::entity);
     functions.add("debug.changes", Debug::changes);

@@ -4,7 +4,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use ech_board_entity::{Entity, Output};
 use ech_board_program::context::{ServerContext, Tripcode, UserRequests};
 use ech_board_program::debug::Changes;
-use ech_board_program::entity::Forum as ForumEntity;
+use ech_board_program::entity::{BoardCounters, Forum as ForumEntity};
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
 use ech_db_protocol::error::Reject;
@@ -128,6 +128,28 @@ impl Forum {
             }
             Err(error) => Err(error),
         }
+    }
+
+    pub async fn backfill_board_counters(
+        &self,
+        entries: Vec<(Esid, Vec<(String, BoardCounters)>)>,
+    ) -> Result<(), DomainError> {
+        let total = entries.len();
+        let submissions = entries
+            .into_iter()
+            .map(|(esid, counts)| Submission {
+                user: self.server_part(
+                    "user.backfill_board_counters",
+                    bcs::to_bytes(&(esid, counts)).expect("backfill_board_counters arguments"),
+                ),
+                decryptions: vec![esid],
+                country: None,
+                trip: None,
+            })
+            .collect();
+        self.append(submissions).await?;
+        tracing::info!(total, "backfill_board_counters");
+        Ok(())
     }
 
     pub async fn moderators(&self) -> Result<Vec<Esid>, DomainError> {

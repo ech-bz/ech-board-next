@@ -20,7 +20,8 @@ use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
 use ech_board_program::context::UserRequests;
 use ech_board_program::entity::{
-    Board, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta, ThreadPage,
+    Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta,
+    ThreadPage,
 };
 use ech_board_program::types::{Esid, Hash};
 use ech_db_protocol::id::Txid;
@@ -655,6 +656,10 @@ pub fn admin_routes(config: &mut web::ServiceConfig) {
         .route("/moderators", web::post().to(admin_add_moderator))
         .route("/boards", web::post().to(admin_create_board))
         .route(
+            "/backfill-board-counters",
+            web::post().to(admin_backfill_board_counters),
+        )
+        .route(
             "/moderators/{esid}",
             web::delete().to(admin_remove_moderator),
         );
@@ -663,6 +668,28 @@ pub fn admin_routes(config: &mut web::ServiceConfig) {
 #[derive(Deserialize)]
 struct BoardBody {
     slug: String,
+}
+
+#[derive(Deserialize)]
+struct BackfillEntry {
+    esid: String,
+    board_counters: Vec<(String, BoardCounters)>,
+}
+
+async fn admin_backfill_board_counters(
+    app: web::Data<App>,
+    body: web::Json<Vec<BackfillEntry>>,
+) -> Result<web::Json<serde_json::Value>, DomainError> {
+    let entries = body
+        .into_inner()
+        .into_iter()
+        .map(|entry| Ok((entry.esid.parse::<Esid>()?, entry.board_counters)))
+        .collect::<Result<Vec<_>, ech_db_protocol::error::ProtocolError>>()?;
+    let applied = entries.len();
+    app.forum.backfill_board_counters(entries).await?;
+    Ok(web::Json(
+        serde_json::json!({ "ok": true, "applied": applied }),
+    ))
 }
 
 async fn admin_create_board(

@@ -118,7 +118,13 @@ impl Post {
         } else {
             0
         };
-        let user = User::record_post(board.post_rate_limit_ms, pow_bits, min_posts)?;
+        let user = User::record_post(
+            board.post_rate_limit_ms,
+            pow_bits,
+            min_posts,
+            board.key.slug.clone(),
+        )?;
+        let totals = user.total_counters();
         let post = Entity::<Post>::insert(
             PostKey {
                 board: board.key.slug.clone(),
@@ -138,8 +144,8 @@ impl Post {
                 voted: BigMap::new(),
                 reacted: BigMap::new(),
                 mod_note_hash: None,
-                postcount: requests.postcount.then_some(user.post_count),
-                threadcount: requests.postcount.then_some(user.thread_count),
+                postcount: requests.postcount.then_some(totals.posts),
+                threadcount: requests.postcount.then_some(totals.threads),
             }),
         )?;
         thread.post_count = thread

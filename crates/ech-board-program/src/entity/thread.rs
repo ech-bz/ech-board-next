@@ -143,7 +143,7 @@ impl Thread {
         multi_vote: bool,
         self_admin: bool,
     ) -> Result<ThreadKey> {
-        User::record_thread()?;
+        User::record_thread(board.key.slug.clone())?;
         if board.max_media != 0 && media_hashes.is_empty() {
             return Err(ForumError::PostRequiresMedia);
         }
