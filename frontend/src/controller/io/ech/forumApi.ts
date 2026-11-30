@@ -218,6 +218,8 @@ export const Calls = {
         'thread.set_topic',
         withId(id, tuple(bcs.option(Hash)).serialize([optionalHash(value)]).toBytes()),
       ),
+    set_min_posts: (id: string, value: number) =>
+      call('thread.set_min_posts', withId(id, tuple(bcs.u64()).serialize([value]).toBytes())),
     set_admin: (id: string, admin: string | null) =>
       call(
         'thread.set_admin',

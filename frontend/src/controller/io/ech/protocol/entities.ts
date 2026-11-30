@@ -76,6 +76,22 @@ const ThreadV1Schema = struct('ThreadV1', {
   bans: BansSchema,
 })
 
+const ThreadV2Schema = struct('ThreadV2', {
+  topic_hash: bcs.option(Hash),
+  closed: bcs.bool(),
+  pinned: bcs.bool(),
+  deleted: bcs.bool(),
+  post_count: bcs.u64(),
+  deleted_count: bcs.u64(),
+  bump: bcs.u64(),
+  last_posts: bcs.vector(bcs.u64()),
+  admin: bcs.option(EsidSchema),
+  moderators: bcs.vector(EsidSchema),
+  posts: bigMap('BigMap<u64, u64>'),
+  bans: BansSchema,
+  min_posts: bcs.u64(),
+})
+
 const BoardKeySchema = struct('BoardKey', {
   slug: bcs.string(),
 })
@@ -117,7 +133,7 @@ const entity = <K, V>(key: BcsType<K, any, any>, value: BcsType<V, any, any>) =>
   struct('Entity', { history: HistoryLog, genesis: Hash, key, value })
 
 export const PostEntitySchema = entity(PostKeySchema, enumeration('Post', { V1: PostV1Schema }))
-export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', { V1: ThreadV1Schema }))
+export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', { V1: ThreadV1Schema, V2: ThreadV2Schema }))
 export const BoardEntitySchema = entity(BoardKeySchema, enumeration('Board', { V1: BoardV1Schema }))
 export const ForumEntitySchema = entity(ForumKeySchema, enumeration('Forum', { V1: ForumV1Schema }))
 

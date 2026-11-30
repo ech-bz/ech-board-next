@@ -9,8 +9,9 @@ export function postValue(entity: PostEntity) {
 
 export function threadValue(entity: ThreadEntity) {
   switch (entity.value.$kind) {
-    case 'V1': return entity.value.V1
-    default: throw new Error(`Unsupported thread version: ${entity.value.$kind}`)
+    case 'V1': return { ...entity.value.V1, min_posts: 0n }
+    case 'V2': return entity.value.V2
+    default: throw new Error('Unsupported thread version')
   }
 }
 

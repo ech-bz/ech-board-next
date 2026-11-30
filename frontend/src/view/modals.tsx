@@ -15,12 +15,14 @@ import { ForumTitleModal } from './components/ForumTitleModal'
 import { LogsModal, type LogsTab } from './components/LogsModal/LogsModal'
 import { ModeratorsModal } from './components/ModeratorsModal'
 import { ThreadTopicModal } from './components/ThreadTopicModal'
+import { ThreadMinPostsModal } from './components/ThreadMinPostsModal'
 import { TransactionModal } from './components/TransactionModal'
 import { UnbanModal } from './components/UnbanModal'
 import { useMod } from './mod'
 
 export interface ModalsApi {
   openThreadTopic: (threadId: string) => void
+  openThreadMinPosts: (threadId: string) => void
   openThreadModerators: (threadId: string) => void
   openBoardModerators: () => void
   openForumModerators: (forumId: string) => void
@@ -41,6 +43,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
   const model = useForumModel()
   const controller = useForumController()
   const topic = () => model.dialogs.topic
+  const minPosts = () => model.dialogs.minPosts
   const moderators = () => {
     const target = model.dialogs.moderators
     if (!target) return null
@@ -54,6 +57,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
   const roleKinds = (): RoleKind[] => props.roles.map((role) => role.kind)
   const api: ModalsApi = {
     openThreadTopic: controller.openThreadTopic,
+    openThreadMinPosts: controller.openThreadMinPosts,
     openThreadModerators: (id) => controller.openModerators('thread', id),
     openBoardModerators: () => controller.openModerators('board'),
     openForumModerators: (forumId) => controller.openModerators('forum', undefined, forumId),
@@ -100,6 +104,20 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
             onSave={async (threadId, text) => {
               await mod.runThreadEditTopic(threadId, text)
               controller.closeDialog('topic')
+            }}
+          />
+        )}
+      </Show>
+      <Show when={minPosts()}>
+        {(state) => (
+          <ThreadMinPostsModal
+            threadId={state()}
+            initial={read.threadMinPosts(state())}
+            busy={mod.busy()}
+            onClose={() => controller.closeDialog('minPosts')}
+            onSave={async (threadId, value) => {
+              await mod.runThreadSetMinPosts(threadId, value)
+              controller.closeDialog('minPosts')
             }}
           />
         )}

@@ -20,6 +20,7 @@ export function threadModItems(
       if (ea.canThreadDelete(threadId)) items.push({ label: t('mod.closeDelete'), onClick: () => ea.runThreadCloseDelete(threadId) })
     }
     if (ea.canThreadEditTopic(threadId)) items.push({ label: t('mod.editTopic'), onClick: () => ea.openThreadTopic(threadId) })
+    if (ea.canThreadSetMinPosts(threadId)) items.push({ label: t('mod.minPosts'), onClick: () => ea.openThreadMinPosts(threadId) })
   }
   if (!deleted && ea.canThreadPin(threadId)) {
     items.push({

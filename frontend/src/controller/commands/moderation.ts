@@ -299,6 +299,14 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       if (hash) env.onPostContent?.(hash, text.encode(value))
     })
 
+  const runThreadSetMinPosts = (threadId: string, value: number) =>
+    runAction(async () => {
+      const env = getEnv()
+      const role = roleForThreadAction('set_min_posts', env.rolesForThread(threadId))
+      if (!signable(role)) throw new Error('no role for set_min_posts')
+      await submit(env, role, Calls.thread.set_min_posts(threadId, value))
+    })
+
   const runBoardSetDescription = (value: string) =>
     runAction(async () => {
       const env = getEnv()
@@ -427,6 +435,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     runBoardDelModerator,
     runBoardClose,
     runThreadSetAdmin,
+    runThreadSetMinPosts,
     runThreadAddModerator,
     runThreadDelModerator,
   }

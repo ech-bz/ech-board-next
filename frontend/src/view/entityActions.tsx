@@ -13,6 +13,7 @@ export interface EntityActions {
   runThreadAction: (action: ThreadModAction, threadId: string) => void
   runThreadCloseDelete: (threadId: string) => void
   runThreadEditTopic: (threadId: string, topic: string) => void
+  runThreadSetMinPosts: (threadId: string, value: number) => void
   runPostDelete: (post: Post, threadId: string, action: 'delete' | 'restore') => void
   runBan: (post: Post, threadId: string, scope: BanScope, durationMs: number, reason: string) => void
   runUnban: (target: string, author: string, scope: BanScope, id: string) => void
@@ -24,14 +25,17 @@ export interface EntityActions {
   canThreadDelete: (threadId: string) => boolean
   canThreadRestore: (threadId: string) => boolean
   canThreadEditTopic: (threadId: string) => boolean
+  canThreadSetMinPosts: (threadId: string) => boolean
   canThreadPin: (threadId: string) => boolean
   isThreadPinned: (threadId: string) => boolean
   toggleThreadPin: (threadId: string) => void
   threadTopic: (threadId: string) => string
+  threadMinPosts: (threadId: string) => number
   threadId: () => string | null
   selectedPosts: (ids: Set<string>) => Post[]
   deletedCount: (ids: Set<string>) => number
   openThreadTopic: (threadId: string) => void
+  openThreadMinPosts: (threadId: string) => void
   openThreadModerators: (threadId: string) => void
   openBoardModerators: () => void
   openForumModerators: (forumId: string) => void
@@ -61,6 +65,7 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
     runThreadAction: (action, threadId) => mod.runThreadAction(action, threadId),
     runThreadCloseDelete: (threadId) => mod.runThreadCloseDelete(threadId),
     runThreadEditTopic: (threadId, topic) => mod.runThreadEditTopic(threadId, topic),
+    runThreadSetMinPosts: (threadId, value) => mod.runThreadSetMinPosts(threadId, value),
     runPostDelete: (post, threadId, action) => mod.runPostDelete(post, action, threadId),
     runBan: (post, threadId, scope, durationMs, reason) => mod.runBan(post, threadId, scope, durationMs, reason),
     runUnban: (target, author, scope, id) => mod.runUnban(target, author, scope, id),
@@ -72,10 +77,12 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
     canThreadDelete: canThread('delete'),
     canThreadRestore: canThread('restore'),
     canThreadEditTopic: canThread('edit_topic'),
+    canThreadSetMinPosts: canThread('set_min_posts'),
     canThreadPin: (threadId) => !!roleForThreadAction('pin', threadRoles(threadId)),
     isThreadPinned: (threadId) => read.isThreadPinned(threadId),
     toggleThreadPin: (threadId) => { void store.toggleThreadPin(threadId) },
     threadTopic: (threadId) => read.threadTopic(threadId),
+    threadMinPosts: (threadId) => read.threadMinPosts(threadId),
     threadId: () => read.threadId(),
     selectedPosts: (ids) => {
       const posts: Post[] = []
@@ -91,6 +98,7 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
       return count
     },
     openThreadTopic: (threadId) => modals.openThreadTopic(threadId),
+    openThreadMinPosts: (threadId) => modals.openThreadMinPosts(threadId),
     openThreadModerators: (threadId) => modals.openThreadModerators(threadId),
     openBoardModerators: () => modals.openBoardModerators(),
     openForumModerators: (forumId) => modals.openForumModerators(forumId),

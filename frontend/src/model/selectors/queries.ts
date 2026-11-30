@@ -104,6 +104,7 @@ export function createQueries(model: ForumState) {
     },
     threadTitle: () => threadById(model)?.title ?? '',
     threadTopic: (id: string) => threadById(model, id)?.topic ?? '',
+    threadMinPosts: (id: string) => threadById(model, id)?.minPosts ?? 0,
     pinnedNumbers: () => currentBoard(model)?.pinned ?? [],
     isThreadPinned: (id: string) => threadById(model, id)?.isPinned ?? false,
     boardModerators: () => currentBoard(model)?.moderators ?? [],
