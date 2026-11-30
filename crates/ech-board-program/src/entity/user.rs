@@ -89,10 +89,14 @@ impl User {
         board: String,
     ) -> Result<Entity<Self>> {
         Self::update(|user| {
-            let totals = user.total_counters();
-            if totals.posts < min_posts {
+            let posts = user
+                .board_counters
+                .get(&board)
+                .map_or(0, |counters| counters.posts);
+            if posts < min_posts {
                 return Err(ForumError::NotEnoughPosts);
             }
+            let totals = user.total_counters();
             let now = Context::time();
             if now.saturating_sub(user.last_post) < post_rate_limit_ms as u64 {
                 return Err(ForumError::RateLimited);
