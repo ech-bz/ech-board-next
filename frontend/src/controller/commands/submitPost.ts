@@ -7,6 +7,7 @@ import type { ForumState } from '../../model/state/forum'
 import { finalizeParts, parseBbCode } from '../content/bbcode'
 import { makePostResolver } from '../content/postResolver'
 import type { ForumGateway } from '../forumGateway'
+import { stripExif } from '../io/browser/exif'
 import { Calls, type Call, type ForumApi } from '../io/ech/forumApi'
 import { EntityId } from '../io/ech/protocol/entityId'
 import { PostKeySchema, ThreadKeySchema, type UserRequests } from '../io/ech/protocol/entities'
@@ -47,12 +48,13 @@ export function composerForm(draft: ComposerDraft): PostFormState {
 
 export type Progress = (loaded: number, total: number) => void
 
-async function uploadAll(files: File[], onProgress: Progress): Promise<{ hashes: string[]; blobs: Uint8Array[] }> {
+async function uploadAll(files: File[], stripExifOn: boolean, onProgress: Progress): Promise<{ hashes: string[]; blobs: Uint8Array[] }> {
   const hashes: string[] = []
   const blobs: Uint8Array[] = []
   let loaded = 0
   for (const file of files) {
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    const raw = new Uint8Array(await file.arrayBuffer())
+    const bytes = stripExifOn && file.type.startsWith('image/') ? await stripExif(raw) : raw
     hashes.push(relayApi.hex(blake2b(bytes, { dkLen: 32 })))
     blobs.push(bytes)
     loaded += 1
@@ -133,7 +135,7 @@ async function prepare(
     blobs.push(blob)
     hash = relayApi.hex(blake2b(blob, { dkLen: 32 }))
   }
-  const media = await uploadAll(form.files, onProgress)
+  const media = await uploadAll(form.files, form.stripExif, onProgress)
   blobs.push(...media.blobs)
   const name = splitName(form.name)
   const blob = textBlob(name.name)
