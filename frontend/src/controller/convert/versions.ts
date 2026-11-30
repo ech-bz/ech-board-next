@@ -2,7 +2,8 @@ import type { BoardEntity, ForumEntity, PostEntity, ThreadEntity, UserEntity } f
 
 export function postValue(entity: PostEntity) {
   switch (entity.value.$kind) {
-    case 'V1': return entity.value.V1
+    case 'V1': return { ...entity.value.V1, art: null }
+    case 'V2': return entity.value.V2
     default: throw new Error('Unsupported post version')
   }
 }

@@ -81,7 +81,9 @@ export function createQueries(model: ForumState) {
     },
     galleryMedia(reference: MediaReference | undefined) {
       const selected = model.gallery
-      return selected && reference ? model.scopes[selected.forumId]?.entities.posts[reference.postId]?.media.find((item) => item.hash === reference.hash && !item.banned && !item.missing) : undefined
+      if (!selected || !reference) return undefined
+      const post = model.scopes[selected.forumId]?.entities.posts[reference.postId]
+      return post?.media.find((item) => item.hash === reference.hash && !item.banned && !item.missing)
     },
     forumModeratorsOf(forumId: string) {
       const scope = model.scopes[forumKey(forumId)]

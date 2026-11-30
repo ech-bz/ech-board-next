@@ -1,11 +1,10 @@
-import type { BcsType } from '@mysten/bcs'
 import { ArgumentSchemas } from './arguments'
-import { ServerContextSchema, UserRequestsSchema, type Tx } from './entities'
+import { parseServerContext, parseUserRequests, type Tx } from './entities'
 
-function decode(schema: BcsType<any, any> | undefined, bytes: Uint8Array): unknown {
-  if (!schema) return bytes
+function decode(parse: ((bytes: Uint8Array) => unknown) | undefined, bytes: Uint8Array): unknown {
+  if (!parse) return bytes
   try {
-    return schema.parse(bytes)
+    return parse(bytes)
   } catch (error) {
     return { bytes, decode_error: error instanceof Error ? error.message : String(error) }
   }
@@ -17,12 +16,12 @@ export function describeTransaction(tx: Tx): unknown {
   return {
     user: {
       ...tx.user,
-      ctx: decode(native ? undefined : UserRequestsSchema, tx.user.ctx),
+      ctx: decode(native ? undefined : parseUserRequests, tx.user.ctx),
       call: {
         ...call,
-        args: decode(!native && Object.hasOwn(ArgumentSchemas, call.function) ? ArgumentSchemas[call.function] : undefined, call.args),
+        args: decode(!native && Object.hasOwn(ArgumentSchemas, call.function) ? (bytes) => ArgumentSchemas[call.function].parse(bytes) : undefined, call.args),
       },
     },
-    server: { ...tx.server, ctx: decode(ServerContextSchema, tx.server.ctx) },
+    server: { ...tx.server, ctx: decode(parseServerContext, tx.server.ctx) },
   }
 }

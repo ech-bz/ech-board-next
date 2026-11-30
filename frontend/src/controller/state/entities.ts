@@ -96,13 +96,13 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
         const current = scope.entities.posts[id]
         if (current && current.sequence >= entity.history.length) { retention.track(root, id, changes.retention); continue }
         const previousHash = current?.textHash ? toHex(current.textHash) : null
-        const previousMedia = current?.mediaHashes.map(toHex) ?? []
+        const previousMedia = current ? [...current.mediaHashes.map(toHex), ...(current.art ? [toHex(current.art)] : [])] : []
         const tx = transactionOf(entity.genesis, changes.transactions)
         if (!current) write('scopes', root, 'entities', 'posts', id, attach(root, () => convertPost(entity, model, root, id, tx), id))
         else write('scopes', root, 'entities', 'posts', id, reconcile(convertPost(entity, model, root, id, tx)))
         const post = scope.entities.posts[id]
         changed.add(id)
-        indexAttachments(root, id, previousMedia, post.mediaHashes.map(toHex))
+        indexAttachments(root, id, previousMedia, [...post.mediaHashes.map(toHex), ...(post.art ? [toHex(post.art)] : [])])
         retention.track(root, id, changes.retention)
         const nextHash = post.textHash ? toHex(post.textHash) : null
         if (!current || previousHash !== nextHash) {
@@ -156,7 +156,7 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
       const thread = scope.threadIds[numberKey(post.board, post.threadNumber)]
       if (thread) threads.add(thread)
       indexContent(root, id, post.textHash ? toHex(post.textHash) : null, null)
-      indexAttachments(root, id, post.mediaHashes.map(toHex), [])
+      indexAttachments(root, id, [...post.mediaHashes.map(toHex), ...(post.art ? [toHex(post.art)] : [])], [])
       write('scopes', root, 'postIds', produce((values) => { delete values[numberKey(post.board, post.number)] }))
       write('scopes', root, 'entities', 'posts', produce((posts) => { delete posts[id] }))
       write('scopes', root, 'myReactions', produce((reactions) => { delete reactions[id] }))

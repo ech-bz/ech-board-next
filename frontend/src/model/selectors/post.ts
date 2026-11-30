@@ -4,6 +4,7 @@ import { fromHex, toHex } from '../content/hex'
 import { postMedia } from '../content/media'
 import { partsToPlainText } from '../content/posts'
 import { reactionUrl } from '../content/reactions'
+import type { MediaInfo } from '../entities/media'
 import type { Post } from '../entities/post'
 import { optionalIdentityKey } from '../rules/identity'
 import { canPostAction, canUnbanMedia, type PostAction } from '../rules/permissions'
@@ -115,16 +116,17 @@ export function postFields(model: ForumState, root: string, id: string) {
     canEdit: () => allowed('edit') && !post().hidden,
     canDelete: () => allowed('delete') && !post().hidden,
     canRestore: () => allowed('restore') && post().hidden,
-    canBanMedia: () => allowed('ban_media') && !post().hidden && post().mediaHashes.length > 0,
+    canBanMedia: () => allowed('ban_media') && !post().hidden && post().media.length > 0,
     canUnbanMedia: () => canUnbanMedia(roles().map((role) => role.kind)) && !post().hidden && post().bannedMedia.length > 0,
     deadline: () => scope().permissionDeadlines[id]?.at ?? null,
   }
 }
 
+function sameMedia(left: MediaInfo, right: MediaInfo): boolean {
+  return left.thumbUrl === right.thumbUrl && left.fullUrl === right.fullUrl && left.width === right.width && left.height === right.height && left.mime === right.mime && left.size === right.size && left.durationMs === right.durationMs && left.hash === right.hash && left.banned === right.banned && left.missing === right.missing && left.threadId === right.threadId
+}
+
 export const postEquality = {
-  media: (left: Post['media'], right: Post['media']) => left.length === right.length && left.every((media, index) => {
-    const next = right[index]
-    return media.thumbUrl === next.thumbUrl && media.fullUrl === next.fullUrl && media.width === next.width && media.height === next.height && media.mime === next.mime && media.size === next.size && media.durationMs === next.durationMs && media.hash === next.hash && media.banned === next.banned && media.missing === next.missing && media.threadId === next.threadId
-  }),
+  media: (left: Post['media'], right: Post['media']) => left.length === right.length && left.every((media, index) => sameMedia(media, right[index])),
   reactions: (left: Post['reactions'], right: Post['reactions']) => left.length === right.length && left.every((reaction, index) => reaction.hex === right[index].hex && reaction.count === right[index].count && reaction.url === right[index].url),
 }

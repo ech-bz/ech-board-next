@@ -18,7 +18,7 @@ import {
   ThreadMetaSchema,
   ThreadPageSchema,
   UserEntitySchema,
-  UserRequestsSchema,
+  encodeUserRequests,
   type BoardPageEntity,
   type ForumPageEntity,
   type PostPageEntity,
@@ -41,7 +41,7 @@ import {
 } from './protocol/transactions'
 
 const CONTENT_TYPE = 'application/octet-stream'
-export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false }
+export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, art: false }
 const BASE = `${SERVER_URL}/api`
 
 export type Relay = {
@@ -99,7 +99,7 @@ export async function submit(
   const form = new FormData()
   const txids: string[] = []
   for (const entry of entries) {
-    const ctx = UserRequestsSchema.serialize(entry.requests).toBytes()
+    const ctx = encodeUserRequests(entry.requests)
     const user = entry.powBits
       ? await identity.grind(relay.root, ctx, entry.request, entry.powBits, entry.access.tweak)
       : identity.sign(relay.root, ctx, entry.request, entry.access.tweak)
@@ -188,7 +188,7 @@ export async function query(
   identity: Identity,
   queries: Query[],
 ): Promise<Uint8Array[]> {  const body = queries.map(({ request, access }) => ({
-    user: identity.sign(relay.root, UserRequestsSchema.serialize(NO_REQUESTS).toBytes(), request, access.tweak),
+    user: identity.sign(relay.root, encodeUserRequests(NO_REQUESTS), request, access.tweak),
     decryptions: access.decrypt ?? [],
   }))
   const payload = bcs.vector(SignedSchema).serialize(body).toBytes()
