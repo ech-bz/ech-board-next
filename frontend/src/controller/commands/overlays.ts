@@ -6,8 +6,7 @@ import { type Commit } from '../commit'
 
 export function createOverlayCommands(commit: Commit) {
   return {
-    openThreadTopic(threadId: string) { commit({ type: 'dialogs.patch', value: { topic: threadId } }) },
-    openThreadMinPosts(threadId: string) { commit({ type: 'dialogs.patch', value: { minPosts: threadId } }) },
+    openThreadSettings(threadId: string) { commit({ type: 'dialogs.patch', value: { threadSettings: threadId } }) },
     openModerators(kind: 'forum' | 'board' | 'thread', threadId?: string, forumId?: string) { commit({ type: 'dialogs.patch', value: { moderators: { kind, threadId, forumId } } }) },
     openBoardSettings() { commit({ type: 'dialogs.patch', value: { boardSettings: true } }) },
     openBan(postIds: string[], threadId: string, deletePosts = false) { commit({ type: 'dialogs.patch', value: { banTarget: { postIds, threadId, deletePosts } } }) },

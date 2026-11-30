@@ -233,7 +233,6 @@ export function PostBody(props: {
         <Show when={props.menu !== false}>
           <PostMenu
             post={props.post}
-            closed={props.threadClosed}
             threadObject={props.post.op ? (read.threadObject(props.post.threadId) ?? undefined) : undefined}
             onEdit={props.onEdit}
           />

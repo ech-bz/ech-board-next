@@ -3,39 +3,22 @@ import type { EntityObject } from '../model/entities/entity'
 import type { Post } from '../model/entities/post'
 import { canBan, canBanAny, canBoardCore, canThreadAdminMgmt, roleForThreadAction, type BanScope, type ThreadAction } from '../model/rules/permissions'
 import { withThreadRoles, type RoleKind, type RoleOption } from '../model/rules/roles'
-import { useForumController, useForumQueries } from './bindings/forum'
+import { useForumQueries } from './bindings/forum'
 import { useMod } from './mod'
 import { useModals } from './modals'
 
-export type ThreadModAction = 'close' | 'open' | 'delete' | 'restore'
-
 export interface EntityActions {
-  runThreadAction: (action: ThreadModAction, threadId: string) => void
-  runThreadCloseDelete: (threadId: string) => void
-  runThreadEditTopic: (threadId: string, topic: string) => void
-  runThreadSetMinPosts: (threadId: string, value: number) => void
   runPostDelete: (post: Post, threadId: string, action: 'delete' | 'restore') => void
   runBan: (post: Post, threadId: string, scope: BanScope, durationMs: number, reason: string) => void
   runUnban: (target: string, author: string, scope: BanScope, id: string) => void
   runBanMedia: (post: Post, threadId: string, hashes: Uint8Array[]) => void
   runUnbanMedia: (post: Post, threadId: string, hashes: Uint8Array[]) => void
   roleKinds: Accessor<RoleKind[]>
-  canThreadClose: (threadId: string) => boolean
-  canThreadOpen: (threadId: string) => boolean
-  canThreadDelete: (threadId: string) => boolean
-  canThreadRestore: (threadId: string) => boolean
-  canThreadEditTopic: (threadId: string) => boolean
-  canThreadSetMinPosts: (threadId: string) => boolean
-  canThreadPin: (threadId: string) => boolean
-  isThreadPinned: (threadId: string) => boolean
-  toggleThreadPin: (threadId: string) => void
-  threadTopic: (threadId: string) => string
-  threadMinPosts: (threadId: string) => number
+  canThreadManage: (threadId: string) => boolean
   threadId: () => string | null
   selectedPosts: (ids: Set<string>) => Post[]
   deletedCount: (ids: Set<string>) => number
-  openThreadTopic: (threadId: string) => void
-  openThreadMinPosts: (threadId: string) => void
+  openThreadSettings: (threadId: string) => void
   openThreadModerators: (threadId: string) => void
   openBoardModerators: () => void
   openForumModerators: (forumId: string) => void
@@ -55,34 +38,19 @@ export interface EntityActions {
 const EntityActionsContext = createContext<EntityActions>()
 
 export function EntityActionsProvider(props: { roles: RoleOption[]; children: JSX.Element }) {
-  const store = useForumController()
   const read = useForumQueries()
   const mod = useMod()
   const modals = useModals()
   const threadRoles = (threadId: string) => withThreadRoles(props.roles, read.rolesForThread(threadId))
   const canThread = (action: ThreadAction) => (threadId: string) => !!roleForThreadAction(action, threadRoles(threadId))
   const value: EntityActions = {
-    runThreadAction: (action, threadId) => mod.runThreadAction(action, threadId),
-    runThreadCloseDelete: (threadId) => mod.runThreadCloseDelete(threadId),
-    runThreadEditTopic: (threadId, topic) => mod.runThreadEditTopic(threadId, topic),
-    runThreadSetMinPosts: (threadId, value) => mod.runThreadSetMinPosts(threadId, value),
     runPostDelete: (post, threadId, action) => mod.runPostDelete(post, action, threadId),
     runBan: (post, threadId, scope, durationMs, reason) => mod.runBan(post, threadId, scope, durationMs, reason),
     runUnban: (target, author, scope, id) => mod.runUnban(target, author, scope, id),
     runBanMedia: (post, threadId, hashes) => mod.runPostBanMedia(post, threadId, hashes),
     runUnbanMedia: (post, threadId, hashes) => mod.runPostUnbanMedia(post, threadId, hashes),
     roleKinds: () => props.roles.map((role) => role.kind),
-    canThreadClose: canThread('close'),
-    canThreadOpen: canThread('open'),
-    canThreadDelete: canThread('delete'),
-    canThreadRestore: canThread('restore'),
-    canThreadEditTopic: canThread('edit_topic'),
-    canThreadSetMinPosts: canThread('set_min_posts'),
-    canThreadPin: (threadId) => !!roleForThreadAction('pin', threadRoles(threadId)),
-    isThreadPinned: (threadId) => read.isThreadPinned(threadId),
-    toggleThreadPin: (threadId) => { void store.toggleThreadPin(threadId) },
-    threadTopic: (threadId) => read.threadTopic(threadId),
-    threadMinPosts: (threadId) => read.threadMinPosts(threadId),
+    canThreadManage: canThread('edit_topic'),
     threadId: () => read.threadId(),
     selectedPosts: (ids) => {
       const posts: Post[] = []
@@ -97,8 +65,7 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
       for (const id of ids) if (read.get(id)?.hidden) count++
       return count
     },
-    openThreadTopic: (threadId) => modals.openThreadTopic(threadId),
-    openThreadMinPosts: (threadId) => modals.openThreadMinPosts(threadId),
+    openThreadSettings: (threadId) => modals.openThreadSettings(threadId),
     openThreadModerators: (threadId) => modals.openThreadModerators(threadId),
     openBoardModerators: () => modals.openBoardModerators(),
     openForumModerators: (forumId) => modals.openForumModerators(forumId),

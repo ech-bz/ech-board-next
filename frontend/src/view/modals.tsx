@@ -2,8 +2,8 @@ import { createContext, Show, useContext, type JSX } from 'solid-js'
 import type { EntityObject } from '../model/entities/entity'
 import type { Post } from '../model/entities/post'
 import { identityKey as esidHex } from '../model/rules/identity'
-import { canBoardCore, canBoardSettings, canThreadAdminMgmt, roleForForumSettings, type BanScope } from '../model/rules/permissions'
-import type { RoleKind, RoleOption } from '../model/rules/roles'
+import { canBoardCore, canBoardSettings, canThreadAdminMgmt, roleForForumSettings, roleForThreadAction, type BanScope } from '../model/rules/permissions'
+import { withThreadRoles, type RoleKind, type RoleOption } from '../model/rules/roles'
 import { useForumController, useForumModel, useForumQueries } from './bindings/forum'
 import { BanModal } from './components/BanModal'
 import { AuthorHistoryModal } from './components/AuthorHistoryModal'
@@ -14,15 +14,13 @@ import { CreateBoardModal } from './components/CreateBoardModal'
 import { ForumTitleModal } from './components/ForumTitleModal'
 import { LogsModal, type LogsTab } from './components/LogsModal/LogsModal'
 import { ModeratorsModal } from './components/ModeratorsModal'
-import { ThreadTopicModal } from './components/ThreadTopicModal'
-import { ThreadMinPostsModal } from './components/ThreadMinPostsModal'
+import { ThreadSettingsModal } from './components/ThreadSettingsModal'
 import { TransactionModal } from './components/TransactionModal'
 import { UnbanModal } from './components/UnbanModal'
 import { useMod } from './mod'
 
 export interface ModalsApi {
-  openThreadTopic: (threadId: string) => void
-  openThreadMinPosts: (threadId: string) => void
+  openThreadSettings: (threadId: string) => void
   openThreadModerators: (threadId: string) => void
   openBoardModerators: () => void
   openForumModerators: (forumId: string) => void
@@ -42,8 +40,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
   const mod = useMod()
   const model = useForumModel()
   const controller = useForumController()
-  const topic = () => model.dialogs.topic
-  const minPosts = () => model.dialogs.minPosts
+  const threadSettings = () => model.dialogs.threadSettings
   const moderators = () => {
     const target = model.dialogs.moderators
     if (!target) return null
@@ -56,8 +53,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
   const logs = () => model.dialogs.logs
   const roleKinds = (): RoleKind[] => props.roles.map((role) => role.kind)
   const api: ModalsApi = {
-    openThreadTopic: controller.openThreadTopic,
-    openThreadMinPosts: controller.openThreadMinPosts,
+    openThreadSettings: controller.openThreadSettings,
     openThreadModerators: (id) => controller.openModerators('thread', id),
     openBoardModerators: () => controller.openModerators('board'),
     openForumModerators: (forumId) => controller.openModerators('forum', undefined, forumId),
@@ -94,33 +90,40 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
           />
         )}
       </Show>
-      <Show when={topic()}>
-        {(state) => (
-          <ThreadTopicModal
-            threadId={state()}
-            initial={read.threadTopic(state())}
-            busy={mod.busy()}
-            onClose={() => controller.closeDialog('topic')}
-            onSave={async (threadId, text) => {
-              await mod.runThreadEditTopic(threadId, text)
-              controller.closeDialog('topic')
-            }}
-          />
-        )}
-      </Show>
-      <Show when={minPosts()}>
-        {(state) => (
-          <ThreadMinPostsModal
-            threadId={state()}
-            initial={read.threadMinPosts(state())}
-            busy={mod.busy()}
-            onClose={() => controller.closeDialog('minPosts')}
-            onSave={async (threadId, value) => {
-              await mod.runThreadSetMinPosts(threadId, value)
-              controller.closeDialog('minPosts')
-            }}
-          />
-        )}
+      <Show when={threadSettings() ? read.threadObject(threadSettings()!) : undefined}>
+        {(thread) => {
+          const roles = () => withThreadRoles(props.roles, read.rolesForThread(thread().id))
+          return (
+            <ThreadSettingsModal
+              threadId={thread().id}
+              topic={thread().topic}
+              minPosts={thread().minPosts}
+              closed={thread().closed}
+              deleted={thread().deleted}
+              pinned={thread().pinned}
+              admin={thread().admin ? esidHex(thread().admin!) : null}
+              moderators={thread().moderators.map(esidHex)}
+              canEdit={!!roleForThreadAction('edit_topic', roles())}
+              canPin={!!roleForThreadAction('pin', roles())}
+              canAdmin={canThreadAdminMgmt(roles().map((role) => role.kind))}
+              mod={{
+                busy: mod.busy(),
+                setTopic: (id, value) => mod.runThreadEditTopic(id, value),
+                setMinPosts: (id, value) => mod.runThreadSetMinPosts(id, value),
+                close: (id) => mod.runThreadAction('close', id),
+                open: (id) => mod.runThreadAction('open', id),
+                delete: (id) => mod.runThreadAction('delete', id),
+                restore: (id) => mod.runThreadAction('restore', id),
+                closeDelete: (id) => mod.runThreadCloseDelete(id),
+                togglePin: async (id) => { await controller.toggleThreadPin(id) },
+                addModerator: (id, target) => mod.runThreadAddModerator(id, target),
+                removeModerator: (id, target) => mod.runThreadDelModerator(id, target),
+                setAdmin: (id, target) => mod.runThreadSetAdmin(id, target),
+              }}
+              onClose={() => controller.closeDialog('threadSettings')}
+            />
+          )
+        }}
       </Show>
       <Show when={moderators()}>
         {(value) => <ModeratorsModal moderators={value()} onClose={() => controller.closeDialog('moderators')} />}

@@ -9,7 +9,7 @@ import { usePostSelection } from '../postSelection/PostSelectionProvider'
 import { threadModItems } from '../threadModItems'
 import { DropdownMenu, type MenuItem } from './Menu/DropdownMenu'
 
-export function PostMenu(props: { post: Post; closed: boolean; threadObject?: Thread; onEdit?: (id: string) => void }) {
+export function PostMenu(props: { post: Post; threadObject?: Thread; onEdit?: (id: string) => void }) {
   const { t } = useI18n()
   const actions = useEntityActions()
   const controller = useForumController()
@@ -21,9 +21,9 @@ export function PostMenu(props: { post: Post; closed: boolean; threadObject?: Th
     if (props.onEdit && rec.canEdit) result.push({ label: t('mod.edit'), onClick: () => props.onEdit?.(rec.id) })
     const author = (): MenuItem => ({ label: t('mod.selectAllFromAuthor'), onClick: () => selection?.selectAllFromAuthor(rec, rec.threadId) })
     if (rec.op) {
-      result.push(...threadModItems(t, actions, { threadId: rec.threadId, closed: props.closed, deleted: rec.hidden }))
-      result.push({ label: t('mod.moderators'), onClick: () => actions.openThreadModerators(rec.threadId) })
       result.push({ label: t('mod.bans'), onClick: () => actions.openBans(t('mod.bans'), 'thread', rec.threadId) })
+      result.push({ label: t('mod.moderators'), onClick: () => actions.openThreadModerators(rec.threadId) })
+      result.push(...threadModItems(t, actions, { threadId: rec.threadId }))
       if (rec.author && actions.canGrantRole()) result.push({ label: t('mod.grantRole'), onClick: () => actions.openGrantRole(rec.id, rec.threadId) })
       if (selection?.canSelect() && canSelectAllFromAuthor(actions.roleKinds())) result.push(author())
       result.push({ label: t('mod.debugThread'), onClick: () => actions.openLogs('thread', props.threadObject ? { kind: 'thread', id: props.threadObject.id } : undefined) })

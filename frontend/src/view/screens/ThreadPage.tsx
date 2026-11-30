@@ -5,6 +5,7 @@ import { canPostAction } from '../../model/rules/permissions'
 import { useForumController, useForumQueries, usePage } from '../bindings/forum'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IncrementalList } from '../components/IncrementalList'
+import type { MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
 import { Post } from '../components/Post'
 import { PostComposer } from '../components/PostComposer/PostComposer'
@@ -34,9 +35,10 @@ export function ThreadPage(props: { forumId: string; slug: string; threadNum: nu
   const threadMenu = () => {
     const current = page()
     if (!current) return []
-    const items = threadModItems(t, ea, { threadId: current.id, closed: current.closed, deleted: current.deleted })
-    items.push({ label: t('mod.moderators'), onClick: () => ea.openThreadModerators(current.id) })
+    const items: MenuItem[] = []
     items.push({ label: t('mod.bans'), onClick: () => ea.openBans(t('mod.bans'), 'thread', current.id) })
+    items.push({ label: t('mod.moderators'), onClick: () => ea.openThreadModerators(current.id) })
+    items.push(...threadModItems(t, ea, { threadId: current.id }))
     return items
   }
   return (
