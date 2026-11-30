@@ -122,6 +122,7 @@ impl Post {
             board.post_rate_limit_ms,
             pow_bits,
             min_posts,
+            !media_hashes.is_empty(),
             board.key.slug.clone(),
         )?;
         let totals = user.total_counters();

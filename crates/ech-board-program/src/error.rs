@@ -89,6 +89,8 @@ pub enum ForumError {
     PowRequired,
     #[error("author has too few posts")]
     NotEnoughPosts,
+    #[error("media requires at least one post")]
+    MediaRequiresPost,
 }
 
 pub type Result<T> = std::result::Result<T, ForumError>;

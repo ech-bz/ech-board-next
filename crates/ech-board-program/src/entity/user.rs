@@ -86,6 +86,7 @@ impl User {
         post_rate_limit_ms: u32,
         pow_bits: u8,
         min_posts: u64,
+        has_media: bool,
         board: String,
     ) -> Result<Entity<Self>> {
         Self::update(|user| {
@@ -95,6 +96,9 @@ impl User {
                 .map_or(0, |counters| counters.posts);
             if posts < min_posts {
                 return Err(ForumError::NotEnoughPosts);
+            }
+            if has_media && posts == 0 {
+                return Err(ForumError::MediaRequiresPost);
             }
             let totals = user.total_counters();
             let now = Context::time();
