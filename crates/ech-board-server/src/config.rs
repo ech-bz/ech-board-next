@@ -31,10 +31,35 @@ pub struct Config {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ArtConfig {
-    pub account_id: String,
-    pub api_token: String,
+#[serde(tag = "provider", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ArtConfig {
+    Cloudflare {
+        account_id: String,
+        api_token: String,
+    },
+    Runcrate {
+        api_key: String,
+        model: String,
+        quality: ArtQuality,
+    },
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtQuality {
+    Low,
+    Medium,
+    High,
+}
+
+impl ArtQuality {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
 }
 
 #[derive(Clone, Deserialize)]
