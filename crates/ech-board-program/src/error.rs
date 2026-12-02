@@ -91,6 +91,8 @@ pub enum ForumError {
     NotEnoughPosts,
     #[error("media requires at least one post")]
     MediaRequiresPost,
+    #[error("art is forbidden")]
+    ArtForbidden,
 }
 
 pub type Result<T> = std::result::Result<T, ForumError>;

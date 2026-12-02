@@ -138,6 +138,9 @@ impl Post {
         if thread.closed && permissions < Permissions::ThreadMod {
             return Err(ForumError::ThreadClosed);
         }
+        if Context::art().is_some() && !thread.allow_art {
+            return Err(ForumError::ArtForbidden);
+        }
         if media_hashes.len() > board.max_media as usize {
             return Err(ForumError::TooManyAttachments);
         }

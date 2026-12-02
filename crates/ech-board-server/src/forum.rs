@@ -4,7 +4,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use ech_board_entity::{Entity, Output};
 use ech_board_program::context::{ServerContext, ServerContextV1, Tripcode, UserRequests};
 use ech_board_program::debug::Changes;
-use ech_board_program::entity::{BoardCounters, Forum as ForumEntity};
+use ech_board_program::entity::{BoardCounters, Forum as ForumEntity, Page, ThreadMeta};
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
 use ech_db_protocol::error::Reject;
@@ -274,6 +274,18 @@ impl Forum {
     pub fn txid(&self, user: &UserPart) -> Result<Txid, DomainError> {
         let bytes = bcs::to_bytes(&(self.root(), user))?;
         Ok(Txid::new(Blake2b256::hash(&[bytes.as_slice()])))
+    }
+
+    pub async fn art_allowed(&self, function: &str, args: &[u8]) -> Result<bool, DomainError> {
+        if function != "post.create" {
+            return Ok(true);
+        }
+        let thread = args
+            .get(32..64)
+            .ok_or_else(|| DomainError::BadRequest("invalid art call".to_string()))?;
+        let page: Page<ThreadMeta> =
+            bcs::from_bytes(&self.call("thread.meta", thread.to_vec()).await?)?;
+        Ok(page.view.thread.allow_art)
     }
 
     pub async fn call(&self, function: &str, args: Vec<u8>) -> Result<Vec<u8>, DomainError> {

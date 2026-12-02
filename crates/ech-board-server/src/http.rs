@@ -19,16 +19,19 @@ use tracing::Instrument;
 use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
 use ech_board_program::context::{ServerContext, UserRequests};
+use ech_board_program::error::ForumError;
 use ech_board_program::entity::{
     Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta,
     ThreadPage,
 };
 use ech_board_program::types::{Esid, Hash};
+use ech_db_protocol::error::Reject;
 use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
 
 use crate::assets;
 use crate::content::{self, Key, Kind};
+use crate::db::DbError;
 use crate::error::DomainError;
 use crate::forum::{Query, Submission};
 use crate::postpart;
@@ -367,6 +370,15 @@ async fn submit_core(
                 .map_err(|error| DomainError::Internal(error.to_string()))?;
             submissions[index].art = context.art;
             continue;
+        }
+        if !app
+            .forum
+            .art_allowed(&users[index].call.function, &users[index].call.args)
+            .await?
+        {
+            return Err(DomainError::Db(DbError::Reject(Reject::Application {
+                bytes: to_bytes(&ForumError::ArtForbidden)?,
+            })));
         }
         let bytes = app.art.generate(&prompt).await?;
         let hash = content::hash(&bytes);
