@@ -83,7 +83,7 @@ pub enum ForumError {
     NotBanned,
     #[error("rate limited")]
     RateLimited,
-    #[error("reactions require at least one post")]
+    #[error("reactions require at least one post on the board")]
     ReactionRequiresPost,
     #[error("proof of work required")]
     PowRequired,

@@ -404,7 +404,7 @@ impl Post {
             }
             post.reacted.insert(&sid, &reaction)?;
         }
-        User::record_reaction(board.reaction_rate_limit_ms)?;
+        User::record_reaction(board.key.slug.clone(), board.reaction_rate_limit_ms)?;
         post.save()?;
         Ok(())
     }

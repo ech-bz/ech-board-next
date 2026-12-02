@@ -119,9 +119,13 @@ impl User {
         })
     }
 
-    pub(crate) fn record_reaction(rate_limit_ms: u32) -> Result<Entity<Self>> {
+    pub(crate) fn record_reaction(board: String, rate_limit_ms: u32) -> Result<Entity<Self>> {
         Self::update(|user| {
-            if user.total_counters().posts == 0 {
+            let posts = user
+                .board_counters
+                .get(&board)
+                .map_or(0, |counters| counters.posts);
+            if posts == 0 {
                 return Err(ForumError::ReactionRequiresPost);
             }
             let now = Context::time();
