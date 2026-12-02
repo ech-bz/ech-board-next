@@ -38,6 +38,7 @@ import {
   type Esid,
   type Resources,
   type Tx,
+  type UserPart,
 } from './protocol/transactions'
 
 const CONTENT_TYPE = 'application/octet-stream'
@@ -73,6 +74,15 @@ export async function connect(base = BASE): Promise<Relay> {
   return connectionInfo(base, await response.json())
 }
 
+export function txid(relay: Relay, user: UserPart): string {
+  return hex(
+    blake2b(
+      bcs.tuple([bcs.bytes(32), UserPartSchema]).serialize([relay.root, user]).toBytes(),
+      { dkLen: 32 },
+    ),
+  )
+}
+
 export function call(relay: Relay, functionName: string, args: Uint8Array): Call {
   return {
     program: { $kind: 'Txid' as const, Txid: relay.program },
@@ -103,14 +113,7 @@ export async function submit(
     const user = entry.powBits
       ? await identity.grind(relay.root, ctx, entry.request, entry.powBits, entry.access.tweak)
       : identity.sign(relay.root, ctx, entry.request, entry.access.tweak)
-    txids.push(
-      hex(
-        blake2b(
-          bcs.tuple([bcs.bytes(32), UserPartSchema]).serialize([relay.root, user]).toBytes(),
-          { dkLen: 32 },
-        ),
-      ),
-    )
+    txids.push(txid(relay, user))
     const payload = SignedSchema.serialize({ user, decryptions: entry.access.decrypt ?? [] }).toBytes()
     form.append('signed', new Blob([payload.slice().buffer as ArrayBuffer], { type: CONTENT_TYPE }))
   }

@@ -1,4 +1,5 @@
 import { createContext, Show, useContext, type JSX } from 'solid-js'
+import { toHex } from '../model/content/hex'
 import type { EntityObject } from '../model/entities/entity'
 import type { Post } from '../model/entities/post'
 import { identityKey as esidHex } from '../model/rules/identity'
@@ -26,6 +27,7 @@ export interface ModalsApi {
   openForumModerators: (forumId: string) => void
   openBoardSettings: () => void
   openBan: (posts: Post[], threadId: string, deletePosts?: boolean) => void
+  openBanTxid: (threadId: string) => void
   openBans: (title: string, kind: 'forum' | 'board' | 'thread', id: string, relayUrl?: string) => void
   openTransaction: (txid: string, relayUrl?: string) => void
   openUnban: (postId: string, threadId: string) => void
@@ -58,7 +60,8 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
     openBoardModerators: () => controller.openModerators('board'),
     openForumModerators: (forumId) => controller.openModerators('forum', undefined, forumId),
     openBoardSettings: controller.openBoardSettings,
-    openBan: (posts, threadId, deletePosts) => controller.openBan(posts.map((post) => post.id), threadId, deletePosts),
+    openBan: (posts, threadId, deletePosts) => controller.openBan(posts.map((post) => post.id), threadId, deletePosts, posts.length === 1 ? toHex(posts[0].txid) : null),
+    openBanTxid: controller.openBanTxid,
     openBans: controller.openBans,
     openTransaction: controller.openTransaction,
     openUnban: controller.openUnban,
@@ -134,13 +137,14 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
         <BanModal
           roleKinds={roleKinds()}
           busy={mod.busy()}
+          txid={banTarget()?.txid ?? null}
           onClose={() => controller.closeDialog('banTarget')}
-          onBan={async (scope, durationMs, reason) => {
+          onBan={async (scope, durationMs, reason, txid) => {
             const target = banTarget()
             if (!target) return
             const posts = target.postIds.flatMap((id) => { const post = read.get(id); return post ? [post] : [] })
-            if (posts.length === 1) await mod.runBan(posts[0], target.threadId, scope, durationMs, reason)
-            else await mod.runBatchBan(posts, target.threadId, scope, durationMs, reason)
+            if (txid === null) await mod.runBatchBan(posts, target.threadId, scope, durationMs, reason)
+            else await mod.runBanTxid(txid, target.threadId, scope, durationMs, reason)
             if (target.deletePosts) {
               if (posts.length === 1) await mod.runPostDelete(posts[0], 'delete', target.threadId)
               else await mod.runBatchPostDelete(posts, target.threadId)

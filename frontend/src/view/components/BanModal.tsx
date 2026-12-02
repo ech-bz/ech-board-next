@@ -11,6 +11,7 @@ import { Modal } from './Modal'
 const sectionVariants = cva('mb-4')
 const labelVariants = cva('mb-2 font-bold')
 const rowVariants = cva('flex flex-wrap items-center gap-2')
+const errorVariants = cva('mt-1 text-sm text-danger')
 
 const DURATIONS: { key: MessageKey; ms: number }[] = [
   { key: 'ban.dur1h', ms: 3600_000 },
@@ -30,22 +31,35 @@ const SCOPE_LABELS: Record<BanScope, MessageKey> = {
 export function BanModal(props: {
   scopes?: BanScope[]
   roleKinds: RoleKind[]
+  txid: string | null
   busy?: boolean
   onClose: () => void
-  onBan: (scope: BanScope, durationMs: number, reason: string) => void
+  onBan: (scope: BanScope, durationMs: number, reason: string, txid: string | null) => void
 }) {
   const { t } = useI18n()
   const [scope, setScope] = createSignal<BanScope>('thread')
   const [durationIdx, setDurationIdx] = createSignal(2)
   const [reason, setReason] = createSignal('')
+  const [txid, setTxid] = createSignal(props.txid ?? '')
   const scopes = () =>
     (['thread', 'board', 'forum'] as BanScope[]).filter(
       (entry) => canBan(entry, props.roleKinds) && (!props.scopes || props.scopes.includes(entry)),
     )
   const effectiveScope = () => (scopes().includes(scope()) ? scope() : (scopes()[0] ?? 'thread'))
-  const canSubmit = () => scopes().length > 0
+  const normalized = () => txid().trim().replace(/^0x/i, '').toLowerCase()
+  const txidValid = () => /^[0-9a-f]{64}$/.test(normalized())
+  const canSubmit = () => scopes().length > 0 && (props.txid === null || txidValid())
   return (
     <Modal title={t('ban.title')} onClose={props.onClose}>
+      <Show when={props.txid !== null}>
+        <div class={sectionVariants()}>
+          <div class={labelVariants()}>{t('ban.txid')}</div>
+          <Field class="w-full font-mono" placeholder="TXID" value={txid()} onInput={(e) => setTxid(e.currentTarget.value)} />
+          <Show when={txid().trim().length > 0 && !txidValid()}>
+            <p class={errorVariants()}>{t('tx.invalid')}</p>
+          </Show>
+        </div>
+      </Show>
       <div class={sectionVariants()}>
         <div class={labelVariants()}>{t('ban.scope')}</div>
         <Field as="select" value={effectiveScope()} onInput={(e) => setScope(e.currentTarget.value as BanScope)}>
@@ -67,7 +81,7 @@ export function BanModal(props: {
           <Button
             disabled={props.busy || !canSubmit()}
             onClick={() =>
-              props.onBan(effectiveScope(), DURATIONS[durationIdx()].ms, reason())
+              props.onBan(effectiveScope(), DURATIONS[durationIdx()].ms, reason(), props.txid === null ? null : normalized())
             }
           >
             {t('mod.save')}

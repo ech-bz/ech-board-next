@@ -78,9 +78,10 @@ export function createInspectionCommands(model: ForumState, commit: Commit, gate
       try {
         const page = await fetchHistory(relayUrl, kind, id, more ? previous.next : null)
         if (!current(`history:${key}`, request)) return
+        const api = await gateway.connect(relayUrl)
         const lastNumber = items.at(-1)?.number ?? null
         const firstNumber = more ? (lastNumber === null ? null : lastNumber - 1n) : page.length
-        const entries = page.entries.map((tx, index) => convertHistory(tx, firstNumber === null ? null : firstNumber - BigInt(index)))
+        const entries = page.entries.map((tx, index) => convertHistory(tx, firstNumber === null ? null : firstNumber - BigInt(index), api.txid(tx.user)))
         commit({ type: 'history.set', value: { key, value: { items: [...items, ...entries], next: page.next, loading: false, loadingMore: false, error: null } } })
       } catch (error) {
         if (current(`history:${key}`, request)) commit({ type: 'history.set', value: { key, value: { items, next: more ? previous.next : null, loading: false, loadingMore: false, error: describeError(error) } } })

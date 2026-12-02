@@ -3,7 +3,7 @@ import type { EntityKind, EntityObject } from '../entities/entity'
 export interface DialogState {
   threadSettings: string | null
   moderators: { kind: 'forum' | 'board' | 'thread'; threadId?: string; forumId?: string } | null
-  banTarget: { postIds: string[]; threadId: string; deletePosts: boolean } | null
+  banTarget: { postIds: string[]; threadId: string; deletePosts: boolean; txid: string | null } | null
   bans: { title: string; kind: 'forum' | 'board' | 'thread'; id: string; relayUrl?: string } | null
   boardSettings: boolean
   createBoard: { forumId: string } | null

@@ -6,7 +6,7 @@ import { Identity, randomTweak } from '../crypto/identity'
 import type { BoardPageEntity, PostPageEntity, ThreadPageEntity, UserEntity, UserRequests } from './protocol/entities'
 import type { BoardCursor } from '../../../model/entities/board'
 import { EntityId } from './protocol/entityId'
-import { EsidSchema, type Esid, type Media, type Resources, type Tx } from './protocol/transactions'
+import { EsidSchema, type Esid, type Media, type Resources, type Tx, type UserPart } from './protocol/transactions'
 import * as relay from './relay'
 
 const Hash = bcs.bytes(32)
@@ -347,6 +347,10 @@ export class ForumApi {
 
   get root(): Uint8Array {
     return this.relay.root
+  }
+
+  txid(user: UserPart): string {
+    return relay.txid(this.relay, user)
   }
 
   get identity(): Identity {

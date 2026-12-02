@@ -9,7 +9,6 @@ import { useModals } from './modals'
 
 export interface EntityActions {
   runPostDelete: (post: Post, threadId: string, action: 'delete' | 'restore') => void
-  runBan: (post: Post, threadId: string, scope: BanScope, durationMs: number, reason: string) => void
   runUnban: (target: string, author: string, scope: BanScope, id: string) => void
   runBanMedia: (post: Post, threadId: string, hashes: Uint8Array[]) => void
   runUnbanMedia: (post: Post, threadId: string, hashes: Uint8Array[]) => void
@@ -24,6 +23,7 @@ export interface EntityActions {
   openForumModerators: (forumId: string) => void
   openBoardSettings: () => void
   openBan: (posts: Post[], threadId: string, deletePosts?: boolean) => void
+  openBanTxid: (threadId: string) => void
   openBans: (title: string, kind: 'forum' | 'board' | 'thread', id: string, relayUrl?: string) => void
   openTransaction: (txid: string, relayUrl?: string) => void
   openUnban: (postId: string, threadId: string) => void
@@ -45,7 +45,6 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
   const canThread = (action: ThreadAction) => (threadId: string) => !!roleForThreadAction(action, threadRoles(threadId))
   const value: EntityActions = {
     runPostDelete: (post, threadId, action) => mod.runPostDelete(post, action, threadId),
-    runBan: (post, threadId, scope, durationMs, reason) => mod.runBan(post, threadId, scope, durationMs, reason),
     runUnban: (target, author, scope, id) => mod.runUnban(target, author, scope, id),
     runBanMedia: (post, threadId, hashes) => mod.runPostBanMedia(post, threadId, hashes),
     runUnbanMedia: (post, threadId, hashes) => mod.runPostUnbanMedia(post, threadId, hashes),
@@ -71,6 +70,7 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
     openForumModerators: (forumId) => modals.openForumModerators(forumId),
     openBoardSettings: () => modals.openBoardSettings(),
     openBan: (posts, threadId, deletePosts) => modals.openBan(posts, threadId, deletePosts),
+    openBanTxid: (threadId) => modals.openBanTxid(threadId),
     openBans: (title, kind, id, relayUrl) => modals.openBans(title, kind, id, relayUrl),
     openTransaction: (txid, relayUrl) => modals.openTransaction(txid, relayUrl),
     openUnban: (postId, threadId) => modals.openUnban(postId, threadId),

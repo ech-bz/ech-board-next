@@ -1,6 +1,7 @@
 import { useErrors } from '../../errors'
 import { cva } from 'class-variance-authority'
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { shortHex } from '../../../model/content/hex'
 import type { HistoryKind } from '../../../model/state/inspection'
 import { resourceKey } from '../../../model/state/resources'
 import { useForumController, useForumModel } from '../../bindings/forum'
@@ -14,6 +15,9 @@ const itemVariants = cva('flex-none overflow-hidden rounded-md border border-sep
 const summaryVariants = cva('cursor-pointer select-text overflow-hidden text-ellipsis whitespace-nowrap px-2 py-1 text-sm leading-snug text-secondary')
 const kindVariants = cva('mr-1 text-sm font-bold text-accent')
 const fieldsVariants = cva('text-sm text-secondary break-all')
+const txidVariants = cva('ml-2 cursor-pointer border-0 bg-transparent p-0 font-mono text-sm text-accent hover:underline')
+const copiedVariants = cva('ml-2 text-xs text-accent')
+const txidFullVariants = cva('mb-1 break-all font-mono text-sm text-accent')
 const bodyVariants = cva('border-t border-separator px-1.5 py-1.5 font-mono text-sm text-secondary')
 
 export function HistoryView(props: { entityId: string; kind: HistoryKind; relayUrl: string }) {
@@ -28,8 +32,15 @@ export function HistoryView(props: { entityId: string; kind: HistoryKind; relayU
   const loadingMore = () => state()?.loadingMore ?? false
   const error = () => state()?.error ?? null
   const [expanded, setExpanded] = createSignal<Set<number>>(new Set())
+  const [copied, setCopied] = createSignal<string | null>(null)
   let sentinel: HTMLDivElement | undefined
   let scroller: HTMLDivElement | undefined
+
+  const copy = (value: string) => {
+    void controller.copyText(value).catch(() => undefined)
+    setCopied(value)
+    window.setTimeout(() => setCopied(null), 1200)
+  }
 
   const loadMore = () => controller.loadHistory(props.relayUrl, props.kind, props.entityId, true)
 
@@ -82,9 +93,24 @@ export function HistoryView(props: { entityId: string; kind: HistoryKind; relayU
                 <Show when={!isExpanded()}>
                   <span class={fieldsVariants()}>{new Date(event.time).toLocaleString()}</span>
                 </Show>
+                <button
+                  type="button"
+                  class={txidVariants()}
+                  title={event.txid}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    copy(event.txid)
+                  }}
+                >
+                  {shortHex(event.txid)}
+                </button>
+                <Show when={copied() === event.txid}>
+                  <span class={copiedVariants()}>{t('settings.copied')}</span>
+                </Show>
               </div>
               <Show when={isExpanded()}>
                 <div class={bodyVariants()}>
+                  <div class={txidFullVariants()}>{event.txid}</div>
                   <JsonTree data={event.tx} />
                 </div>
               </Show>

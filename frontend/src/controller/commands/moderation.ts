@@ -24,6 +24,7 @@ import type { RoleOption } from '../../model/rules/roles'
 import { roleTweak, signable } from '../../model/rules/roles'
 import { finalizeParts, parseBbCode } from '../content/bbcode'
 import { makePostResolver } from '../content/postResolver'
+import { txSender } from '../convert/genesis'
 
 import type { ForumGateway } from '../forumGateway'
 import { Calls, type Call } from '../io/ech/forumApi'
@@ -169,13 +170,20 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     return durationMs > 0 ? BigInt(Date.now() + durationMs) : null
   }
 
-  const runBan = (post: Post, threadId: string, scope: BanScope, durationMs: number, reason: string) =>
+  const runBanTxid = (txid: string, threadId: string, scope: BanScope, durationMs: number, reason: string) =>
     runAction(async () => {
       const env = getEnv()
       const role = roleForBan(scope, env.roles)
       if (!signable(role)) throw new Error(`no role for ${scope} ban`)
+      const target = txid.trim().replace(/^0x/i, '').toLowerCase()
+      if (!/^[0-9a-f]{64}$/.test(target)) throw new Error('invalid txid')
+      const api = await gateway.connect(env.relayUrl)
+      const tx = (await api.transactions([target])).get(`0x${target}`)
+      if (!tx) throw new Error('transaction not found')
+      const author = txSender(tx)
+      if (author === null) throw new Error('transaction has no user author')
       const reasonValue = reasonOf(reason)
-      await submit(env, role, banTarget(env, scope, threadId, toHex(post.txid), senderEsid(post), reasonValue.hash, expiresOf(durationMs)), reasonValue.blobs)
+      await submit(env, role, banTarget(env, scope, threadId, target, author, reasonValue.hash, expiresOf(durationMs)), reasonValue.blobs)
     })
 
   const runUnban = (target: string, author: string, scope: BanScope, id: string) =>
@@ -425,7 +433,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     runThreadAction,
     runThreadCloseDelete,
     runThreadEditTopic,
-    runBan,
+    runBanTxid,
     runUnban,
     runBatchPostDelete,
     runBatchPostRestore,
