@@ -69,7 +69,7 @@ export const ru = {
   'error.AlreadyBanned': 'Пользователь уже забанен',
   'error.NotBanned': 'Пользователь не забанен',
   'error.RateLimited': 'Слишком часто. Подождите немного',
-  'error.ReactionRequiresPost': 'Реакции доступны после первого поста',
+  'error.ReactionRequiresPost': 'Реакции доступны после первого поста на этой доске',
   'error.PowRequired': 'Недостаточно выполнена работа над nonce',
   'error.NotEnoughPosts': 'Для постинга в этот тред нужно больше постов',
   'error.MediaRequiresPost': 'Медиа доступны после первого поста на доске',

@@ -71,7 +71,7 @@ export const en: Dict = {
   'error.AlreadyBanned': 'User is already banned',
   'error.NotBanned': 'User is not banned',
   'error.RateLimited': 'Too fast. Wait a moment',
-  'error.ReactionRequiresPost': 'Reactions are available after first post',
+  'error.ReactionRequiresPost': 'Reactions are available after first post on this board',
   'error.PowRequired': 'Insufficient proof of work',
   'error.NotEnoughPosts': 'This thread requires more posts by the author',
   'error.MediaRequiresPost': 'Media is available after your first post on the board',
