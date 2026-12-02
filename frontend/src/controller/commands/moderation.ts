@@ -307,6 +307,14 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       await submit(env, role, Calls.thread.set_min_posts(threadId, value))
     })
 
+  const runThreadSetAllowArt = (threadId: string, value: boolean) =>
+    runAction(async () => {
+      const env = getEnv()
+      const role = roleForThreadAction('set_allow_art', env.rolesForThread(threadId))
+      if (!signable(role)) throw new Error('no role for set_allow_art')
+      await submit(env, role, Calls.thread.set_allow_art(threadId, value))
+    })
+
   const runBoardSetDescription = (value: string) =>
     runAction(async () => {
       const env = getEnv()
@@ -436,6 +444,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     runBoardClose,
     runThreadSetAdmin,
     runThreadSetMinPosts,
+    runThreadSetAllowArt,
     runThreadAddModerator,
     runThreadDelModerator,
   }

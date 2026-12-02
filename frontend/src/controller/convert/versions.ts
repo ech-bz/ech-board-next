@@ -10,8 +10,9 @@ export function postValue(entity: PostEntity) {
 
 export function threadValue(entity: ThreadEntity) {
   switch (entity.value.$kind) {
-    case 'V1': return { ...entity.value.V1, min_posts: 0n }
-    case 'V2': return entity.value.V2
+    case 'V1': return { ...entity.value.V1, min_posts: 0n, allow_art: true }
+    case 'V2': return { ...entity.value.V2, allow_art: true }
+    case 'V3': return entity.value.V3
     default: throw new Error('Unsupported thread version')
   }
 }
@@ -19,7 +20,7 @@ export function threadValue(entity: ThreadEntity) {
 export function boardValue(entity: BoardEntity) {
   switch (entity.value.$kind) {
     case 'V1': return entity.value.V1
-    default: throw new Error(`Unsupported board version: ${entity.value.$kind}`)
+    default: throw new Error('Unsupported board version')
   }
 }
 

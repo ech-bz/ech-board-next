@@ -30,6 +30,7 @@ export interface PostSubmitCtx {
   relayUrl: string
   boardId: string
   slug: string
+  threadId?: string
   role?: RoleOption
 }
 

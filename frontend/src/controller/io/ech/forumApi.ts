@@ -220,6 +220,8 @@ export const Calls = {
       ),
     set_min_posts: (id: string, value: number) =>
       call('thread.set_min_posts', withId(id, tuple(bcs.u64()).serialize([value]).toBytes())),
+    set_allow_art: (id: string, value: boolean) =>
+      call('thread.set_allow_art', withId(id, tuple(bcs.bool()).serialize([value]).toBytes())),
     set_admin: (id: string, admin: string | null) =>
       call(
         'thread.set_admin',

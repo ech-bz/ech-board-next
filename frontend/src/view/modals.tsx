@@ -98,6 +98,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
               threadId={thread().id}
               topic={thread().topic}
               minPosts={thread().minPosts}
+              allowArt={thread().allowArt}
               closed={thread().closed}
               deleted={thread().deleted}
               pinned={thread().pinned}
@@ -110,6 +111,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
                 busy: mod.busy(),
                 setTopic: (id, value) => mod.runThreadEditTopic(id, value),
                 setMinPosts: (id, value) => mod.runThreadSetMinPosts(id, value),
+                setAllowArt: (id, value) => mod.runThreadSetAllowArt(id, value),
                 close: (id) => mod.runThreadAction('close', id),
                 open: (id) => mod.runThreadAction('open', id),
                 delete: (id) => mod.runThreadAction('delete', id),

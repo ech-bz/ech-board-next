@@ -41,6 +41,7 @@ export const ArgumentSchemas: Record<string, BcsType<any, any>> = {
   'thread.set_deleted': bcs.struct('Arguments', { thread: Hash, value: bcs.bool() }),
   'thread.set_topic': bcs.struct('Arguments', { thread: Hash, value: optionalHash }),
   'thread.set_min_posts': bcs.struct('Arguments', { thread: Hash, value: bcs.u64() }),
+  'thread.set_allow_art': bcs.struct('Arguments', { thread: Hash, value: bcs.bool() }),
   'thread.set_admin': bcs.struct('Arguments', { thread: Hash, value: bcs.option(EsidSchema) }),
   'post.create': bcs.struct('Arguments', {
     board: Hash,

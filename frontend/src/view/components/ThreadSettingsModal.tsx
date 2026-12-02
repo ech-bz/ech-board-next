@@ -13,11 +13,13 @@ const listVariants = cva('mt-2.5 flex flex-col gap-1.5')
 const listItemVariants = cva('flex items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 font-mono text-sm text-secondary')
 const listAddressVariants = cva('min-w-0 flex-1 break-all')
 const listRemoveVariants = cva('flex-none cursor-pointer whitespace-nowrap border-0 bg-transparent text-fg')
+const toggleLabelVariants = cva('flex items-center gap-2 text-lg')
 
 export interface ThreadSettingsActions {
   busy: boolean
   setTopic: (threadId: string, value: string) => Promise<void>
   setMinPosts: (threadId: string, value: number) => Promise<void>
+  setAllowArt: (threadId: string, value: boolean) => Promise<void>
   close: (threadId: string) => Promise<void>
   open: (threadId: string) => Promise<void>
   delete: (threadId: string) => Promise<void>
@@ -33,6 +35,7 @@ export function ThreadSettingsModal(props: {
   threadId: string
   topic: string
   minPosts: number
+  allowArt: boolean
   closed: boolean
   deleted: boolean
   pinned: boolean
@@ -97,6 +100,20 @@ export function ThreadSettingsModal(props: {
               {t('mod.save')}
             </Button>
           </div>
+        </div>
+      </Show>
+
+      <Show when={props.canEdit}>
+        <div class={sectionVariants()}>
+          <label class={toggleLabelVariants()}>
+            <input
+              type="checkbox"
+              checked={props.allowArt}
+              disabled={props.mod.busy}
+              onChange={(e) => void props.mod.setAllowArt(props.threadId, e.currentTarget.checked)}
+            />
+            <span>{t('settings.thread.allowArt')}</span>
+          </label>
         </div>
       </Show>
 
