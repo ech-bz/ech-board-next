@@ -8,19 +8,11 @@ const spinnerVariants = cva('size-3 animate-spin rounded-full border-2 border-tr
 export function StatusPill(props: { reconnecting: boolean; refreshing: boolean }) {
   const { t } = useI18n()
   return (
-    <>
-      <Show when={props.reconnecting}>
-        <div class={badgeVariants()} role="status">
-          <span class={spinnerVariants()} />
-          <span>{t('ui.reconnecting')}</span>
-        </div>
-      </Show>
-      <Show when={props.refreshing}>
-        <div class={badgeVariants()} role="status">
-          <span class={spinnerVariants()} />
-          <span>{t('ui.refreshing')}</span>
-        </div>
-      </Show>
-    </>
+    <Show when={props.reconnecting || props.refreshing}>
+      <div class={badgeVariants()} role="status">
+        <span class={spinnerVariants()} />
+        <span>{props.reconnecting ? t('ui.reconnecting') : t('ui.refreshing')}</span>
+      </div>
+    </Show>
   )
 }

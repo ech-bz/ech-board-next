@@ -11,8 +11,33 @@ import { RealtimeClient, type Subscription } from '../io/ech/realtime'
 import { relayEndpoint } from '../io/ech/resolve'
 import type { EntityUpdate } from '../state/entities.types'
 
+const RETRY_MIN = 1_000
+const RETRY_MAX = 10_000
+
 export function createRealtime(model: ForumState, commit: Commit, gateway: ForumGateway, receive: Receive, prepare: PrepareEntities, isDisposed: () => boolean, restore: () => void) {
   let events = Promise.resolve()
+  let retryTimer: number | null = null
+  let retryDelay = RETRY_MIN
+  const tick = () => {
+    retryTimer = null
+    if (isDisposed()) return
+    const route = model.navigation.route
+    if (!route || !('slug' in route) || model.realtime.phase === 'live') {
+      retryDelay = RETRY_MIN
+      return
+    }
+    if (model.navigation.loading || model.navigation.refreshing || model.realtime.phase === 'loading') {
+      retryTimer = window.setTimeout(tick, retryDelay)
+      return
+    }
+    restore()
+    retryDelay = Math.min(retryDelay * 2, RETRY_MAX)
+    retryTimer = window.setTimeout(tick, retryDelay)
+  }
+  const scheduleRetry = () => {
+    if (retryTimer !== null || isDisposed()) return
+    retryTimer = window.setTimeout(tick, retryDelay)
+  }
   const current = (revision: number) => !isDisposed() && revision === client.revision
   const receiveEvent = (relayUrl: string, event: RealtimeEvent) => {
     if (model.realtime.phase === 'loading') {
@@ -59,9 +84,12 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
     },
     onDrop() {
       commit({ type: 'realtime.set', value: { phase: 'disconnected', events: [] } }, { type: 'navigation.patch', value: { reconnecting: true } })
+      scheduleRetry()
     },
     onRestored() {
-      if (!isDisposed()) restore()
+      if (isDisposed()) return
+      retryDelay = RETRY_MIN
+      restore()
     },
   })
 

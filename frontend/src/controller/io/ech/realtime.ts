@@ -10,8 +10,11 @@ export interface RealtimeHandlers {
   onRestored: () => void
 }
 
+const READY_TIMEOUT = 10_000
+
 export class RealtimeClient {
   private source: EventSource | null = null
+  private timer: number | null = null
   private generation = 0
   private pending: { resolve: () => void; reject: (error: Error) => void } | null = null
 
@@ -23,12 +26,27 @@ export class RealtimeClient {
     const source = new EventSource(`${base}/sse/${subscription.kind}/${subscription.id}`)
     this.source = source
     const ready = new Promise<void>((resolve, reject) => { this.pending = { resolve, reject } })
+    this.timer = window.setTimeout(() => {
+      if (this.source !== source) return
+      this.timer = null
+      if (this.pending) {
+        this.pending.reject(new Error('SSE connection timeout'))
+        this.pending = null
+      }
+      source.close()
+      this.source = null
+      this.generation++
+    }, READY_TIMEOUT)
     let connected = false
     source.addEventListener('append', (message) => {
       if (source === this.source && connected) this.handlers.onEvent((message as MessageEvent).data)
     })
     source.addEventListener('ready', (message) => {
       if (source !== this.source) return
+      if (this.timer !== null) {
+        window.clearTimeout(this.timer)
+        this.timer = null
+      }
       try {
         this.handlers.onReady(connectionInfo(`${base}/api`, JSON.parse((message as MessageEvent).data)))
       } catch (error) {
@@ -47,6 +65,10 @@ export class RealtimeClient {
     })
     source.onerror = () => {
       if (source !== this.source) return
+      if (this.timer !== null) {
+        window.clearTimeout(this.timer)
+        this.timer = null
+      }
       connected = false
       this.generation++
       this.pending?.reject(new Error('SSE connection interrupted'))
@@ -60,6 +82,10 @@ export class RealtimeClient {
 
   close(): void {
     this.generation++
+    if (this.timer !== null) {
+      window.clearTimeout(this.timer)
+      this.timer = null
+    }
     this.source?.close()
     this.source = null
     this.pending?.reject(new Error('SSE subscription cancelled'))
