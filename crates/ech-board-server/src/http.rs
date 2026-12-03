@@ -19,11 +19,11 @@ use tracing::Instrument;
 use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
 use ech_board_program::context::{ServerContext, UserRequests};
-use ech_board_program::error::ForumError;
 use ech_board_program::entity::{
-    Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta,
-    ThreadPage,
+    Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread,
+    ThreadMeta, ThreadPage,
 };
+use ech_board_program::error::ForumError;
 use ech_board_program::types::{Esid, Hash};
 use ech_db_protocol::error::Reject;
 use ech_db_protocol::id::Txid;
@@ -380,7 +380,7 @@ async fn submit_core(
                 bytes: to_bytes(&ForumError::ArtForbidden)?,
             })));
         }
-        let bytes = app.art.generate(&prompt).await?;
+        let bytes = app.art.generate(&prompt, &[]).await?;
         let hash = content::hash(&bytes);
         app.content
             .upload_bytes(Key::new(Kind::Media, hash), bytes)

@@ -12,15 +12,30 @@ const CLOUDFLARE_MODEL: &str = "@cf/black-forest-labs/flux-2-klein-4b";
 const CLOUDFLARE_WIDTH: u32 = 512;
 const CLOUDFLARE_HEIGHT: u32 = 512;
 const RUNCRATE_ENDPOINT: &str = "https://api.runcrate.ai/v1/images/generations";
+const OPENAI_ENDPOINT: &str = "https://api.openai.com/v1";
 
 pub struct Art {
     http: Client,
     provider: Provider,
+    max_images: usize,
 }
 
 enum Provider {
-    Cloudflare { endpoint: String, token: String },
-    Runcrate { key: String, model: String, quality: ArtQuality },
+    Cloudflare {
+        endpoint: String,
+        token: String,
+    },
+    Runcrate {
+        key: String,
+        model: String,
+        quality: ArtQuality,
+    },
+    Openai {
+        key: String,
+        model: String,
+        quality: ArtQuality,
+        size: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -48,24 +63,33 @@ struct RuncrateRequest<'a> {
     quality: &'a str,
 }
 
-#[derive(Deserialize)]
-struct RuncrateResponse {
-    data: Vec<RuncrateImage>,
+#[derive(Serialize)]
+struct ImageRequest<'a> {
+    model: &'a str,
+    prompt: &'a str,
+    n: u32,
+    size: &'a str,
+    quality: &'a str,
 }
 
 #[derive(Deserialize)]
-struct RuncrateImage {
+struct ImageResponse {
+    data: Vec<ImageData>,
+}
+
+#[derive(Deserialize)]
+struct ImageData {
     b64_json: Option<String>,
     url: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct RuncrateError {
-    error: RuncrateErrorBody,
+struct ImageError {
+    error: ImageErrorBody,
 }
 
 #[derive(Deserialize)]
-struct RuncrateErrorBody {
+struct ImageErrorBody {
     message: String,
 }
 
@@ -75,41 +99,98 @@ impl Art {
             .timeout(Duration::from_secs(180))
             .build()
             .map_err(|error| DomainError::Internal(format!("art client: {error}")))?;
-        let provider = match config {
+        let (provider, max_images) = match config {
             ArtConfig::Cloudflare {
                 account_id,
                 api_token,
-            } => Provider::Cloudflare {
-                endpoint: format!(
-                    "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CLOUDFLARE_MODEL}"
-                ),
-                token: api_token.clone(),
-            },
+            } => (
+                Provider::Cloudflare {
+                    endpoint: format!(
+                        "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CLOUDFLARE_MODEL}"
+                    ),
+                    token: api_token.clone(),
+                },
+                0,
+            ),
             ArtConfig::Runcrate {
                 api_key,
                 model,
                 quality,
-            } => Provider::Runcrate {
-                key: api_key.clone(),
-                model: model.clone(),
-                quality: *quality,
-            },
+            } => (
+                Provider::Runcrate {
+                    key: api_key.clone(),
+                    model: model.clone(),
+                    quality: *quality,
+                },
+                0,
+            ),
+            ArtConfig::Openai {
+                api_key,
+                model,
+                quality,
+                size,
+                max_images,
+            } => (
+                Provider::Openai {
+                    key: api_key.clone(),
+                    model: model.clone(),
+                    quality: *quality,
+                    size: size.clone(),
+                },
+                *max_images,
+            ),
         };
-        Ok(Self { http, provider })
+        Ok(Self {
+            http,
+            provider,
+            max_images,
+        })
     }
 
-    pub async fn generate(&self, prompt: &str) -> Result<Bytes, DomainError> {
+    pub fn max_images(&self) -> usize {
+        self.max_images
+    }
+
+    pub async fn generate(&self, prompt: &str, images: &[Bytes]) -> Result<Bytes, DomainError> {
         match &self.provider {
-            Provider::Cloudflare { endpoint, token } => self.cloudflare(endpoint, token, prompt).await,
+            Provider::Cloudflare { endpoint, token } => {
+                if !images.is_empty() {
+                    return Err(DomainError::BadRequest(
+                        "art provider does not accept reference images".to_string(),
+                    ));
+                }
+                self.cloudflare(endpoint, token, prompt).await
+            }
             Provider::Runcrate {
                 key,
                 model,
                 quality,
-            } => self.runcrate(key, model, *quality, prompt).await,
+            } => {
+                if !images.is_empty() {
+                    return Err(DomainError::BadRequest(
+                        "art provider does not accept reference images".to_string(),
+                    ));
+                }
+                self.runcrate(key, model, *quality, prompt).await
+            }
+            Provider::Openai {
+                key,
+                model,
+                quality,
+                size,
+            } => {
+                self.openai(key, model, *quality, size, prompt, images)
+                    .await
+            }
         }
     }
 
-    async fn cloudflare(&self, endpoint: &str, token: &str, prompt: &str) -> Result<Bytes, DomainError> {
+    async fn cloudflare(
+        &self,
+        endpoint: &str,
+        token: &str,
+        prompt: &str,
+    ) -> Result<Bytes, DomainError> {
         let form = reqwest::multipart::Form::new()
             .text("prompt", prompt.to_string())
             .text("width", CLOUDFLARE_WIDTH.to_string())
@@ -180,7 +261,72 @@ impl Art {
                 error_message(&bytes)
             )));
         }
-        let envelope: RuncrateResponse = serde_json::from_slice(&bytes)
+        self.image(&bytes).await
+    }
+
+    async fn openai(
+        &self,
+        key: &str,
+        model: &str,
+        quality: ArtQuality,
+        size: &str,
+        prompt: &str,
+        images: &[Bytes],
+    ) -> Result<Bytes, DomainError> {
+        let response = if images.is_empty() {
+            let request = ImageRequest {
+                model,
+                prompt,
+                n: 1,
+                size,
+                quality: quality.as_str(),
+            };
+            self.http
+                .post(format!("{OPENAI_ENDPOINT}/images/generations"))
+                .bearer_auth(key)
+                .json(&request)
+                .send()
+                .await
+        } else {
+            let mut form = reqwest::multipart::Form::new()
+                .text("model", model.to_string())
+                .text("prompt", prompt.to_string())
+                .text("n", "1")
+                .text("size", size.to_string())
+                .text("quality", quality.as_str().to_string());
+            let field = if images.len() == 1 {
+                "image"
+            } else {
+                "image[]"
+            };
+            for (index, image) in images.iter().enumerate() {
+                let part = reqwest::multipart::Part::bytes(image.to_vec())
+                    .file_name(format!("reference-{index}.jpg"))
+                    .mime_str("image/jpeg")
+                    .map_err(|error| DomainError::Internal(format!("art part: {error}")))?;
+                form = form.part(field, part);
+            }
+            self.http
+                .post(format!("{OPENAI_ENDPOINT}/images/edits"))
+                .bearer_auth(key)
+                .multipart(form)
+                .send()
+                .await
+        }
+        .map_err(|error| DomainError::Internal(format!("art request: {error}")))?;
+        let status = response.status();
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| DomainError::Internal(format!("art body: {error}")))?;
+        if !status.is_success() {
+            return Err(openai_error(status.as_u16(), error_message(&bytes)));
+        }
+        self.image(&bytes).await
+    }
+
+    async fn image(&self, bytes: &[u8]) -> Result<Bytes, DomainError> {
+        let envelope: ImageResponse = serde_json::from_slice(bytes)
             .map_err(|error| DomainError::Internal(format!("art response: {error}")))?;
         let image = envelope
             .data
@@ -225,8 +371,19 @@ fn decode(image: &str) -> Result<Bytes, DomainError> {
     Ok(Bytes::from(bytes))
 }
 
+fn openai_error(status: u16, message: String) -> DomainError {
+    match status {
+        400 | 409 | 422 => DomainError::BadRequest(format!("art {status}: {message}")),
+        429 => DomainError::Http {
+            status,
+            message: format!("art {status}: {message}"),
+        },
+        _ => DomainError::Internal(format!("art {status}: {message}")),
+    }
+}
+
 fn error_message(bytes: &[u8]) -> String {
-    match serde_json::from_slice::<RuncrateError>(bytes) {
+    match serde_json::from_slice::<ImageError>(bytes) {
         Ok(error) => error.error.message,
         Err(_) => String::from_utf8_lossy(bytes).into_owned(),
     }

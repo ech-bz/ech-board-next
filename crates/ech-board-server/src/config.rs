@@ -42,6 +42,13 @@ pub enum ArtConfig {
         model: String,
         quality: ArtQuality,
     },
+    Openai {
+        api_key: String,
+        model: String,
+        quality: ArtQuality,
+        size: String,
+        max_images: usize,
+    },
 }
 
 #[derive(Clone, Copy, Deserialize)]
