@@ -18,6 +18,7 @@ pub struct Art {
     http: Client,
     provider: Provider,
     max_images: usize,
+    context_tokens: usize,
 }
 
 enum Provider {
@@ -99,10 +100,11 @@ impl Art {
             .timeout(Duration::from_secs(180))
             .build()
             .map_err(|error| DomainError::Internal(format!("art client: {error}")))?;
-        let (provider, max_images) = match config {
+        let (provider, max_images, context_tokens) = match config {
             ArtConfig::Cloudflare {
                 account_id,
                 api_token,
+                context_tokens,
             } => (
                 Provider::Cloudflare {
                     endpoint: format!(
@@ -111,11 +113,13 @@ impl Art {
                     token: api_token.clone(),
                 },
                 0,
+                *context_tokens,
             ),
             ArtConfig::Runcrate {
                 api_key,
                 model,
                 quality,
+                context_tokens,
             } => (
                 Provider::Runcrate {
                     key: api_key.clone(),
@@ -123,6 +127,7 @@ impl Art {
                     quality: *quality,
                 },
                 0,
+                *context_tokens,
             ),
             ArtConfig::Openai {
                 api_key,
@@ -130,6 +135,7 @@ impl Art {
                 quality,
                 size,
                 max_images,
+                context_tokens,
             } => (
                 Provider::Openai {
                     key: api_key.clone(),
@@ -138,17 +144,23 @@ impl Art {
                     size: size.clone(),
                 },
                 *max_images,
+                *context_tokens,
             ),
         };
         Ok(Self {
             http,
             provider,
             max_images,
+            context_tokens,
         })
     }
 
     pub fn max_images(&self) -> usize {
         self.max_images
+    }
+
+    pub fn context_tokens(&self) -> usize {
+        self.context_tokens
     }
 
     pub async fn generate(&self, prompt: &str, images: &[Bytes]) -> Result<Bytes, DomainError> {

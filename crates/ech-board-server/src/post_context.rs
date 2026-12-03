@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 use bytes::Bytes;
+use tiktoken_rs::{o200k_base, CoreBPE};
 
 use ech_board_entity::{Entity, Stored};
-use ech_board_program::context::ServerContext;
 use ech_board_program::entity::{Post, PostKey, Thread};
 use ech_board_program::types::Hash;
 
@@ -17,8 +18,28 @@ const ART_PREAMBLE: &str = "You are an image generation bot on a website. Users 
 const IMAGES: &str = "attached images: current post first, then referenced posts in the order below; within a post art first.";
 const AI_PREAMBLE: &str = "You are a text generation bot on a website. Users tag you with @ai. Answer the request. The posts in the message are context. Reply with plain text only, without markdown formatting.";
 const PROMPT_LIMIT: usize = 32_000;
-const REQUEST_LIMIT: usize = 8_000;
-const REFERENCE_LIMIT: usize = 4_000;
+
+static TOKENIZER: LazyLock<CoreBPE> = LazyLock::new(|| o200k_base().expect("o200k_base tokenizer"));
+
+fn tokens(text: &str) -> usize {
+    TOKENIZER.encode_with_special_tokens(text).len()
+}
+
+fn head_frame(max_images: usize) -> usize {
+    tokens(&format!(
+        "{AI_PREAMBLE}\n\n{IMAGES}\nrequest images: {max_images}\n\nrequest: "
+    ))
+}
+
+fn block_frame(number: u64, max_images: usize) -> usize {
+    tokens(&format!(
+        "\n\npost: {number}\ntext: \nai: \nimages: {max_images}"
+    ))
+}
+
+fn context_too_long() -> DomainError {
+    DomainError::BadRequest("context is too long".to_string())
+}
 
 pub struct ArtSource {
     pub text: Bytes,
@@ -49,7 +70,6 @@ pub enum GenerationSource {
 
 struct Reference {
     number: u64,
-    time: u64,
     text: String,
     ai: Option<String>,
     art: Option<Hash>,
@@ -58,7 +78,6 @@ struct Reference {
 }
 
 struct Source {
-    time: u64,
     art: Option<Hash>,
     media: Vec<Hash>,
     banned: Vec<Hash>,
@@ -84,15 +103,21 @@ impl<'a> PostContext<'a> {
         text: &[u8],
         media: Vec<Hash>,
         max_images: usize,
+        max_context_tokens: usize,
     ) -> Result<ArtInput, DomainError> {
         let request = postpart::prompt(text)?;
         if request.is_empty() {
             return Err(DomainError::BadRequest("art prompt is empty".to_string()));
         }
-        let mut references = self.references(text).await?;
-        references.sort_by(|left, right| right.time.cmp(&left.time));
+        let mut budget = max_context_tokens;
+        let references = self.references(text, &mut budget, max_images).await?;
         let (images, counts) = self.images(media, &references, max_images).await?;
         let prompt = art_prompt(&request, &references, &counts);
+        if prompt.chars().count() > PROMPT_LIMIT {
+            return Err(DomainError::BadRequest(
+                "art prompt is too long".to_string(),
+            ));
+        }
         Ok(ArtInput { prompt, images })
     }
 
@@ -101,22 +126,35 @@ impl<'a> PostContext<'a> {
         text: &[u8],
         media: Vec<Hash>,
         max_images: usize,
+        max_context_tokens: usize,
     ) -> Result<AiInput, DomainError> {
         let request = postpart::ai_prompt(text)?;
         if request.is_empty() {
             return Err(DomainError::BadRequest("ai prompt is empty".to_string()));
         }
-        let mut references = self.references(text).await?;
-        references.sort_by(|left, right| right.time.cmp(&left.time));
+        let mut budget = max_context_tokens
+            .checked_sub(head_frame(max_images) + tokens(&request))
+            .ok_or_else(context_too_long)?;
+        let references = self.references(text, &mut budget, max_images).await?;
         let (images, counts) = self.images(media, &references, max_images).await?;
         let prompt = ai_prompt(&request, &references, &counts);
+        if tokens(&prompt) > max_context_tokens {
+            return Err(context_too_long());
+        }
         Ok(AiInput { prompt, images })
     }
 
-    async fn references(&self, text: &[u8]) -> Result<Vec<Reference>, DomainError> {
+    async fn references(
+        &self,
+        text: &[u8],
+        budget: &mut usize,
+        max_images: usize,
+    ) -> Result<Vec<Reference>, DomainError> {
+        let mut pending = postpart::replies(text)?;
+        pending.sort_by(|left, right| left.post.cmp(&right.post));
         let mut seen = BTreeSet::new();
         let mut references = Vec::new();
-        for reply in postpart::replies(text)? {
+        while let Some(reply) = pending.pop() {
             if reply.forum != self.forum_id {
                 continue;
             }
@@ -151,11 +189,12 @@ impl<'a> PostContext<'a> {
             {
                 continue;
             }
-            let text = match post.text_hash {
-                Some(hash) => {
-                    let bytes = self.store.get(Key::new(Kind::Text, hash)).await?;
-                    postpart::context_text(&bytes)?
-                }
+            let bytes = match post.text_hash {
+                Some(hash) => Some(self.store.get(Key::new(Kind::Text, hash)).await?),
+                None => None,
+            };
+            let text = match &bytes {
+                Some(bytes) => postpart::context_text(bytes)?,
                 None => String::new(),
             };
             let ai = match post.ai {
@@ -165,23 +204,23 @@ impl<'a> PostContext<'a> {
                 }
                 None => None,
             };
-            let time = page
-                .transactions
-                .iter()
-                .find(|(hash, _)| hash == post.genesis.as_array())
-                .map(|(_, tx)| ServerContext::decode(&tx.server.ctx).map(|context| context.time))
-                .transpose()
-                .map_err(|error| DomainError::Internal(error.to_string()))?
-                .ok_or_else(|| DomainError::Internal("post transaction is missing".to_string()))?;
+            let cost = block_frame(post.key.number, max_images)
+                + tokens(&text)
+                + ai.as_deref().map_or(0, tokens);
+            *budget = budget.checked_sub(cost).ok_or_else(context_too_long)?;
             references.push(Reference {
                 number: post.key.number,
-                time,
                 text,
                 ai,
                 art: post.art,
                 media: post.media_hashes.clone(),
                 banned: post.banned_media.clone(),
             });
+            if let Some(bytes) = &bytes {
+                let mut children = postpart::replies(bytes)?;
+                children.sort_by(|left, right| left.post.cmp(&right.post));
+                pending.extend(children);
+            }
         }
         Ok(references)
     }
@@ -197,20 +236,17 @@ impl<'a> PostContext<'a> {
         }
         let mut sources = Vec::with_capacity(references.len() + 1);
         sources.push(Source {
-            time: u64::MAX,
             art: None,
             media,
             banned: Vec::new(),
         });
         for reference in references {
             sources.push(Source {
-                time: reference.time,
                 art: reference.art,
                 media: reference.media.clone(),
                 banned: reference.banned.clone(),
             });
         }
-        sources.sort_by(|left, right| right.time.cmp(&left.time));
         let current = sources
             .first()
             .ok_or_else(|| DomainError::Internal("art sources are empty".to_string()))?;
@@ -274,14 +310,13 @@ fn art_prompt(request: &str, references: &[Reference], counts: &[usize]) -> Stri
     head.push_str("\n\n");
     head.push_str(IMAGES);
     head.push_str(&format!("\nrequest images: {}", counts[0]));
-    let tail = format!("\n\nrequest: {}", truncate(request, REQUEST_LIMIT));
+    let tail = format!("\n\nrequest: {request}");
     let blocks = references
         .iter()
         .enumerate()
         .map(|(index, reference)| reference_block(reference, Some(counts[index + 1])))
         .collect::<Vec<_>>();
-    let budget = PROMPT_LIMIT.saturating_sub(head.len() + tail.len() + 2);
-    let context = truncate(&blocks.join("\n\n"), budget);
+    let context = blocks.join("\n\n");
     let mut prompt = head;
     if !context.is_empty() {
         prompt.push_str("\n\n");
@@ -296,14 +331,13 @@ fn ai_prompt(request: &str, references: &[Reference], counts: &[usize]) -> Strin
     head.push_str("\n\n");
     head.push_str(IMAGES);
     head.push_str(&format!("\nrequest images: {}", counts[0]));
-    let tail = format!("\n\nrequest: {}", truncate(request, REQUEST_LIMIT));
+    let tail = format!("\n\nrequest: {request}");
     let blocks = references
         .iter()
         .enumerate()
         .map(|(index, reference)| reference_block(reference, Some(counts[index + 1])))
         .collect::<Vec<_>>();
-    let budget = PROMPT_LIMIT.saturating_sub(head.len() + tail.len() + 2);
-    let context = truncate(&blocks.join("\n\n"), budget);
+    let context = blocks.join("\n\n");
     let mut prompt = head;
     if !context.is_empty() {
         prompt.push_str("\n\n");
@@ -314,28 +348,13 @@ fn ai_prompt(request: &str, references: &[Reference], counts: &[usize]) -> Strin
 }
 
 fn reference_block(reference: &Reference, images: Option<usize>) -> String {
-    let mut block = format!(
-        "post: {}\ntext: {}",
-        reference.number,
-        truncate(&reference.text, REFERENCE_LIMIT)
-    );
+    let mut block = format!("post: {}\ntext: {}", reference.number, reference.text);
     if let Some(ai) = &reference.ai {
         block.push_str("\nai: ");
-        block.push_str(&truncate(ai, REFERENCE_LIMIT));
+        block.push_str(ai);
     }
     if let Some(images) = images {
         block.push_str(&format!("\nimages: {images}"));
     }
     block
-}
-
-fn truncate(text: &str, limit: usize) -> String {
-    if text.len() <= limit {
-        return text.to_string();
-    }
-    let mut end = limit;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text[..end].to_string()
 }

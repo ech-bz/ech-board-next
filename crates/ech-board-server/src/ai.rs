@@ -14,6 +14,7 @@ pub struct Ai {
     key: String,
     model: String,
     max_tokens: u32,
+    max_context_tokens: usize,
     max_images: usize,
     reasoning: AiReasoning,
 }
@@ -84,6 +85,7 @@ impl Ai {
             key: config.api_key.clone(),
             model: config.model.clone(),
             max_tokens: config.max_tokens,
+            max_context_tokens: config.max_context_tokens,
             max_images: config.max_images,
             reasoning: config.reasoning,
         })
@@ -91,6 +93,10 @@ impl Ai {
 
     pub fn max_images(&self) -> usize {
         self.max_images
+    }
+
+    pub fn max_context_tokens(&self) -> usize {
+        self.max_context_tokens
     }
 
     pub async fn generate(&self, prompt: &str, images: &[Bytes]) -> Result<Bytes, DomainError> {

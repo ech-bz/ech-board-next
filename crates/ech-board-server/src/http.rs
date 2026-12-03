@@ -396,7 +396,12 @@ async fn submit_core(
         match source {
             GenerationSource::Art(source) => {
                 let input = PostContext::new(&app.forum, &app.content, source.forum)
-                    .art(&source.text, source.media, app.art.max_images())
+                    .art(
+                        &source.text,
+                        source.media,
+                        app.art.max_images(),
+                        app.art.context_tokens(),
+                    )
                     .await?;
                 let bytes = app.art.generate(&input.prompt, &input.images).await?;
                 let hash = content::hash(&bytes);
@@ -407,7 +412,12 @@ async fn submit_core(
             }
             GenerationSource::Ai(source) => {
                 let input = PostContext::new(&app.forum, &app.content, source.forum)
-                    .ai(&source.text, source.media, app.ai.max_images())
+                    .ai(
+                        &source.text,
+                        source.media,
+                        app.ai.max_images(),
+                        app.ai.max_context_tokens(),
+                    )
                     .await?;
                 let bytes = app.ai.generate(&input.prompt, &input.images).await?;
                 let hash = content::hash(&bytes);

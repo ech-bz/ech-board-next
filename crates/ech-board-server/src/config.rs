@@ -38,6 +38,7 @@ pub struct AiConfig {
     pub api_key: String,
     pub model: String,
     pub max_tokens: u32,
+    pub max_context_tokens: usize,
     pub max_images: usize,
     pub reasoning: AiReasoning,
 }
@@ -70,11 +71,13 @@ pub enum ArtConfig {
     Cloudflare {
         account_id: String,
         api_token: String,
+        context_tokens: usize,
     },
     Runcrate {
         api_key: String,
         model: String,
         quality: ArtQuality,
+        context_tokens: usize,
     },
     Openai {
         api_key: String,
@@ -82,6 +85,7 @@ pub enum ArtConfig {
         quality: ArtQuality,
         size: String,
         max_images: usize,
+        context_tokens: usize,
     },
 }
 
