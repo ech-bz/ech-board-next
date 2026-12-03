@@ -29,6 +29,7 @@ use ech_db_protocol::error::Reject;
 use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
 
+use crate::art_context::{ArtContext, ArtSource};
 use crate::assets;
 use crate::content::{self, Key, Kind};
 use crate::db::DbError;
@@ -352,16 +353,16 @@ async fn submit_core(
     }
     let content = submit_content(&app, &form.blob, &users, &requests).await;
     let content_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let prompts = match content {
-        Ok(prompts) => prompts,
+    let inputs = match content {
+        Ok(inputs) => inputs,
         Err(error) => {
             tracing::warn!(%error, content_ms, "submit content rejected");
             return Err(error);
         }
     };
     let generation_started = Instant::now();
-    for (index, prompt) in prompts.into_iter().enumerate() {
-        let Some(prompt) = prompt else {
+    for (index, source) in inputs.into_iter().enumerate() {
+        let Some(source) = source else {
             continue;
         };
         let txid = app.forum.txid(&submissions[index].user)?;
@@ -380,7 +381,10 @@ async fn submit_core(
                 bytes: to_bytes(&ForumError::ArtForbidden)?,
             })));
         }
-        let bytes = app.art.generate(&prompt, &[]).await?;
+        let input = ArtContext::new(&app.forum, &app.content, source.forum, app.art.max_images())
+            .build(&source.text, source.media)
+            .await?;
+        let bytes = app.art.generate(&input.prompt, &input.images).await?;
         let hash = content::hash(&bytes);
         app.content
             .upload_bytes(Key::new(Kind::Media, hash), bytes)
@@ -426,7 +430,7 @@ async fn submit_content(
     blobs: &[TempFile],
     users: &[UserPart],
     requests: &[UserRequests],
-) -> Result<Vec<Option<String>>, DomainError> {
+) -> Result<Vec<Option<ArtSource>>, DomainError> {
     let expected: Vec<_> = users
         .iter()
         .map(|user| postpart::expected(&user.call.function, &user.call.args))
@@ -475,7 +479,12 @@ async fn submit_content(
             }
         }
     }
-    let mut prompts = vec![None; expected.len()];
+    let forum = if requests.iter().any(|request| request.art) {
+        Some(*app.forum.root().as_array())
+    } else {
+        None
+    };
+    let mut inputs = expected.iter().map(|_| None).collect::<Vec<_>>();
     for (index, entry) in expected.iter().enumerate() {
         if !matches!(
             users[index].call.function.as_str(),
@@ -509,14 +518,20 @@ async fn submit_content(
         if requests[index].art {
             let bytes = bytes
                 .ok_or_else(|| DomainError::BadRequest("art requires post text".to_string()))?;
-            let prompt = postpart::prompt(&bytes)?;
-            if prompt.is_empty() {
-                return Err(DomainError::BadRequest("art prompt is empty".to_string()));
-            }
-            prompts[index] = Some(prompt);
+            let function = &users[index].call.function;
+            let args = &users[index].call.args;
+            let media = postpart::media_hashes(function, args)
+                .ok_or_else(|| DomainError::BadRequest("invalid art call".to_string()))??;
+            let forum = forum
+                .ok_or_else(|| DomainError::Internal("art forum id is missing".to_string()))?;
+            inputs[index] = Some(ArtSource {
+                text: bytes,
+                media,
+                forum,
+            });
         }
     }
-    Ok(prompts)
+    Ok(inputs)
 }
 
 async fn query_user(app: web::Data<App>, body: web::Bytes) -> Result<HttpResponse, DomainError> {

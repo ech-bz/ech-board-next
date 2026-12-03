@@ -52,6 +52,12 @@ struct EncryptedKey {
     tag: [u8; 16],
 }
 
+pub struct Reply {
+    pub forum: Hash,
+    pub board: String,
+    pub post: u64,
+}
+
 #[derive(Default)]
 pub struct Expected {
     pub keys: std::collections::BTreeSet<crate::content::Key>,
@@ -148,10 +154,45 @@ fn find_art(parts: &[PostPart]) -> bool {
 }
 
 pub fn prompt(bytes: &[u8]) -> Result<String, bcs::Error> {
+    let text = context_text(bytes)?;
+    if strip_art(&text).trim().is_empty() {
+        return Ok(String::new());
+    }
+    Ok(text.trim().to_string())
+}
+
+pub fn context_text(bytes: &[u8]) -> Result<String, bcs::Error> {
     let parts: Vec<PostPart> = bcs::from_bytes(bytes)?;
     let mut text = String::new();
-    flatten(parts, &mut text);
-    Ok(strip_art(&text).trim().to_string())
+    render(&parts, &mut text);
+    Ok(text)
+}
+
+fn render(parts: &[PostPart], text: &mut String) {
+    for part in parts {
+        match part {
+            PostPart::Plain(value) | PostPart::Code(value) => text.push_str(value),
+            PostPart::ReplyTo { post, .. } => {
+                text.push_str(">>");
+                text.push_str(&post.to_string());
+            }
+            PostPart::Bold(children)
+            | PostPart::Italic(children)
+            | PostPart::Underline(children)
+            | PostPart::Overline(children)
+            | PostPart::Spoiler(children)
+            | PostPart::Strike(children)
+            | PostPart::Sup(children)
+            | PostPart::Sub(children)
+            | PostPart::Link { children, .. } => render(children, text),
+            PostPart::Fold { title, children } => {
+                text.push_str(title);
+                text.push('\n');
+                render(children, text);
+            }
+            PostPart::Secret { .. } => {}
+        }
+    }
 }
 
 fn strip_art(text: &str) -> String {
@@ -170,10 +211,21 @@ fn strip_art(text: &str) -> String {
     out
 }
 
-fn flatten(parts: Vec<PostPart>, text: &mut String) {
+pub fn replies(bytes: &[u8]) -> Result<Vec<Reply>, bcs::Error> {
+    let parts: Vec<PostPart> = bcs::from_bytes(bytes)?;
+    let mut replies = Vec::new();
+    collect_replies(&parts, &mut replies);
+    Ok(replies)
+}
+
+fn collect_replies(parts: &[PostPart], replies: &mut Vec<Reply>) {
     for part in parts {
         match part {
-            PostPart::Plain(value) => text.push_str(&value),
+            PostPart::ReplyTo { forum, board, post } => replies.push(Reply {
+                forum: *forum,
+                board: board.clone(),
+                post: *post,
+            }),
             PostPart::Bold(children)
             | PostPart::Italic(children)
             | PostPart::Underline(children)
@@ -183,9 +235,23 @@ fn flatten(parts: Vec<PostPart>, text: &mut String) {
             | PostPart::Sup(children)
             | PostPart::Sub(children)
             | PostPart::Fold { children, .. }
-            | PostPart::Link { children, .. } => flatten(children, text),
-            PostPart::Code(_) | PostPart::Secret { .. } | PostPart::ReplyTo { .. } => {}
+            | PostPart::Link { children, .. } => collect_replies(children, replies),
+            PostPart::Plain(_) | PostPart::Code(_) | PostPart::Secret { .. } => {}
         }
+    }
+}
+
+pub fn media_hashes(function: &str, args: &[u8]) -> Option<Result<Vec<Hash>, bcs::Error>> {
+    match function {
+        "post.create" => {
+            let rest = args.get(64..)?;
+            Some(bcs::from_bytes::<ThreadPostArgs>(rest).map(|value| value.1))
+        }
+        "thread.create" => {
+            let rest = args.get(32..)?;
+            Some(bcs::from_bytes::<ThreadArgs>(rest).map(|value| value.2))
+        }
+        _ => None,
     }
 }
 

@@ -65,14 +65,18 @@ impl ReactionEvent {
 
 fn target_scope(function: &str, args: &[u8]) -> Option<(String, String)> {
     let scope: Hash = match function {
-        "thread.ban" | "thread.unban" => bcs::from_bytes::<(Hash, Hash, Option<Hash>, Option<u64>)>(args)
-            .map(|value| value.0)
-            .or_else(|_| bcs::from_bytes::<(Hash, Hash)>(args).map(|value| value.0))
-            .ok()?,
-        "board.ban" | "board.unban" => bcs::from_bytes::<(Hash, Hash, Option<Hash>, Option<u64>)>(args)
-            .map(|value| value.0)
-            .or_else(|_| bcs::from_bytes::<(Hash, Hash)>(args).map(|value| value.0))
-            .ok()?,
+        "thread.ban" | "thread.unban" => {
+            bcs::from_bytes::<(Hash, Hash, Option<Hash>, Option<u64>)>(args)
+                .map(|value| value.0)
+                .or_else(|_| bcs::from_bytes::<(Hash, Hash)>(args).map(|value| value.0))
+                .ok()?
+        }
+        "board.ban" | "board.unban" => {
+            bcs::from_bytes::<(Hash, Hash, Option<Hash>, Option<u64>)>(args)
+                .map(|value| value.0)
+                .or_else(|_| bcs::from_bytes::<(Hash, Hash)>(args).map(|value| value.0))
+                .ok()?
+        }
         _ => return None,
     };
     Some(match function {
@@ -249,7 +253,9 @@ impl Hub {
                                 continue;
                             }
                             let (board, thread) = match hub.scope(&payloads) {
-                                Ok((board, thread)) if !board.is_empty() || !thread.is_empty() => (board, thread),
+                                Ok((board, thread)) if !board.is_empty() || !thread.is_empty() => {
+                                    (board, thread)
+                                }
                                 Ok(_) => target_scope(&entry.function, &entry.tx.user.call.args)
                                     .unwrap_or_default(),
                                 Err(error) => {

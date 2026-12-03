@@ -1,4 +1,5 @@
 pub mod art;
+pub mod art_context;
 pub mod assets;
 pub mod config;
 pub mod content;

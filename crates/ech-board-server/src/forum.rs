@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use ech_board_entity::{Entity, Output};
+use ech_board_entity::{Entity, EntityError, Output};
 use ech_board_program::context::{ServerContext, ServerContextV1, Tripcode, UserRequests};
 use ech_board_program::debug::Changes;
-use ech_board_program::entity::{BoardCounters, Forum as ForumEntity, Page, ThreadMeta};
+use ech_board_program::entity::{BoardCounters, Forum as ForumEntity, Page, PostPage, ThreadMeta};
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
 use ech_db_protocol::error::Reject;
@@ -286,6 +286,21 @@ impl Forum {
         let page: Page<ThreadMeta> =
             bcs::from_bytes(&self.call("thread.meta", thread.to_vec()).await?)?;
         Ok(page.view.thread.allow_art)
+    }
+
+    pub async fn post(&self, id: Hash) -> Result<Option<Page<PostPage>>, DomainError> {
+        match self.call("post.get", id.to_vec()).await {
+            Ok(bytes) => Ok(Some(bcs::from_bytes(&bytes)?)),
+            Err(DomainError::Db(DbError::Reject(Reject::Application { bytes })))
+                if matches!(
+                    bcs::from_bytes::<ForumError>(&bytes),
+                    Ok(ForumError::NotFound | ForumError::Entity(EntityError::NotFound))
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub async fn call(&self, function: &str, args: Vec<u8>) -> Result<Vec<u8>, DomainError> {
