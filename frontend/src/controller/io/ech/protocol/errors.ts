@@ -121,6 +121,7 @@ export const DomainErrorSchema = bcs.enum('DomainError', {
   Internal: bcs.string(),
   Codec: bcs.string(),
   Store: bcs.string(),
+  Generation: null,
 })
 
 export type DomainError = typeof DomainErrorSchema.$inferType

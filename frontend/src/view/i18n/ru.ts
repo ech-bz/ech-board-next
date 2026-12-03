@@ -18,6 +18,7 @@ export const ru = {
   'error.Server.Internal': 'Внутренняя ошибка: {reason}',
   'error.Server.Codec': 'Ошибка кодирования данных: {reason}',
   'error.Server.Store': 'Ошибка хранилища: {reason}',
+  'error.Server.Generation': 'Ошибка генерации',
   'error.Server.Http': 'Ошибка HTTP {status}: {message}',
   'error.Protocol.Bcs': 'Ошибка BCS протокола: {reason}',
   'error.Protocol.Hex': 'Некорректная hex-строка',

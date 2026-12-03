@@ -28,6 +28,7 @@ export function convertError(error: DomainError): ErrorDetail {
     case 'Internal': return { code: 'Server.Internal', params: { reason: error.Internal } }
     case 'Codec': return { code: 'Server.Codec', params: { reason: error.Codec } }
     case 'Store': return { code: 'Server.Store', params: { reason: error.Store } }
+    case 'Generation': return { code: 'Server.Generation', params: {} }
     case 'Http': return { code: 'Server.Http', params: error.Http }
     case 'Protocol': return protocolError(error.Protocol)
     case 'Sdk': return sdkError(error.Sdk)

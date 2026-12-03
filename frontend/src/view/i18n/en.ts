@@ -20,6 +20,7 @@ export const en: Dict = {
   'error.Server.Internal': 'Internal error: {reason}',
   'error.Server.Codec': 'Data encoding error: {reason}',
   'error.Server.Store': 'Storage error: {reason}',
+  'error.Server.Generation': 'Image generation failed',
   'error.Server.Http': 'HTTP error {status}: {message}',
   'error.Protocol.Bcs': 'Protocol BCS error: {reason}',
   'error.Protocol.Hex': 'Invalid hex encoding',
