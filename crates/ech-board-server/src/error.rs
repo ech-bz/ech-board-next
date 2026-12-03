@@ -34,6 +34,8 @@ pub enum DomainError {
     Codec(String),
     #[error("store: {0}")]
     Store(String),
+    #[error("generation failed")]
+    Generation,
 }
 
 impl From<bcs::Error> for DomainError {
@@ -53,6 +55,7 @@ impl DomainError {
             Self::Http { status, .. } => {
                 StatusCode::from_u16(*status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
             }
+            Self::Generation => StatusCode::BAD_GATEWAY,
             Self::Sdk(_) | Self::Program(_) | Self::Internal(_) | Self::Store(_) => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }

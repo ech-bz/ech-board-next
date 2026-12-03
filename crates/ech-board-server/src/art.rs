@@ -202,14 +202,14 @@ impl Art {
             .multipart(form)
             .send()
             .await
-            .map_err(|error| DomainError::Internal(format!("art request: {error}")))?;
+            .map_err(|error| generation_error(format!("art request: {error}")))?;
         let status = response.status();
         let bytes = response
             .bytes()
             .await
-            .map_err(|error| DomainError::Internal(format!("art body: {error}")))?;
+            .map_err(|error| generation_error(format!("art body: {error}")))?;
         let envelope: Envelope = serde_json::from_slice(&bytes)
-            .map_err(|error| DomainError::Internal(format!("art response: {error}")))?;
+            .map_err(|error| generation_error(format!("art response: {error}")))?;
         if !status.is_success() || !envelope.success {
             let mut messages = Vec::new();
             if let Some(errors) = &envelope.errors {
@@ -217,14 +217,14 @@ impl Art {
                     messages.push(error.message.clone());
                 }
             }
-            return Err(DomainError::Internal(format!(
+            return Err(generation_error(format!(
                 "art {status}: {}",
                 messages.join("; ")
             )));
         }
         let image = envelope
             .result
-            .ok_or_else(|| DomainError::Internal("art: empty result".to_string()))?
+            .ok_or_else(|| generation_error("art: empty result".to_string()))?
             .image;
         decode(&image)
     }
@@ -249,14 +249,14 @@ impl Art {
             .json(&request)
             .send()
             .await
-            .map_err(|error| DomainError::Internal(format!("art request: {error}")))?;
+            .map_err(|error| generation_error(format!("art request: {error}")))?;
         let status = response.status();
         let bytes = response
             .bytes()
             .await
-            .map_err(|error| DomainError::Internal(format!("art body: {error}")))?;
+            .map_err(|error| generation_error(format!("art body: {error}")))?;
         if !status.is_success() {
-            return Err(DomainError::Internal(format!(
+            return Err(generation_error(format!(
                 "art {status}: {}",
                 error_message(&bytes)
             )));
@@ -313,31 +313,34 @@ impl Art {
                 .send()
                 .await
         }
-        .map_err(|error| DomainError::Internal(format!("art request: {error}")))?;
+        .map_err(|error| generation_error(format!("art request: {error}")))?;
         let status = response.status();
         let bytes = response
             .bytes()
             .await
-            .map_err(|error| DomainError::Internal(format!("art body: {error}")))?;
+            .map_err(|error| generation_error(format!("art body: {error}")))?;
         if !status.is_success() {
-            return Err(openai_error(status.as_u16(), error_message(&bytes)));
+            return Err(generation_error(format!(
+                "art {status}: {}",
+                error_message(&bytes)
+            )));
         }
         self.image(&bytes).await
     }
 
     async fn image(&self, bytes: &[u8]) -> Result<Bytes, DomainError> {
         let envelope: ImageResponse = serde_json::from_slice(bytes)
-            .map_err(|error| DomainError::Internal(format!("art response: {error}")))?;
+            .map_err(|error| generation_error(format!("art response: {error}")))?;
         let image = envelope
             .data
             .into_iter()
             .next()
-            .ok_or_else(|| DomainError::Internal("art: empty result".to_string()))?;
+            .ok_or_else(|| generation_error("art: empty result".to_string()))?;
         match (image.b64_json, image.url) {
             (Some(encoded), _) => decode(&encoded),
             (None, Some(url)) if url.starts_with("data:") => decode(&url),
             (None, Some(url)) => self.download(&url).await,
-            (None, None) => Err(DomainError::Internal("art: empty image".to_string())),
+            (None, None) => Err(generation_error("art: empty image".to_string())),
         }
     }
 
@@ -347,14 +350,14 @@ impl Art {
             .get(url)
             .send()
             .await
-            .map_err(|error| DomainError::Internal(format!("art download: {error}")))?;
+            .map_err(|error| generation_error(format!("art download: {error}")))?;
         let status = response.status();
         let bytes = response
             .bytes()
             .await
-            .map_err(|error| DomainError::Internal(format!("art download body: {error}")))?;
+            .map_err(|error| generation_error(format!("art download body: {error}")))?;
         if !status.is_success() {
-            return Err(DomainError::Internal(format!("art download {status}")));
+            return Err(generation_error(format!("art download {status}")));
         }
         Ok(bytes)
     }
@@ -367,19 +370,13 @@ fn decode(image: &str) -> Result<Bytes, DomainError> {
     };
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(image)
-        .map_err(|error| DomainError::Internal(format!("art image: {error}")))?;
+        .map_err(|error| generation_error(format!("art image: {error}")))?;
     Ok(Bytes::from(bytes))
 }
 
-fn openai_error(status: u16, message: String) -> DomainError {
-    match status {
-        400 | 409 | 422 => DomainError::BadRequest(format!("art {status}: {message}")),
-        429 => DomainError::Http {
-            status,
-            message: format!("art {status}: {message}"),
-        },
-        _ => DomainError::Internal(format!("art {status}: {message}")),
-    }
+fn generation_error(message: String) -> DomainError {
+    tracing::warn!(%message, "art generation failed");
+    DomainError::Generation
 }
 
 fn error_message(bytes: &[u8]) -> String {
