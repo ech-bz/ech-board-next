@@ -29,12 +29,12 @@ use ech_db_protocol::error::Reject;
 use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
 
-use crate::art_context::{ArtContext, ArtSource};
 use crate::assets;
 use crate::content::{self, Key, Kind};
 use crate::db::DbError;
 use crate::error::DomainError;
 use crate::forum::{Query, Submission};
+use crate::post_context::{AiSource, ArtSource, GenerationSource, PostContext};
 use crate::postpart;
 use crate::realtime::App;
 use crate::resources::PageResources;
@@ -312,7 +312,7 @@ async fn submit_core(
     for (index, signed) in signed.into_iter().enumerate() {
         let request = UserRequests::decode(&signed.user.ctx)
             .map_err(|_| DomainError::BadRequest("invalid user requests".to_string()))?;
-        if request.art
+        if (request.art || request.ai)
             && !matches!(
                 signed.user.call.function.as_str(),
                 "thread.create" | "post.create"
@@ -349,6 +349,7 @@ async fn submit_core(
             country: request.geo.then_some(geo_country),
             trip,
             art: None,
+            ai: None,
         });
     }
     let content = submit_content(&app, &form.blob, &users, &requests).await;
@@ -370,26 +371,52 @@ async fn submit_core(
             let context = ServerContext::decode(&record.tx.server.ctx)
                 .map_err(|error| DomainError::Internal(error.to_string()))?;
             submissions[index].art = context.art;
+            submissions[index].ai = context.ai;
             continue;
         }
-        if !app
-            .forum
-            .art_allowed(&users[index].call.function, &users[index].call.args)
-            .await?
-        {
+        let (allowed, forbidden) = match &source {
+            GenerationSource::Art(_) => (
+                app.forum
+                    .art_allowed(&users[index].call.function, &users[index].call.args)
+                    .await?,
+                ForumError::ArtForbidden,
+            ),
+            GenerationSource::Ai(_) => (
+                app.forum
+                    .ai_allowed(&users[index].call.function, &users[index].call.args)
+                    .await?,
+                ForumError::AiForbidden,
+            ),
+        };
+        if !allowed {
             return Err(DomainError::Db(DbError::Reject(Reject::Application {
-                bytes: to_bytes(&ForumError::ArtForbidden)?,
+                bytes: to_bytes(&forbidden)?,
             })));
         }
-        let input = ArtContext::new(&app.forum, &app.content, source.forum, app.art.max_images())
-            .build(&source.text, source.media)
-            .await?;
-        let bytes = app.art.generate(&input.prompt, &input.images).await?;
-        let hash = content::hash(&bytes);
-        app.content
-            .upload_bytes(Key::new(Kind::Media, hash), bytes)
-            .await?;
-        submissions[index].art = Some(hash);
+        match source {
+            GenerationSource::Art(source) => {
+                let input = PostContext::new(&app.forum, &app.content, source.forum)
+                    .art(&source.text, source.media, app.art.max_images())
+                    .await?;
+                let bytes = app.art.generate(&input.prompt, &input.images).await?;
+                let hash = content::hash(&bytes);
+                app.content
+                    .upload_bytes(Key::new(Kind::Media, hash), bytes)
+                    .await?;
+                submissions[index].art = Some(hash);
+            }
+            GenerationSource::Ai(source) => {
+                let input = PostContext::new(&app.forum, &app.content, source.forum)
+                    .ai(&source.text, source.media, app.ai.max_images())
+                    .await?;
+                let bytes = app.ai.generate(&input.prompt, &input.images).await?;
+                let hash = content::hash(&bytes);
+                app.content
+                    .upload_bytes(Key::new(Kind::Plaintext, hash), bytes)
+                    .await?;
+                submissions[index].ai = Some(hash);
+            }
+        }
     }
     let generation_ms = generation_started.elapsed().as_secs_f64() * 1000.0;
     let transaction_started = Instant::now();
@@ -430,7 +457,7 @@ async fn submit_content(
     blobs: &[TempFile],
     users: &[UserPart],
     requests: &[UserRequests],
-) -> Result<Vec<Option<ArtSource>>, DomainError> {
+) -> Result<Vec<Option<GenerationSource>>, DomainError> {
     let expected: Vec<_> = users
         .iter()
         .map(|user| postpart::expected(&user.call.function, &user.call.args))
@@ -479,7 +506,7 @@ async fn submit_content(
             }
         }
     }
-    let forum = if requests.iter().any(|request| request.art) {
+    let forum = if requests.iter().any(|request| request.art || request.ai) {
         Some(*app.forum.root().as_array())
     } else {
         None
@@ -515,6 +542,20 @@ async fn submit_content(
                 "art request does not match the post text".to_string(),
             ));
         }
+        let requested = match &bytes {
+            Some(bytes) => postpart::ai(bytes)?,
+            None => false,
+        };
+        if requested != requests[index].ai {
+            return Err(DomainError::BadRequest(
+                "ai request does not match the post text".to_string(),
+            ));
+        }
+        if requests[index].art && requests[index].ai {
+            return Err(DomainError::BadRequest(
+                "art and ai in one post are not allowed".to_string(),
+            ));
+        }
         if requests[index].art {
             let bytes = bytes
                 .ok_or_else(|| DomainError::BadRequest("art requires post text".to_string()))?;
@@ -524,11 +565,21 @@ async fn submit_content(
                 .ok_or_else(|| DomainError::BadRequest("invalid art call".to_string()))??;
             let forum = forum
                 .ok_or_else(|| DomainError::Internal("art forum id is missing".to_string()))?;
-            inputs[index] = Some(ArtSource {
+            inputs[index] = Some(GenerationSource::Art(ArtSource {
                 text: bytes,
                 media,
                 forum,
-            });
+            }));
+        } else if requests[index].ai {
+            let text = bytes
+                .ok_or_else(|| DomainError::BadRequest("ai requires post text".to_string()))?;
+            let function = &users[index].call.function;
+            let args = &users[index].call.args;
+            let media = postpart::media_hashes(function, args)
+                .ok_or_else(|| DomainError::BadRequest("invalid ai call".to_string()))??;
+            let forum =
+                forum.ok_or_else(|| DomainError::Internal("ai forum id is missing".to_string()))?;
+            inputs[index] = Some(GenerationSource::Ai(AiSource { text, media, forum }));
         }
     }
     Ok(inputs)

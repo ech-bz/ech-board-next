@@ -93,6 +93,8 @@ pub enum ForumError {
     MediaRequiresPost,
     #[error("art is forbidden")]
     ArtForbidden,
+    #[error("ai is forbidden")]
+    AiForbidden,
 }
 
 pub type Result<T> = std::result::Result<T, ForumError>;

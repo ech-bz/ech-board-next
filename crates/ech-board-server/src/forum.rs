@@ -2,9 +2,11 @@ use std::collections::BTreeMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use ech_board_entity::{Entity, EntityError, Output};
-use ech_board_program::context::{ServerContext, ServerContextV1, Tripcode, UserRequests};
+use ech_board_program::context::{ServerContext, ServerContextV2, Tripcode, UserRequests};
 use ech_board_program::debug::Changes;
-use ech_board_program::entity::{BoardCounters, Forum as ForumEntity, Page, PostPage, ThreadMeta};
+use ech_board_program::entity::{
+    BoardCounters, Forum as ForumEntity, Page, PostPage, Thread, ThreadMeta,
+};
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
 use ech_db_protocol::error::Reject;
@@ -42,6 +44,7 @@ pub struct Submission {
     pub country: Option<u32>,
     pub trip: Option<Tripcode>,
     pub art: Option<Hash>,
+    pub ai: Option<Hash>,
 }
 
 impl Forum {
@@ -60,7 +63,7 @@ impl Forum {
             author: Author::Server,
         };
         let program = domain
-            .sign(upload.clone(), Self::context(None, None, None, now()))?
+            .sign(upload.clone(), Self::context(None, None, None, None, now()))?
             .txid(&domain.root())?;
         Ok(Self {
             db,
@@ -93,7 +96,15 @@ impl Forum {
     }
 
     pub async fn deploy(&self) -> Result<(), DomainError> {
-        let request = self.request(self.upload.clone(), Vec::new(), None, None, None, now())?;
+        let request = self.request(
+            self.upload.clone(),
+            Vec::new(),
+            None,
+            None,
+            None,
+            None,
+            now(),
+        )?;
         match self
             .db
             .append(&self.root(), std::slice::from_ref(&request))
@@ -148,6 +159,7 @@ impl Forum {
                 country: None,
                 trip: None,
                 art: None,
+                ai: None,
             })
             .collect();
         self.append(submissions).await?;
@@ -218,6 +230,7 @@ impl Forum {
                 submission.country,
                 submission.trip,
                 submission.art,
+                submission.ai,
                 time,
             )?;
             txids.push(request.tx.txid(&self.root())?);
@@ -259,7 +272,7 @@ impl Forum {
         for query in queries {
             self.check_program(&query.user)?;
             requests.push(timing::measure("prepare", || {
-                self.request(query.user, query.decryptions, None, None, None, now())
+                self.request(query.user, query.decryptions, None, None, None, None, now())
             })?);
         }
         let outcomes = self.db.query(&self.root(), &requests).await?;
@@ -277,15 +290,31 @@ impl Forum {
     }
 
     pub async fn art_allowed(&self, function: &str, args: &[u8]) -> Result<bool, DomainError> {
+        self.thread_flag(function, args, "art", |thread| thread.allow_art)
+            .await
+    }
+
+    pub async fn ai_allowed(&self, function: &str, args: &[u8]) -> Result<bool, DomainError> {
+        self.thread_flag(function, args, "ai", |thread| thread.allow_ai)
+            .await
+    }
+
+    async fn thread_flag(
+        &self,
+        function: &str,
+        args: &[u8],
+        name: &str,
+        flag: fn(&Entity<Thread>) -> bool,
+    ) -> Result<bool, DomainError> {
         if function != "post.create" {
             return Ok(true);
         }
         let thread = args
             .get(32..64)
-            .ok_or_else(|| DomainError::BadRequest("invalid art call".to_string()))?;
+            .ok_or_else(|| DomainError::BadRequest(format!("invalid {name} call")))?;
         let page: Page<ThreadMeta> =
             bcs::from_bytes(&self.call("thread.meta", thread.to_vec()).await?)?;
-        Ok(page.view.thread.allow_art)
+        Ok(flag(&page.view.thread))
     }
 
     pub async fn post(&self, id: Hash) -> Result<Option<Page<PostPage>>, DomainError> {
@@ -321,6 +350,7 @@ impl Forum {
                 country: None,
                 trip: None,
                 art: None,
+                ai: None,
             }])
             .await?;
         Ok(outputs.remove(0).result)
@@ -410,11 +440,12 @@ impl Forum {
         country: Option<u32>,
         trip: Option<Tripcode>,
         art: Option<Hash>,
+        ai: Option<Hash>,
         time: u64,
     ) -> Result<Request, DomainError> {
         let tx = self
             .domain
-            .sign(user, Self::context(country, trip, art, time))?;
+            .sign(user, Self::context(country, trip, art, ai, time))?;
         let mut resolved = BTreeMap::new();
         for esid in decryptions {
             resolved.insert(esid, self.domain.decrypt(&esid)?);
@@ -442,13 +473,15 @@ impl Forum {
         country: Option<u32>,
         trip: Option<Tripcode>,
         art: Option<Hash>,
+        ai: Option<Hash>,
         time: u64,
     ) -> Vec<u8> {
-        ServerContext::from(ServerContextV1 {
+        ServerContext::from(ServerContextV2 {
             time,
             country,
             trip,
             art,
+            ai,
         })
         .encode()
     }

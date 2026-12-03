@@ -28,6 +28,17 @@ pub struct Config {
     pub geo: GeoConfig,
     pub tripcode: TripcodeConfig,
     pub art: ArtConfig,
+    pub ai: AiConfig,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiConfig {
+    pub url: String,
+    pub api_key: String,
+    pub model: String,
+    pub max_tokens: u32,
+    pub max_images: usize,
 }
 
 #[derive(Clone, Deserialize)]

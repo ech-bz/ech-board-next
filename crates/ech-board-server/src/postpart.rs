@@ -130,13 +130,21 @@ fn is_separator(c: char) -> bool {
 }
 
 pub fn art(bytes: &[u8]) -> Result<bool, bcs::Error> {
-    let parts: Vec<PostPart> = bcs::from_bytes(bytes)?;
-    Ok(find_art(&parts))
+    command(bytes, "@art")
 }
 
-fn find_art(parts: &[PostPart]) -> bool {
+pub fn ai(bytes: &[u8]) -> Result<bool, bcs::Error> {
+    command(bytes, "@ai")
+}
+
+fn command(bytes: &[u8], name: &str) -> Result<bool, bcs::Error> {
+    let parts: Vec<PostPart> = bcs::from_bytes(bytes)?;
+    Ok(find_command(&parts, name))
+}
+
+fn find_command(parts: &[PostPart], name: &str) -> bool {
     parts.iter().any(|part| match part {
-        PostPart::Plain(value) => value.split(is_separator).any(|word| word == "@art"),
+        PostPart::Plain(value) => value.split(is_separator).any(|word| word == name),
         PostPart::Bold(children)
         | PostPart::Italic(children)
         | PostPart::Underline(children)
@@ -145,7 +153,7 @@ fn find_art(parts: &[PostPart]) -> bool {
         | PostPart::Strike(children)
         | PostPart::Sup(children)
         | PostPart::Sub(children)
-        | PostPart::Fold { children, .. } => find_art(children),
+        | PostPart::Fold { children, .. } => find_command(children, name),
         PostPart::Code(_)
         | PostPart::Secret { .. }
         | PostPart::ReplyTo { .. }
@@ -155,7 +163,15 @@ fn find_art(parts: &[PostPart]) -> bool {
 
 pub fn prompt(bytes: &[u8]) -> Result<String, bcs::Error> {
     let text = context_text(bytes)?;
-    if strip_art(&text).trim().is_empty() {
+    if strip_command(&text, "@art").trim().is_empty() {
+        return Ok(String::new());
+    }
+    Ok(text.trim().to_string())
+}
+
+pub fn ai_prompt(bytes: &[u8]) -> Result<String, bcs::Error> {
+    let text = context_text(bytes)?;
+    if strip_command(&text, "@ai").trim().is_empty() {
         return Ok(String::new());
     }
     Ok(text.trim().to_string())
@@ -195,12 +211,12 @@ fn render(parts: &[PostPart], text: &mut String) {
     }
 }
 
-fn strip_art(text: &str) -> String {
+fn strip_command(text: &str, name: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut index = 0;
-    while let Some(offset) = text[index..].find("@art") {
+    while let Some(offset) = text[index..].find(name) {
         let start = index + offset;
-        let end = start + "@art".len();
+        let end = start + name.len();
         let standalone = text[..start].chars().next_back().map_or(true, is_separator)
             && text[end..].chars().next().map_or(true, is_separator);
         let keep = if standalone { start } else { end };

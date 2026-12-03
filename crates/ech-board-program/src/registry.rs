@@ -49,6 +49,7 @@ pub fn registry() -> Functions<ForumError> {
     functions.add("thread.set_topic", Thread::set_topic);
     functions.add("thread.set_min_posts", Thread::set_min_posts);
     functions.add("thread.set_allow_art", Thread::set_allow_art);
+    functions.add("thread.set_allow_ai", Thread::set_allow_ai);
     functions.add("thread.set_admin", Thread::set_admin);
     functions.add("thread.add_moderator", Thread::add_moderator);
     functions.add("thread.remove_moderator", Thread::remove_moderator);

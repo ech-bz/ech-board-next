@@ -23,6 +23,7 @@ pub struct PostKey {
 pub enum Post {
     V1(PostV1),
     V2(PostV2),
+    V3(PostV3),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -87,6 +88,51 @@ impl Upgrade<PostV2> for PostV1 {
     }
 }
 
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PostV3 {
+    pub thread: u64,
+    pub text_hash: Option<Hash>,
+    pub media_hashes: Vec<Hash>,
+    pub name_hash: Option<Hash>,
+    pub deleted: bool,
+    pub banned_media: Vec<Hash>,
+    pub edited: bool,
+    pub multi_vote: bool,
+    pub votes: Vec<(Hash, u64)>,
+    pub reactions: Vec<(Hash, u64)>,
+    pub voted: BigMap<Sid, Vec<Hash>>,
+    pub reacted: BigMap<Sid, Hash>,
+    pub mod_note_hash: Option<Hash>,
+    pub postcount: Option<u64>,
+    pub threadcount: Option<u64>,
+    pub art: Option<Hash>,
+    pub ai: Option<Hash>,
+}
+
+impl Upgrade<PostV3> for PostV2 {
+    fn upgrade(&self) -> std::result::Result<PostV3, EntityError> {
+        Ok(PostV3 {
+            thread: self.thread,
+            text_hash: self.text_hash.clone(),
+            media_hashes: self.media_hashes.clone(),
+            name_hash: self.name_hash.clone(),
+            deleted: self.deleted,
+            banned_media: self.banned_media.clone(),
+            edited: self.edited,
+            multi_vote: self.multi_vote,
+            votes: self.votes.clone(),
+            reactions: self.reactions.clone(),
+            voted: self.voted.clone(),
+            reacted: self.reacted.clone(),
+            mod_note_hash: self.mod_note_hash.clone(),
+            postcount: self.postcount,
+            threadcount: self.threadcount,
+            art: self.art,
+            ai: None,
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct PostPage {
     pub post: Entity<Post>,
@@ -141,6 +187,9 @@ impl Post {
         if Context::art().is_some() && !thread.allow_art {
             return Err(ForumError::ArtForbidden);
         }
+        if Context::ai().is_some() && !thread.allow_ai {
+            return Err(ForumError::AiForbidden);
+        }
         if media_hashes.len() > board.max_media as usize {
             return Err(ForumError::TooManyAttachments);
         }
@@ -178,7 +227,7 @@ impl Post {
                 board: board.key.slug.clone(),
                 number: post_number,
             },
-            Post::from(PostV2 {
+            Post::from(PostV3 {
                 thread: number,
                 text_hash,
                 media_hashes,
@@ -195,6 +244,7 @@ impl Post {
                 postcount: requests.postcount.then_some(totals.posts),
                 threadcount: requests.postcount.then_some(totals.threads),
                 art: Context::art(),
+                ai: Context::ai(),
             }),
         )?;
         thread.post_count = thread

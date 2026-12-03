@@ -2,9 +2,10 @@ use std::cell::RefCell;
 
 use serde::{Deserialize, Serialize};
 
+use ech_board_entity::{EntityError, Upgrade};
+use ech_board_entity_macros::versioned;
 #[cfg(target_arch = "wasm32")]
 use ech_db_guest::Host;
-use ech_board_entity_macros::versioned;
 use ech_db_guest::{Author, Call, Esid, Request};
 
 use crate::error::{ForumError, Result};
@@ -27,6 +28,7 @@ pub struct ServerContextLegacy {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum ServerContext {
     V1(ServerContextV1),
+    V2(ServerContextV2),
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -37,6 +39,15 @@ pub struct ServerContextV1 {
     pub art: Option<Hash>,
 }
 
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ServerContextV2 {
+    pub time: u64,
+    pub country: Option<u32>,
+    pub trip: Option<Tripcode>,
+    pub art: Option<Hash>,
+    pub ai: Option<Hash>,
+}
+
 impl From<ServerContextLegacy> for ServerContextV1 {
     fn from(value: ServerContextLegacy) -> Self {
         Self {
@@ -45,6 +56,18 @@ impl From<ServerContextLegacy> for ServerContextV1 {
             trip: value.trip,
             art: None,
         }
+    }
+}
+
+impl Upgrade<ServerContextV2> for ServerContextV1 {
+    fn upgrade(&self) -> std::result::Result<ServerContextV2, EntityError> {
+        Ok(ServerContextV2 {
+            time: self.time,
+            country: self.country,
+            trip: self.trip.clone(),
+            art: self.art,
+            ai: None,
+        })
     }
 }
 
@@ -59,6 +82,7 @@ pub struct UserRequestsLegacy {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UserRequests {
     V1(UserRequestsV1),
+    V2(UserRequestsV2),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -67,6 +91,15 @@ pub struct UserRequestsV1 {
     pub trip: bool,
     pub postcount: bool,
     pub art: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct UserRequestsV2 {
+    pub geo: bool,
+    pub trip: bool,
+    pub postcount: bool,
+    pub art: bool,
+    pub ai: bool,
 }
 
 impl From<UserRequestsLegacy> for UserRequestsV1 {
@@ -80,9 +113,21 @@ impl From<UserRequestsLegacy> for UserRequestsV1 {
     }
 }
 
+impl Upgrade<UserRequestsV2> for UserRequestsV1 {
+    fn upgrade(&self) -> std::result::Result<UserRequestsV2, EntityError> {
+        Ok(UserRequestsV2 {
+            geo: self.geo,
+            trip: self.trip,
+            postcount: self.postcount,
+            art: self.art,
+            ai: false,
+        })
+    }
+}
+
 impl Default for UserRequests {
     fn default() -> Self {
-        Self::from(UserRequestsV1::default())
+        Self::from(UserRequestsV2::default())
     }
 }
 
@@ -100,19 +145,21 @@ pub struct Context {
     time: u64,
     requests: UserRequests,
     art: Option<Hash>,
+    ai: Option<Hash>,
     txid: [u8; 32],
 }
 
 impl Context {
     fn new(request: &Request, txid: [u8; 32]) -> Result<Self> {
-        let requests = UserRequests::decode(&request.tx.user.ctx)
-            .map_err(|_| ForumError::NotAuthorized)?;
-        let server = ServerContext::decode(&request.tx.server.ctx)
-            .map_err(|_| ForumError::NotAuthorized)?;
+        let requests =
+            UserRequests::decode(&request.tx.user.ctx).map_err(|_| ForumError::NotAuthorized)?;
+        let server =
+            ServerContext::decode(&request.tx.server.ctx).map_err(|_| ForumError::NotAuthorized)?;
         if [
             (requests.geo, server.country.is_some()),
             (requests.trip, server.trip.is_some()),
             (requests.art, server.art.is_some()),
+            (requests.ai, server.ai.is_some()),
         ]
         .into_iter()
         .any(|(requested, provided)| requested != provided)
@@ -124,6 +171,7 @@ impl Context {
             time: server.time,
             requests,
             art: server.art,
+            ai: server.ai,
             txid,
         })
     }
@@ -162,6 +210,10 @@ impl Context {
 
     pub fn art() -> Option<Hash> {
         Self::state(|state| state.context.art)
+    }
+
+    pub fn ai() -> Option<Hash> {
+        Self::state(|state| state.context.ai)
     }
 
     pub fn esid() -> Result<Esid> {

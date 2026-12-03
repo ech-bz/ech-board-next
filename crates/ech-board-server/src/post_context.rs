@@ -13,8 +13,9 @@ use crate::forum::Forum;
 use crate::media::MediaMeta;
 use crate::postpart;
 
-const PREAMBLE: &str = "You are an image generation bot on a website. Users tag you with @art. Draw what is asked in the request. The posts in the message are context.";
+const ART_PREAMBLE: &str = "You are an image generation bot on a website. Users tag you with @art. Draw what is asked in the request. The posts in the message are context.";
 const IMAGES: &str = "attached images: current post first, then referenced posts in the order below; within a post art first.";
+const AI_PREAMBLE: &str = "You are a text generation bot on a website. Users tag you with @ai. Answer the request. The posts in the message are context. Reply with plain text only, without markdown formatting.";
 const PROMPT_LIMIT: usize = 32_000;
 const REQUEST_LIMIT: usize = 8_000;
 const REFERENCE_LIMIT: usize = 4_000;
@@ -30,10 +31,27 @@ pub struct ArtInput {
     pub images: Vec<Bytes>,
 }
 
+pub struct AiInput {
+    pub prompt: String,
+    pub images: Vec<Bytes>,
+}
+
+pub struct AiSource {
+    pub text: Bytes,
+    pub media: Vec<Hash>,
+    pub forum: Hash,
+}
+
+pub enum GenerationSource {
+    Art(ArtSource),
+    Ai(AiSource),
+}
+
 struct Reference {
     number: u64,
     time: u64,
     text: String,
+    ai: Option<String>,
     art: Option<Hash>,
     media: Vec<Hash>,
     banned: Vec<Hash>,
@@ -46,33 +64,53 @@ struct Source {
     banned: Vec<Hash>,
 }
 
-pub struct ArtContext<'a> {
+pub struct PostContext<'a> {
     forum: &'a Forum,
     store: &'a Store,
     forum_id: Hash,
-    max_images: usize,
 }
 
-impl<'a> ArtContext<'a> {
-    pub fn new(forum: &'a Forum, store: &'a Store, forum_id: Hash, max_images: usize) -> Self {
+impl<'a> PostContext<'a> {
+    pub fn new(forum: &'a Forum, store: &'a Store, forum_id: Hash) -> Self {
         Self {
             forum,
             store,
             forum_id,
-            max_images,
         }
     }
 
-    pub async fn build(&self, text: &[u8], media: Vec<Hash>) -> Result<ArtInput, DomainError> {
+    pub async fn art(
+        &self,
+        text: &[u8],
+        media: Vec<Hash>,
+        max_images: usize,
+    ) -> Result<ArtInput, DomainError> {
         let request = postpart::prompt(text)?;
         if request.is_empty() {
             return Err(DomainError::BadRequest("art prompt is empty".to_string()));
         }
         let mut references = self.references(text).await?;
         references.sort_by(|left, right| right.time.cmp(&left.time));
-        let (images, counts) = self.images(media, &references).await?;
-        let prompt = prompt(&request, &references, &counts);
+        let (images, counts) = self.images(media, &references, max_images).await?;
+        let prompt = art_prompt(&request, &references, &counts);
         Ok(ArtInput { prompt, images })
+    }
+
+    pub async fn ai(
+        &self,
+        text: &[u8],
+        media: Vec<Hash>,
+        max_images: usize,
+    ) -> Result<AiInput, DomainError> {
+        let request = postpart::ai_prompt(text)?;
+        if request.is_empty() {
+            return Err(DomainError::BadRequest("ai prompt is empty".to_string()));
+        }
+        let mut references = self.references(text).await?;
+        references.sort_by(|left, right| right.time.cmp(&left.time));
+        let (images, counts) = self.images(media, &references, max_images).await?;
+        let prompt = ai_prompt(&request, &references, &counts);
+        Ok(AiInput { prompt, images })
     }
 
     async fn references(&self, text: &[u8]) -> Result<Vec<Reference>, DomainError> {
@@ -120,6 +158,13 @@ impl<'a> ArtContext<'a> {
                 }
                 None => String::new(),
             };
+            let ai = match post.ai {
+                Some(hash) => {
+                    let bytes = self.store.get(Key::new(Kind::Plaintext, hash)).await?;
+                    Some(String::from_utf8_lossy(&bytes).into_owned())
+                }
+                None => None,
+            };
             let time = page
                 .transactions
                 .iter()
@@ -132,6 +177,7 @@ impl<'a> ArtContext<'a> {
                 number: post.key.number,
                 time,
                 text,
+                ai,
                 art: post.art,
                 media: post.media_hashes.clone(),
                 banned: post.banned_media.clone(),
@@ -144,8 +190,9 @@ impl<'a> ArtContext<'a> {
         &self,
         media: Vec<Hash>,
         references: &[Reference],
+        max_images: usize,
     ) -> Result<(Vec<Bytes>, Vec<usize>), DomainError> {
-        if self.max_images == 0 {
+        if max_images == 0 {
             return Ok((Vec::new(), vec![0; references.len() + 1]));
         }
         let mut sources = Vec::with_capacity(references.len() + 1);
@@ -168,10 +215,9 @@ impl<'a> ArtContext<'a> {
             .first()
             .ok_or_else(|| DomainError::Internal("art sources are empty".to_string()))?;
         let current_images = self.count_images(&current.media).await?;
-        if current_images > self.max_images {
+        if current_images > max_images {
             return Err(DomainError::BadRequest(format!(
-                "too many images for art: {current_images} > {}",
-                self.max_images
+                "too many images: {current_images} > {max_images}"
             )));
         }
         let mut counts = vec![0usize; sources.len()];
@@ -184,7 +230,7 @@ impl<'a> ArtContext<'a> {
                 .copied()
                 .chain(source.media.iter().copied())
             {
-                if images.len() == self.max_images {
+                if images.len() == max_images {
                     break;
                 }
                 if source.banned.contains(&hash) || !seen.insert(hash) {
@@ -196,7 +242,7 @@ impl<'a> ArtContext<'a> {
                 images.push(self.store.get(Key::new(Kind::Thumb, hash)).await?);
                 counts[index] += 1;
             }
-            if images.len() == self.max_images {
+            if images.len() == max_images {
                 break;
             }
         }
@@ -223,8 +269,8 @@ impl<'a> ArtContext<'a> {
     }
 }
 
-fn prompt(request: &str, references: &[Reference], counts: &[usize]) -> String {
-    let mut head = String::from(PREAMBLE);
+fn art_prompt(request: &str, references: &[Reference], counts: &[usize]) -> String {
+    let mut head = String::from(ART_PREAMBLE);
     head.push_str("\n\n");
     head.push_str(IMAGES);
     head.push_str(&format!("\nrequest images: {}", counts[0]));
@@ -232,14 +278,7 @@ fn prompt(request: &str, references: &[Reference], counts: &[usize]) -> String {
     let blocks = references
         .iter()
         .enumerate()
-        .map(|(index, reference)| {
-            format!(
-                "post: {}\ntext: {}\nimages: {}",
-                reference.number,
-                truncate(&reference.text, REFERENCE_LIMIT),
-                counts[index + 1]
-            )
-        })
+        .map(|(index, reference)| reference_block(reference, Some(counts[index + 1])))
         .collect::<Vec<_>>();
     let budget = PROMPT_LIMIT.saturating_sub(head.len() + tail.len() + 2);
     let context = truncate(&blocks.join("\n\n"), budget);
@@ -250,6 +289,44 @@ fn prompt(request: &str, references: &[Reference], counts: &[usize]) -> String {
     }
     prompt.push_str(&tail);
     prompt
+}
+
+fn ai_prompt(request: &str, references: &[Reference], counts: &[usize]) -> String {
+    let mut head = String::from(AI_PREAMBLE);
+    head.push_str("\n\n");
+    head.push_str(IMAGES);
+    head.push_str(&format!("\nrequest images: {}", counts[0]));
+    let tail = format!("\n\nrequest: {}", truncate(request, REQUEST_LIMIT));
+    let blocks = references
+        .iter()
+        .enumerate()
+        .map(|(index, reference)| reference_block(reference, Some(counts[index + 1])))
+        .collect::<Vec<_>>();
+    let budget = PROMPT_LIMIT.saturating_sub(head.len() + tail.len() + 2);
+    let context = truncate(&blocks.join("\n\n"), budget);
+    let mut prompt = head;
+    if !context.is_empty() {
+        prompt.push_str("\n\n");
+        prompt.push_str(&context);
+    }
+    prompt.push_str(&tail);
+    prompt
+}
+
+fn reference_block(reference: &Reference, images: Option<usize>) -> String {
+    let mut block = format!(
+        "post: {}\ntext: {}",
+        reference.number,
+        truncate(&reference.text, REFERENCE_LIMIT)
+    );
+    if let Some(ai) = &reference.ai {
+        block.push_str("\nai: ");
+        block.push_str(&truncate(ai, REFERENCE_LIMIT));
+    }
+    if let Some(images) = images {
+        block.push_str(&format!("\nimages: {images}"));
+    }
+    block
 }
 
 fn truncate(text: &str, limit: usize) -> String {

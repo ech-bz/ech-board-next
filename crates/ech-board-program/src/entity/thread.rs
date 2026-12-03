@@ -30,6 +30,7 @@ pub enum Thread {
     V1(ThreadV1),
     V2(ThreadV2),
     V3(ThreadV3),
+    V4(ThreadV4),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -100,6 +101,47 @@ impl Upgrade<ThreadV3> for ThreadV2 {
             bans: self.bans.clone(),
             min_posts: self.min_posts,
             allow_art: true,
+        })
+    }
+}
+
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ThreadV4 {
+    pub topic_hash: Option<Hash>,
+    pub closed: bool,
+    pub pinned: bool,
+    pub deleted: bool,
+    pub post_count: u64,
+    pub deleted_count: u64,
+    pub bump: u64,
+    pub last_posts: Vec<u64>,
+    pub admin: Option<Esid>,
+    pub moderators: Vec<Esid>,
+    pub posts: BigMap<u64, u64>,
+    pub bans: Bans,
+    pub min_posts: u64,
+    pub allow_art: bool,
+    pub allow_ai: bool,
+}
+
+impl Upgrade<ThreadV4> for ThreadV3 {
+    fn upgrade(&self) -> std::result::Result<ThreadV4, EntityError> {
+        Ok(ThreadV4 {
+            topic_hash: self.topic_hash.clone(),
+            closed: self.closed,
+            pinned: self.pinned,
+            deleted: self.deleted,
+            post_count: self.post_count,
+            deleted_count: self.deleted_count,
+            bump: self.bump,
+            last_posts: self.last_posts.clone(),
+            admin: self.admin.clone(),
+            moderators: self.moderators.clone(),
+            posts: self.posts.clone(),
+            bans: self.bans.clone(),
+            min_posts: self.min_posts,
+            allow_art: self.allow_art,
+            allow_ai: true,
         })
     }
 }
@@ -199,7 +241,7 @@ impl Thread {
                 board: board.key.slug.clone(),
                 number,
             },
-            Thread::from(ThreadV3 {
+            Thread::from(ThreadV4 {
                 topic_hash,
                 closed: false,
                 pinned: false,
@@ -214,6 +256,7 @@ impl Thread {
                 bans: Bans::default(),
                 min_posts: 0,
                 allow_art: true,
+                allow_ai: true,
             }),
         )?);
         board.thread_count = board
@@ -442,6 +485,18 @@ impl Thread {
             return Err(ForumError::NotAuthorized);
         }
         thread.allow_art = value;
+        thread.save()?;
+        Ok(())
+    }
+
+    pub(crate) fn set_allow_ai(thread: &mut Write<Thread>, value: bool) -> Result<()> {
+        Self::check_bans(thread)?;
+        let forum = Forum::current()?;
+        let board = Board::open(thread.key.board.clone())?;
+        if Self::permissions(thread, &forum, &board)? < Permissions::ThreadMod {
+            return Err(ForumError::NotAuthorized);
+        }
+        thread.allow_ai = value;
         thread.save()?;
         Ok(())
     }
