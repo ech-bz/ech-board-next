@@ -123,7 +123,7 @@ export function PostBody(props: {
     e.preventDefault()
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
-  const lineCount = createMemo(() => postLineCount(props.post.parts ?? [], expandFolds()))
+  const lineCount = createMemo(() => postLineCount(props.post.parts ?? [], expandFolds()) + (props.post.aiText?.split('\n').length ?? 0))
   const long = () => lineCount() > 15
   const hasBody = () => props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
   const fullTime = () => {
@@ -255,12 +255,12 @@ export function PostBody(props: {
             />
           )}
         </Show>
+        <Show when={props.post.aiText}>
+          {(text) => (
+            <div class={'mt-2 whitespace-pre-wrap break-words rounded-sm bg-panel2 px-2.5 py-1.5'}>{text()}</div>
+          )}
+        </Show>
       </div>
-      <Show when={props.post.aiText}>
-        {(text) => (
-          <div class={'mt-2 whitespace-pre-wrap break-words rounded-md bg-panel2 px-3 py-2'}>{text()}</div>
-        )}
-      </Show>
       <Show when={long()}>
         <div class={'mt-2 text-center'}>
           <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={() => setExpanded(!expanded())}>
