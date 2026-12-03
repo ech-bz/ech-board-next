@@ -123,7 +123,7 @@ export function postFields(model: ForumState, root: string, id: string) {
 }
 
 function sameMedia(left: MediaInfo, right: MediaInfo): boolean {
-  return left.thumbUrl === right.thumbUrl && left.fullUrl === right.fullUrl && left.width === right.width && left.height === right.height && left.mime === right.mime && left.size === right.size && left.durationMs === right.durationMs && left.hash === right.hash && left.banned === right.banned && left.missing === right.missing && left.threadId === right.threadId
+  return left.thumbUrl === right.thumbUrl && left.fullUrl === right.fullUrl && left.width === right.width && left.height === right.height && left.mime === right.mime && left.size === right.size && left.durationMs === right.durationMs && left.hash === right.hash && left.banned === right.banned && left.missing === right.missing && left.threadId === right.threadId && left.art === right.art
 }
 
 export const postEquality = {

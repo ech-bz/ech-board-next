@@ -7,6 +7,7 @@ import { contentUrl, type ContentPath } from './url'
 export function postMedia(post: Post, scope: ForumScope): MediaInfo[] {
   const path: ContentPath = [scope.boardIds[post.board], post.threadId, post.id]
   const banned = new Set(post.bannedMedia.map(toHex))
+  const art = post.art ? toHex(post.art) : null
   const hashes = post.art ? [post.art, ...post.mediaHashes] : post.mediaHashes
   return hashes.map((hash) => {
     const hex = toHex(hash)
@@ -25,6 +26,7 @@ export function postMedia(post: Post, scope: ForumScope): MediaInfo[] {
       hash: hex,
       banned: isBanned,
       missing: !meta,
+      art: hex === art,
     }
   })
 }

@@ -20,6 +20,7 @@ export interface MediaInfo {
   hash: string
   banned: boolean
   missing: boolean
+  art: boolean
 }
 
 export interface MediaReference {

@@ -29,7 +29,7 @@ const mediaCardVariants = cva(
 const mediaBannedVariants = cva('absolute inset-0 size-full object-cover')
 const mediaThumbBlurVariants = cva('absolute inset-0 size-full scale-[1.15] object-cover blur-[28px]')
 const mediaThumbVariants = cva('absolute inset-0 m-auto h-auto w-auto max-h-full max-w-full')
-const mediaDurationVariants = cva('pointer-events-none absolute right-1.25 top-1.25 rounded-sm bg-shade px-1.5 py-0.5 text-xs leading-snug text-scrim-fg [font-variant-numeric:tabular-nums]')
+const mediaBadgeVariants = cva('pointer-events-none absolute right-1.25 top-1.25 rounded-sm bg-shade px-1.5 py-0.5 text-xs leading-snug text-scrim-fg [font-variant-numeric:tabular-nums]')
 const mediaModBtnVariants = cva('absolute left-0 top-0 z-control flex size-4 cursor-pointer items-center justify-center bg-shade opacity-70 text-scrim-fg hover:opacity-100')
 const mediaInfoVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-shade px-2 py-1.5 text-xs leading-snug opacity-100 transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 text-scrim-fg')
 const mediaAudioThumbVariants = cva('absolute inset-0 flex items-center justify-center bg-shade text-scrim-fg')
@@ -73,7 +73,7 @@ export function MediaBox(props: { m: MediaInfo; post: Post; onOpen: (m: MediaInf
     return `${Math.max(1, Math.round(Math.min(width, 220, width * 220 / height)))}px`
   }
   const searchItems = (): MenuItem[] =>
-    isImage() && !unavailable()
+    isImage() && !unavailable() && !props.m.art
       ? [
         { label: t('media.searchGoogle'), href: `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(props.m.fullUrl)}` },
         { label: t('media.searchYandex'), href: `https://yandex.ru/images/search?rpt=imageview&url=${encodeURIComponent(props.m.fullUrl)}` },
@@ -130,7 +130,10 @@ export function MediaBox(props: { m: MediaInfo; post: Post; onOpen: (m: MediaInf
         </Show>
       </Show>
       <Show when={!unavailable() && (isVideo() || isAudio()) && props.m.durationMs != null}>
-        <span class={mediaDurationVariants()}>{formatDuration(props.m.durationMs!)}</span>
+        <span class={mediaBadgeVariants()}>{formatDuration(props.m.durationMs!)}</span>
+      </Show>
+      <Show when={!unavailable() && props.m.art}>
+        <span class={mediaBadgeVariants()}>AI</span>
       </Show>
       <Show when={!unavailable() && searchItems().length > 0}>
         <div class={mediaSearchVariants()}>
