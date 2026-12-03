@@ -2,17 +2,19 @@ import type { BoardEntity, ForumEntity, PostEntity, ThreadEntity, UserEntity } f
 
 export function postValue(entity: PostEntity) {
   switch (entity.value.$kind) {
-    case 'V1': return { ...entity.value.V1, art: null }
-    case 'V2': return entity.value.V2
+    case 'V1': return { ...entity.value.V1, art: null, ai: null }
+    case 'V2': return { ...entity.value.V2, ai: null }
+    case 'V3': return entity.value.V3
     default: throw new Error('Unsupported post version')
   }
 }
 
 export function threadValue(entity: ThreadEntity) {
   switch (entity.value.$kind) {
-    case 'V1': return { ...entity.value.V1, min_posts: 0n, allow_art: true }
-    case 'V2': return { ...entity.value.V2, allow_art: true }
-    case 'V3': return entity.value.V3
+    case 'V1': return { ...entity.value.V1, min_posts: 0n, allow_art: true, allow_ai: true }
+    case 'V2': return { ...entity.value.V2, allow_art: true, allow_ai: true }
+    case 'V3': return { ...entity.value.V3, allow_ai: true }
+    case 'V4': return entity.value.V4
     default: throw new Error('Unsupported thread version')
   }
 }

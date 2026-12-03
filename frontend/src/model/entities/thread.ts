@@ -19,6 +19,7 @@ export interface Thread extends Entity {
   readonly moderators: Identity[]
   readonly minPosts: number
   readonly allowArt: boolean
+  readonly allowAi: boolean
   readonly opId: string | null
   readonly replyIds: readonly string[]
   readonly title: string

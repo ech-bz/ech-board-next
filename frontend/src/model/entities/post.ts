@@ -16,6 +16,7 @@ export interface Post extends Entity {
   readonly textHash: Uint8Array | null
   readonly mediaHashes: Uint8Array[]
   readonly art: Uint8Array | null
+  readonly ai: Uint8Array | null
   readonly nameHash: Uint8Array | null
   readonly country: number | null
   readonly postcount: bigint | null
@@ -39,6 +40,7 @@ export interface Post extends Entity {
   readonly hasText: boolean
   readonly parts: PostPart[]
   readonly plain: string
+  readonly aiText: string | null
   readonly refs: readonly PostReference[]
   readonly refsRevision: number
   readonly media: readonly MediaInfo[]

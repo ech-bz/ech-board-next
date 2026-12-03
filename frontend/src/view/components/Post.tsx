@@ -256,6 +256,11 @@ export function PostBody(props: {
           )}
         </Show>
       </div>
+      <Show when={props.post.aiText}>
+        {(text) => (
+          <div class={'mt-2 whitespace-pre-wrap break-words rounded-md bg-panel2 px-3 py-2'}>{text()}</div>
+        )}
+      </Show>
       <Show when={long()}>
         <div class={'mt-2 text-center'}>
           <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={() => setExpanded(!expanded())}>

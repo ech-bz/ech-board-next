@@ -75,6 +75,26 @@ const PostV2Schema = struct('PostV2', {
   art: bcs.option(Hash),
 })
 
+const PostV3Schema = struct('PostV3', {
+  thread: bcs.u64(),
+  text_hash: bcs.option(Hash),
+  media_hashes: bcs.vector(Hash),
+  name_hash: bcs.option(Hash),
+  deleted: bcs.bool(),
+  banned_media: bcs.vector(Hash),
+  edited: bcs.bool(),
+  multi_vote: bcs.bool(),
+  votes: bcs.vector(bcs.tuple([Hash, bcs.u64()])),
+  reactions: bcs.vector(bcs.tuple([Hash, bcs.u64()])),
+  voted: bigMap('BigMap<Sid, Vec<Hash>>'),
+  reacted: bigMap('BigMap<Sid, Hash>'),
+  mod_note_hash: bcs.option(Hash),
+  postcount: bcs.option(bcs.u64()),
+  threadcount: bcs.option(bcs.u64()),
+  art: bcs.option(Hash),
+  ai: bcs.option(Hash),
+})
+
 export const ThreadKeySchema = struct('ThreadKey', {
   number: bcs.u64(),
   board: bcs.string(),
@@ -100,6 +120,8 @@ const ThreadV1Schema = struct('ThreadV1', threadFields)
 const ThreadV2Schema = struct('ThreadV2', { ...threadFields, min_posts: bcs.u64() })
 
 const ThreadV3Schema = struct('ThreadV3', { ...threadFields, min_posts: bcs.u64(), allow_art: bcs.bool() })
+
+const ThreadV4Schema = struct('ThreadV4', { ...threadFields, min_posts: bcs.u64(), allow_art: bcs.bool(), allow_ai: bcs.bool() })
 
 const BoardKeySchema = struct('BoardKey', {
   slug: bcs.string(),
@@ -141,8 +163,8 @@ const HistoryLog = struct('BigLog<[u8; 32]>', {
 const entity = <K, V>(key: BcsType<K, any, any>, value: BcsType<V, any, any>) =>
   struct('Entity', { history: HistoryLog, genesis: Hash, key, value })
 
-export const PostEntitySchema = entity(PostKeySchema, enumeration('Post', { V1: PostV1Schema, V2: PostV2Schema }))
-export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', { V1: ThreadV1Schema, V2: ThreadV2Schema, V3: ThreadV3Schema }))
+export const PostEntitySchema = entity(PostKeySchema, enumeration('Post', { V1: PostV1Schema, V2: PostV2Schema, V3: PostV3Schema }))
+export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', { V1: ThreadV1Schema, V2: ThreadV2Schema, V3: ThreadV3Schema, V4: ThreadV4Schema }))
 export const BoardEntitySchema = entity(BoardKeySchema, enumeration('Board', { V1: BoardV1Schema }))
 export const ForumEntitySchema = entity(ForumKeySchema, enumeration('Forum', { V1: ForumV1Schema }))
 
@@ -250,18 +272,30 @@ const UserRequestsV1Schema = struct('UserRequestsV1', {
   art: bcs.bool(),
 })
 
-export const UserRequestsSchema = enumeration('UserRequests', { V1: UserRequestsV1Schema })
+const UserRequestsV2Schema = struct('UserRequestsV2', {
+  geo: bcs.bool(),
+  trip: bcs.bool(),
+  postcount: bcs.bool(),
+  art: bcs.bool(),
+  ai: bcs.bool(),
+})
 
-export type UserRequests = typeof UserRequestsV1Schema.$inferType
+export const UserRequestsSchema = enumeration('UserRequests', { V1: UserRequestsV1Schema, V2: UserRequestsV2Schema })
+
+export type UserRequests = typeof UserRequestsV2Schema.$inferType
 
 export function encodeUserRequests(value: UserRequests): Uint8Array {
-  return withMagic(UserRequestsSchema.serialize({ V1: value }).toBytes())
+  return withMagic(UserRequestsSchema.serialize({ V2: value }).toBytes())
 }
 
 export function parseUserRequests(bytes: Uint8Array): UserRequests {
-  if (hasMagic(bytes)) return UserRequestsSchema.parse(bytes.slice(CONTEXT_MAGIC.length)).V1
+  if (hasMagic(bytes)) {
+    const value = UserRequestsSchema.parse(bytes.slice(CONTEXT_MAGIC.length))
+    if (value.$kind === 'V2') return value.V2
+    return { geo: value.V1.geo, trip: value.V1.trip, postcount: value.V1.postcount, art: value.V1.art, ai: false }
+  }
   const legacy = UserRequestsLegacySchema.parse(bytes)
-  return { geo: legacy.geo, trip: legacy.trip, postcount: legacy.postcount, art: false }
+  return { geo: legacy.geo, trip: legacy.trip, postcount: legacy.postcount, art: false, ai: false }
 }
 
 const ServerContextLegacySchema = struct('ServerContextLegacy', {
@@ -277,7 +311,15 @@ const ServerContextV1Schema = struct('ServerContextV1', {
   art: bcs.option(Hash),
 })
 
-export const ServerContextSchema = enumeration('ServerContext', { V1: ServerContextV1Schema })
+const ServerContextV2Schema = struct('ServerContextV2', {
+  time: bcs.u64(),
+  country: bcs.option(bcs.u32()),
+  trip: bcs.option(TripcodeSchema),
+  art: bcs.option(Hash),
+  ai: bcs.option(Hash),
+})
+
+export const ServerContextSchema = enumeration('ServerContext', { V1: ServerContextV1Schema, V2: ServerContextV2Schema })
 
 export type ServerContextView = {
   time: number
@@ -288,7 +330,8 @@ export type ServerContextView = {
 
 export function parseServerContext(bytes: Uint8Array): ServerContextView {
   if (hasMagic(bytes)) {
-    const context = ServerContextSchema.parse(bytes.slice(CONTEXT_MAGIC.length)).V1
+    const value = ServerContextSchema.parse(bytes.slice(CONTEXT_MAGIC.length))
+    const context = value.$kind === 'V2' ? value.V2 : value.V1
     return {
       time: Number(context.time),
       country: context.country,

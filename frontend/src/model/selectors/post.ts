@@ -52,6 +52,12 @@ export function postFields(model: ForumState, root: string, id: string) {
       const parts = post().parts
       return partsToPlainText(parts, true, { forumId: root, board: post().board, forumHost })
     },
+    aiText: () => {
+      const hash = post().ai
+      if (!hash) return null
+      const bytes = scope().contents[toHex(hash)]
+      return bytes ? new TextDecoder().decode(bytes) || null : null
+    },
     refs: () => {
       const items = model.references[referenceKey(root, numberKey(post().board, post().number))]?.items ?? []
       if (model.preferences.showDeleted) return items

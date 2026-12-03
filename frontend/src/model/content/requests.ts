@@ -16,6 +16,22 @@ export function requestsArt(parts: readonly PostPart[]): boolean {
   })
 }
 
+export function requestsAi(parts: readonly PostPart[]): boolean {
+  return parts.some((part) => {
+    if ('Plain' in part) return part.Plain.split(/[ \t\n\r\f\v]+/).includes('@ai')
+    if ('Bold' in part) return requestsAi(part.Bold)
+    if ('Italic' in part) return requestsAi(part.Italic)
+    if ('Underline' in part) return requestsAi(part.Underline)
+    if ('Overline' in part) return requestsAi(part.Overline)
+    if ('Spoiler' in part) return requestsAi(part.Spoiler)
+    if ('Strike' in part) return requestsAi(part.Strike)
+    if ('Sup' in part) return requestsAi(part.Sup)
+    if ('Sub' in part) return requestsAi(part.Sub)
+    if ('Fold' in part) return requestsAi(part.Fold.children)
+    return false
+  })
+}
+
 export function requestsPostcount(parts: readonly PostPart[]): boolean {
   return parts.some((part) => {
     if ('Plain' in part) return part.Plain.split(/[ \t\n\r\f\v]+/).includes('/postcount')

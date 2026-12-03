@@ -29,5 +29,6 @@ export function convertThread(entity: ThreadEntity, model: ForumState, root: str
     moderators: value.moderators.map((identity, index) => convertIdentity(identity, previous?.moderators[index])),
     minPosts: Number(value.min_posts),
     allowArt: value.allow_art,
+    allowAi: value.allow_ai,
   }, threadFields(model, root, id))
 }

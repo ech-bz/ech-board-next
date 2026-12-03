@@ -20,6 +20,7 @@ export interface ThreadSettingsActions {
   setTopic: (threadId: string, value: string) => Promise<void>
   setMinPosts: (threadId: string, value: number) => Promise<void>
   setAllowArt: (threadId: string, value: boolean) => Promise<void>
+  setAllowAi: (threadId: string, value: boolean) => Promise<void>
   close: (threadId: string) => Promise<void>
   open: (threadId: string) => Promise<void>
   delete: (threadId: string) => Promise<void>
@@ -36,6 +37,7 @@ export function ThreadSettingsModal(props: {
   topic: string
   minPosts: number
   allowArt: boolean
+  allowAi: boolean
   closed: boolean
   deleted: boolean
   pinned: boolean
@@ -113,6 +115,20 @@ export function ThreadSettingsModal(props: {
               onChange={(e) => void props.mod.setAllowArt(props.threadId, e.currentTarget.checked)}
             />
             <span>{t('settings.thread.allowArt')}</span>
+          </label>
+        </div>
+      </Show>
+
+      <Show when={props.canEdit}>
+        <div class={sectionVariants()}>
+          <label class={toggleLabelVariants()}>
+            <input
+              type="checkbox"
+              checked={props.allowAi}
+              disabled={props.mod.busy}
+              onChange={(e) => void props.mod.setAllowAi(props.threadId, e.currentTarget.checked)}
+            />
+            <span>{t('settings.thread.allowAi')}</span>
           </label>
         </div>
       </Show>

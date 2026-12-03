@@ -1,7 +1,7 @@
 import { signable, type RoleKind, type RoleOption } from './roles'
 
 export type PostAction = 'delete' | 'restore' | 'edit' | 'ban_media' | 'unban_media'
-export type ThreadAction = 'close' | 'open' | 'delete' | 'restore' | 'pin' | 'unpin' | 'edit_topic' | 'set_min_posts' | 'set_allow_art'
+export type ThreadAction = 'close' | 'open' | 'delete' | 'restore' | 'pin' | 'unpin' | 'edit_topic' | 'set_min_posts' | 'set_allow_art' | 'set_allow_ai'
 
 export const SELF_MOD_WINDOW_MS = 600000
 
@@ -21,6 +21,7 @@ const THREAD_ACTION_ROLES: Record<ThreadAction, RoleKind[]> = {
   edit_topic: ['forum_mod', 'board_mod', 'thread_admin', 'thread_mod'],
   set_min_posts: ['forum_mod', 'board_mod', 'thread_admin', 'thread_mod'],
   set_allow_art: ['forum_mod', 'board_mod', 'thread_admin', 'thread_mod'],
+  set_allow_ai: ['forum_mod', 'board_mod', 'thread_admin', 'thread_mod'],
   pin: ['forum_mod', 'board_mod'],
   unpin: ['forum_mod', 'board_mod'],
 }

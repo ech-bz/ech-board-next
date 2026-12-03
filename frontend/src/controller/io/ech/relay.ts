@@ -42,7 +42,7 @@ import {
 } from './protocol/transactions'
 
 const CONTENT_TYPE = 'application/octet-stream'
-export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, art: false }
+export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, art: false, ai: false }
 const BASE = `${SERVER_URL}/api`
 
 export type Relay = {
