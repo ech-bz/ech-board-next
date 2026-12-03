@@ -39,6 +39,29 @@ pub struct AiConfig {
     pub model: String,
     pub max_tokens: u32,
     pub max_images: usize,
+    pub reasoning: AiReasoning,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiReasoning {
+    None,
+    Low,
+    Medium,
+    High,
+    Max,
+}
+
+impl AiReasoning {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Max => "max",
+        }
+    }
 }
 
 #[derive(Clone, Deserialize)]

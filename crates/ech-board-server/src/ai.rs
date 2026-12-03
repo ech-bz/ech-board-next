@@ -5,7 +5,7 @@ use bytes::Bytes;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::config::AiConfig;
+use crate::config::{AiConfig, AiReasoning};
 use crate::error::DomainError;
 
 pub struct Ai {
@@ -15,6 +15,7 @@ pub struct Ai {
     model: String,
     max_tokens: u32,
     max_images: usize,
+    reasoning: AiReasoning,
 }
 
 #[derive(Serialize)]
@@ -23,6 +24,12 @@ struct ResponsesRequest<'a> {
     input: Vec<InputMessage<'a>>,
     max_output_tokens: u32,
     store: bool,
+    reasoning: Reasoning<'a>,
+}
+
+#[derive(Serialize)]
+struct Reasoning<'a> {
+    effort: &'a str,
 }
 
 #[derive(Serialize)]
@@ -78,6 +85,7 @@ impl Ai {
             model: config.model.clone(),
             max_tokens: config.max_tokens,
             max_images: config.max_images,
+            reasoning: config.reasoning,
         })
     }
 
@@ -104,6 +112,9 @@ impl Ai {
             }],
             max_output_tokens: self.max_tokens,
             store: false,
+            reasoning: Reasoning {
+                effort: self.reasoning.as_str(),
+            },
         };
         let response = self
             .http
