@@ -25,8 +25,7 @@ function isExternal(url: string): boolean {
   }
 }
 
-function renderTextWithLinks(text: string): JSX.Element[] {
-  const out: JSX.Element[] = []
+function renderLinks(text: string, out: JSX.Element[]) {
   let last = 0
   URL_RE.lastIndex = 0
   for (let m = URL_RE.exec(text); m !== null; m = URL_RE.exec(text)) {
@@ -42,6 +41,17 @@ function renderTextWithLinks(text: string): JSX.Element[] {
     last = m.index + m[0].length
   }
   if (last < text.length) out.push(text.slice(last))
+}
+
+const COMMANDS = new Set(['@art', '@ai'])
+const SEPARATORS_RE = /([ \t\n\r\f\v]+)/
+
+function renderTextWithLinks(text: string): JSX.Element[] {
+  const out: JSX.Element[] = []
+  for (const chunk of text.split(SEPARATORS_RE)) {
+    if (COMMANDS.has(chunk)) out.push(<span class={'text-quote'}>{chunk}</span>)
+    else renderLinks(chunk, out)
+  }
   return out
 }
 
