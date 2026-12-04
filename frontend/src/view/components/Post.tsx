@@ -61,6 +61,9 @@ const postTextVariants = cva('post-text whitespace-pre-wrap break-words', {
   defaultVariants: { state: 'expanded' },
 })
 
+const aiBlockVariants = cva('relative isolate mt-2 whitespace-pre-wrap break-words rounded-sm bg-panel2 px-2 py-1.5')
+const aiTagVariants = cva('pointer-events-none absolute top-0 -right-2 -z-10 select-none rounded-sm bg-panel2 p-1 text-xs uppercase leading-none tracking-wide text-secondary')
+
 const reactionVariants = cva('inline-flex cursor-pointer items-center justify-center rounded-full border-0 px-2 py-0.5 gap-1 text-sm text-fg text-bold leading-none hover:bg-hover', {
   variants: {
     active: {
@@ -257,7 +260,10 @@ export function PostBody(props: {
         </Show>
         <Show when={props.post.aiText}>
           {(text) => (
-            <div class={'mt-2 whitespace-pre-wrap break-words rounded-sm bg-panel2 px-2.5 py-1.5'}>{text()}</div>
+            <div class={aiBlockVariants()}>
+              <span class={aiTagVariants()}>AI</span>
+              {text()}
+            </div>
           )}
         </Show>
       </div>
