@@ -4,6 +4,7 @@ const keys: Record<keyof Preferences, string> = {
   lang: 'ech-board-lang', theme: 'ech-board-theme', appearance: 'ech-board-appearance',
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
+  tripcodes: 'ech-board-tripcodes',
 }
 
 function read(key: keyof Preferences): string | null {
@@ -27,12 +28,17 @@ export function loadPreferences(): Preferences {
     const hidden: unknown = JSON.parse(read('hiddenThreads') ?? '[]')
     if (Array.isArray(hidden)) preferences.hiddenThreads = hidden.filter((value): value is string => typeof value === 'string')
   } catch { }
+  try {
+    const tripcodes: unknown = JSON.parse(read('tripcodes') ?? '[]')
+    if (Array.isArray(tripcodes)) preferences.tripcodes = tripcodes.filter((value): value is string => typeof value === 'string')
+  } catch { }
   return preferences
 }
 
 export function savePreferences(changes: Partial<Preferences>): void {
   for (const key of Object.keys(changes) as (keyof Preferences)[]) {
-    try { localStorage.setItem(keys[key], key === 'hiddenThreads' ? JSON.stringify(changes[key]) : String(changes[key])) } catch { }
+    const value = key === 'hiddenThreads' || key === 'tripcodes' ? JSON.stringify(changes[key]) : String(changes[key])
+    try { localStorage.setItem(keys[key], value) } catch { }
   }
 }
 

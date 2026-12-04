@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority'
-import { For, Show } from 'solid-js'
+import { createUniqueId, For, Show } from 'solid-js'
 import type { RoleKind, RoleOption } from '../../../model/rules/roles'
 import { useI18n } from '../../i18n'
 import { Field } from '../Field'
@@ -15,6 +15,7 @@ export interface OptionsPanelProps {
   isThread: boolean
   name: string
   onNameChange: (v: string) => void
+  tripcodes: string[]
   sendAsKind: RoleKind
   onSendAsKindChange: (k: RoleKind) => void
   roles: RoleOption[]
@@ -31,6 +32,7 @@ export interface OptionsPanelProps {
 
 export function OptionsPanel(props: OptionsPanelProps) {
   const { t } = useI18n()
+  const tripcodeListId = createUniqueId()
   return (
     <div class={optionsPanelVariants()}>
       <Show when={!props.isEdit}>
@@ -38,7 +40,10 @@ export function OptionsPanel(props: OptionsPanelProps) {
           <Field as="select" grow="min-w-0" value="">
             <option value="">{t('postForm.noHat')}</option>
           </Field>
-          <Field as="input" grow="min-w-0" value={props.name} onInput={(e) => props.onNameChange(e.currentTarget.value)} placeholder={t('postForm.name')} />
+          <Field as="input" grow="min-w-0" list={tripcodeListId} value={props.name} onInput={(e) => props.onNameChange(e.currentTarget.value)} placeholder={t('postForm.name')} />
+          <datalist id={tripcodeListId}>
+            <For each={props.tripcodes}>{(value) => <option value={value} />}</For>
+          </datalist>
           <Field as="select" grow="min-w-0" value={props.sendAsKind} onInput={(e) => props.onSendAsKindChange(e.currentTarget.value as RoleKind)}>
             <For each={props.roles}>
               {(option) => (

@@ -27,6 +27,8 @@ const textareaVariants = cva('min-h-composer max-h-composer min-w-0 flex-1 resiz
 const mirrorVariants = cva('box-border min-h-composer max-h-composer resize-none overflow-hidden p-3 text-lg leading-5')
 const hiddenInputVariants = cva('hidden')
 
+const TRIPCODE_LIMIT = 8
+
 function isAllowedMedia(type: string): boolean {
   return (
     type.startsWith('image/') ||
@@ -199,16 +201,31 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
     onCleanup(() => setInsert(null, token))
   })
 
-  const createThread = async () => {
+  const rememberTripcode = (value: string) => {
+    const trip = value.trim()
+    if (!trip.includes('#')) return
+    const rest = model.preferences.tripcodes.filter((item) => item !== trip)
+    store.updatePreferences({ tripcodes: [trip, ...rest].slice(0, TRIPCODE_LIMIT) })
+  }
+
+  const createThread = async (typed: string) => {
     if (!props.slug) return
     const result = await store.submitThread(props.slug)
-    if (result) nav.navigate({ page: 'thread', forumId: result.forumId, slug: result.slug, threadNum: result.thread })
+    if (!result) return
+    rememberTripcode(typed)
+    nav.navigate({ page: 'thread', forumId: result.forumId, slug: result.slug, threadNum: result.thread })
+  }
+
+  const createReply = async (typed: string) => {
+    const result = await store.submitReply(props.slug ?? '')
+    if (result) rememberTripcode(typed)
   }
 
   const submit = () => {
+    const typed = name()
     if (isEdit()) void store.submitPostEdit()
-    else if (isThread()) void createThread()
-    else void store.submitReply(props.slug ?? '')
+    else if (isThread()) void createThread(typed)
+    else void createReply(typed)
   }
 
   return (
@@ -259,6 +276,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
           isThread={isThread()}
           name={name()}
           onNameChange={setName}
+          tripcodes={model.preferences.tripcodes}
           sendAsKind={sendAsKind()}
           onSendAsKindChange={setSendAsKind}
           roles={visibleRoles()}
