@@ -132,7 +132,10 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
   }
   if ('Bold' in p) return nest(p.Bold, line, opts, renderNested, (nodes) => <b>{nodes}</b>)
   if ('Italic' in p) return nest(p.Italic, line, opts, renderNested, (nodes) => <i>{nodes}</i>)
-  if ('Code' in p) return { nodes: [<pre class={'my-1.5 block overflow-x-auto whitespace-pre-wrap break-words rounded-sm bg-panel2 p-2.5 font-mono'}>{p.Code.replace(/^\n+/, '').replace(/\n+$/, '')}</pre>], line: { quote: false, start: true } }
+  if ('Code' in p) {
+    const element = <pre class={'inline whitespace-pre-wrap break-words rounded-sm bg-panel2 px-1.5 py-0.5 font-mono'}>{p.Code.replace(/^\n+/, '').replace(/\n+$/, '')}</pre>
+    return { nodes: [line.quote ? <span class={'text-quote'}>{element}</span> : element], line: { quote: line.quote, start: false } }
+  }
   if ('Underline' in p) return nest(p.Underline, line, opts, renderNested, (nodes) => <u>{nodes}</u>)
   if ('Overline' in p) return nest(p.Overline, line, opts, renderNested, (nodes) => <span class={'overline'}>{nodes}</span>)
   if ('Spoiler' in p) return nest(p.Spoiler, line, opts, renderNested, (nodes) => <span class={'post-spoiler'}>{nodes}</span>)
