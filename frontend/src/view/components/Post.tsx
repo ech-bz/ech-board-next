@@ -1,6 +1,7 @@
 import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createResource, createSignal, For, Show } from 'solid-js'
+import { finalizeParts, parseBbCode } from '../../controller/content/bbcode'
 import { postLineCount } from '../../model/content/posts'
 import type { Post } from '../../model/entities/post'
 import { referenceKey } from '../../model/selectors/forum'
@@ -126,6 +127,7 @@ export function PostBody(props: {
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
   const lineCount = createMemo(() => postLineCount(props.post.parts ?? [], expandFolds()) + (props.post.aiText?.split('\n').length ?? 0))
+  const [aiParts] = createResource(() => props.post.aiText, async (text) => finalizeParts(await parseBbCode(text), null))
   const long = () => lineCount() > 15
   const hasBody = () => props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
   const fullTime = () => {
@@ -261,7 +263,19 @@ export function PostBody(props: {
           {(text) => (
             <div class={aiBlockVariants()}>
               <span class={'text-quote font-semibold'}>{'AI: '}</span>
-              {text()}
+              <Show when={aiParts()} fallback={text()}>
+                {(parts) => (
+                  <PostContent
+                    parts={parts()}
+                    author={props.post.author}
+                    hasPost={hasPost}
+                    relayUrl={props.ctx.relayUrl}
+                    forumId={props.ctx.forumId}
+                    slug={props.post.board}
+                    threadNum={props.threadNum}
+                  />
+                )}
+              </Show>
             </div>
           )}
         </Show>
