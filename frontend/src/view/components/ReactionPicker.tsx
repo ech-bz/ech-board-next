@@ -73,11 +73,21 @@ export function ReactionPicker(props: {
                 clearCloseTimer()
                 setOpen(false)
               }
+              const onMove = (e: PointerEvent) => {
+                const target = e.target as Node | null
+                if (target && (button?.contains(target) || panel?.contains(target))) {
+                  clearCloseTimer()
+                  return
+                }
+                scheduleClose()
+              }
               document.addEventListener('mousedown', onDown)
               document.addEventListener('touchstart', onDown)
+              if (canHover) document.addEventListener('pointermove', onMove, { passive: true })
               onCleanup(() => {
                 document.removeEventListener('mousedown', onDown)
                 document.removeEventListener('touchstart', onDown)
+                document.removeEventListener('pointermove', onMove)
               })
             })
 
