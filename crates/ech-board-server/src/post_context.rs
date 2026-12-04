@@ -151,76 +151,83 @@ impl<'a> PostContext<'a> {
         max_images: usize,
     ) -> Result<Vec<Reference>, DomainError> {
         let mut pending = postpart::replies(text)?;
-        pending.sort_by(|left, right| left.post.cmp(&right.post));
         let mut seen = BTreeSet::new();
-        let mut references = Vec::new();
-        while let Some(reply) = pending.pop() {
-            if reply.forum != self.forum_id {
-                continue;
-            }
-            if !seen.insert((reply.board.clone(), reply.post)) {
-                continue;
-            }
-            let id = Post::id(&PostKey {
-                board: reply.board,
-                number: reply.post,
-            });
-            let Some(page) = self.forum.post(id).await? else {
-                continue;
-            };
-            let thread: Entity<Thread> = page
-                .threads
-                .first()
-                .ok_or_else(|| DomainError::Internal("post thread is missing".to_string()))
-                .and_then(|(_, bytes)| bcs::from_bytes(bytes).map_err(DomainError::from))?;
-            if thread.deleted {
-                continue;
-            }
-            let post = &page.view.post;
-            if post.deleted {
-                continue;
-            }
-            if page
-                .view
-                .bans
-                .values()
-                .flatten()
-                .any(|target| *target == post.genesis)
-            {
-                continue;
-            }
-            let bytes = match post.text_hash {
-                Some(hash) => Some(self.store.get(Key::new(Kind::Text, hash)).await?),
-                None => None,
-            };
-            let text = match &bytes {
-                Some(bytes) => postpart::context_text(bytes)?,
-                None => String::new(),
-            };
-            let ai = match post.ai {
-                Some(hash) => {
-                    let bytes = self.store.get(Key::new(Kind::Plaintext, hash)).await?;
-                    Some(String::from_utf8_lossy(&bytes).into_owned())
+        let mut levels: Vec<Vec<Reference>> = Vec::new();
+        while !pending.is_empty() {
+            let mut level = Vec::new();
+            let mut next = Vec::new();
+            for reply in pending.drain(..) {
+                if reply.forum != self.forum_id {
+                    continue;
                 }
-                None => None,
-            };
-            let cost = block_frame(post.key.number, max_images)
-                + tokens(&text)
-                + ai.as_deref().map_or(0, tokens);
-            *budget = budget.checked_sub(cost).ok_or_else(context_too_long)?;
-            references.push(Reference {
-                number: post.key.number,
-                text,
-                ai,
-                art: post.art,
-                media: post.media_hashes.clone(),
-                banned: post.banned_media.clone(),
-            });
-            if let Some(bytes) = &bytes {
-                let mut children = postpart::replies(bytes)?;
-                children.sort_by(|left, right| left.post.cmp(&right.post));
-                pending.extend(children);
+                if !seen.insert((reply.board.clone(), reply.post)) {
+                    continue;
+                }
+                let id = Post::id(&PostKey {
+                    board: reply.board,
+                    number: reply.post,
+                });
+                let Some(page) = self.forum.post(id).await? else {
+                    continue;
+                };
+                let thread: Entity<Thread> = page
+                    .threads
+                    .first()
+                    .ok_or_else(|| DomainError::Internal("post thread is missing".to_string()))
+                    .and_then(|(_, bytes)| bcs::from_bytes(bytes).map_err(DomainError::from))?;
+                if thread.deleted {
+                    continue;
+                }
+                let post = &page.view.post;
+                if post.deleted {
+                    continue;
+                }
+                if page
+                    .view
+                    .bans
+                    .values()
+                    .flatten()
+                    .any(|target| *target == post.genesis)
+                {
+                    continue;
+                }
+                let bytes = match post.text_hash {
+                    Some(hash) => Some(self.store.get(Key::new(Kind::Text, hash)).await?),
+                    None => None,
+                };
+                let text = match &bytes {
+                    Some(bytes) => postpart::context_text(bytes)?,
+                    None => String::new(),
+                };
+                let ai = match post.ai {
+                    Some(hash) => {
+                        let bytes = self.store.get(Key::new(Kind::Plaintext, hash)).await?;
+                        Some(String::from_utf8_lossy(&bytes).into_owned())
+                    }
+                    None => None,
+                };
+                let cost = block_frame(post.key.number, max_images)
+                    + tokens(&text)
+                    + ai.as_deref().map_or(0, tokens);
+                *budget = budget.checked_sub(cost).ok_or_else(context_too_long)?;
+                level.push(Reference {
+                    number: post.key.number,
+                    text,
+                    ai,
+                    art: post.art,
+                    media: post.media_hashes.clone(),
+                    banned: post.banned_media.clone(),
+                });
+                if let Some(bytes) = &bytes {
+                    next.extend(postpart::replies(bytes)?);
+                }
             }
+            levels.push(level);
+            pending = next;
+        }
+        let mut references = Vec::new();
+        for level in levels.into_iter().rev() {
+            references.extend(level);
         }
         Ok(references)
     }
