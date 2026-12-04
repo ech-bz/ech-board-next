@@ -216,6 +216,8 @@
 .post-text.collapsed {
   max-height: 220px;
   overflow: hidden;
+  padding-right: 8px;
+  margin-right: -8px;
   mask-image: linear-gradient(var(--color-bg) 74%, transparent);
   -webkit-mask-image: linear-gradient(var(--color-bg) 74%, transparent);
 }
