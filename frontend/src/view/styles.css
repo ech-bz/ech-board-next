@@ -162,6 +162,11 @@
   }
 }
 
+.text-quote a,
+.text-quote a:hover {
+  color: inherit;
+}
+
 *::-webkit-scrollbar {
   width: 4px;
   height: 4px;

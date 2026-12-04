@@ -96,33 +96,51 @@ interface RenderOpts {
   threadNum?: number
 }
 
-type RenderNested = (parts: PostPartInput[]) => JSX.Element
+interface LineState {
+  quote: boolean
+  start: boolean
+}
 
-function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNested): JSX.Element {
+interface RenderResult {
+  nodes: JSX.Element[]
+  line: LineState
+}
+
+type RenderNested = (parts: PostPartInput[], line: LineState) => RenderResult
+
+function nest(children: PostPartInput[], line: LineState, opts: RenderOpts, renderNested: RenderNested, element: (nodes: JSX.Element[]) => JSX.Element): RenderResult {
+  const inner = renderParts(children, opts, renderNested, line)
+  return { nodes: [element(inner.nodes)], line: inner.line }
+}
+
+function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNested, line: LineState): RenderResult {
   if ('Plain' in p) {
-    const lines = p.Plain.split('\n')
-    return (
-      <span>
-        {lines.map((line, li) => (
-          <>
-            {line.startsWith('>') && !isReplyRefLine(line) ? <span class={'text-quote'}>{renderTextWithLinks(line)}</span> : renderTextWithLinks(line)}
-            {li < lines.length - 1 ? '\n' : null}
-          </>
-        ))}
-      </span>
-    )
+    let quote = line.quote
+    let start = line.start
+    const nodes: JSX.Element[] = []
+    p.Plain.split('\n').forEach((text, index) => {
+      if (index > 0) {
+        nodes.push('\n')
+        quote = false
+        start = true
+      }
+      if (start) quote = text.startsWith('>') && !isReplyRefLine(text)
+      if (text.length > 0) start = false
+      nodes.push(quote && text.length > 0 ? <span class={'text-quote'}>{renderTextWithLinks(text)}</span> : renderTextWithLinks(text))
+    })
+    return { nodes: [<span>{nodes}</span>], line: { quote, start } }
   }
-  if ('Bold' in p) return <b>{renderParts(p.Bold, opts, renderNested)}</b>
-  if ('Italic' in p) return <i>{renderParts(p.Italic, opts, renderNested)}</i>
-  if ('Code' in p) return <pre class={'my-1.5 block overflow-x-auto whitespace-pre-wrap break-words rounded-sm bg-panel2 p-2.5 font-mono'}>{p.Code.replace(/^\n+/, '').replace(/\n+$/, '')}</pre>
-  if ('Underline' in p) return <u>{renderParts(p.Underline, opts, renderNested)}</u>
-  if ('Overline' in p) return <span class={'overline'}>{renderParts(p.Overline, opts, renderNested)}</span>
-  if ('Spoiler' in p) return <span class={'post-spoiler'}>{renderParts(p.Spoiler, opts, renderNested)}</span>
-  if ('Strike' in p) return <s>{renderParts(p.Strike, opts, renderNested)}</s>
-  if ('Sup' in p) return <sup>{renderParts(p.Sup, opts, renderNested)}</sup>
-  if ('Sub' in p) return <sub>{renderParts(p.Sub, opts, renderNested)}</sub>
+  if ('Bold' in p) return nest(p.Bold, line, opts, renderNested, (nodes) => <b>{nodes}</b>)
+  if ('Italic' in p) return nest(p.Italic, line, opts, renderNested, (nodes) => <i>{nodes}</i>)
+  if ('Code' in p) return { nodes: [<pre class={'my-1.5 block overflow-x-auto whitespace-pre-wrap break-words rounded-sm bg-panel2 p-2.5 font-mono'}>{p.Code.replace(/^\n+/, '').replace(/\n+$/, '')}</pre>], line: { quote: false, start: true } }
+  if ('Underline' in p) return nest(p.Underline, line, opts, renderNested, (nodes) => <u>{nodes}</u>)
+  if ('Overline' in p) return nest(p.Overline, line, opts, renderNested, (nodes) => <span class={'overline'}>{nodes}</span>)
+  if ('Spoiler' in p) return nest(p.Spoiler, line, opts, renderNested, (nodes) => <span class={'post-spoiler'}>{nodes}</span>)
+  if ('Strike' in p) return nest(p.Strike, line, opts, renderNested, (nodes) => <s>{nodes}</s>)
+  if ('Sup' in p) return nest(p.Sup, line, opts, renderNested, (nodes) => <sup>{nodes}</sup>)
+  if ('Sub' in p) return nest(p.Sub, line, opts, renderNested, (nodes) => <sub>{nodes}</sub>)
   if ('Fold' in p) {
-    return <Fold title={p.Fold.title}>{renderParts(trimFoldEdges(p.Fold.children), opts, renderNested)}</Fold>
+    return { nodes: [<Fold title={p.Fold.title}>{renderParts(trimFoldEdges(p.Fold.children), opts, renderNested, { quote: false, start: true }).nodes}</Fold>], line: { quote: false, start: true } }
   }
   if ('ReplyTo' in p) {
     const num = p.ReplyTo.post
@@ -148,7 +166,7 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
       forumId: targetForumId,
       relayUrl: targetForumId === opts.forumIdHex ? opts.relayUrl : opts.resolveRelayUrl(targetForumId) ?? undefined,
     })
-    return (
+    const element = (
       <PostRefLink
         class={mine() ? 'cursor-pointer font-semibold text-accent' : 'cursor-pointer text-accent'}
         href={localHref() ?? undefined}
@@ -175,30 +193,34 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
         }}
       />
     )
+    return { nodes: [element], line: { quote: line.quote, start: false } }
   }
   if ('Secret' in p) {
-    return (
+    const element = (
       <SecretSpan
         secret={p.Secret}
         author={opts.author}
         forumId={opts.forumIdHex}
-        renderNested={renderNested}
+        quote={line.quote}
+        renderNested={(parts) => renderNested(parts, { quote: line.quote, start: line.start }).nodes}
       />
     )
+    return { nodes: [element], line: { quote: line.quote, start: false } }
   }
-  return null
+  return { nodes: [], line }
 }
 
 function renderLink(p: Extract<PostPartInput, { Link: unknown }>, opts: RenderOpts, renderNested: RenderNested): JSX.Element {
   return (
     <a class={'link-card inline-flex h-linkcard w-linkcard cursor-pointer items-center justify-center overflow-hidden break-words rounded-sm bg-panel2 p-1.5 text-center font-semibold text-accent hover:bg-hover'} href={p.Link.url} {...(isExternal(p.Link.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-      {renderParts(p.Link.children, opts, renderNested)}
+      {renderNested(p.Link.children, { quote: false, start: true }).nodes}
     </a>
   )
 }
 
-function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: RenderNested): JSX.Element[] {
+function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: RenderNested, line: LineState): RenderResult {
   const out: JSX.Element[] = []
+  let state = line
   let i = 0
   while (i < parts.length) {
     const p = parts[i]
@@ -213,7 +235,10 @@ function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: Ren
       const next = j < parts.length ? parts[j] : null
       const breakBefore = i > 0 && !(prev && 'Plain' in prev && /[\r\n]+$/.test(prev.Plain))
       const breakAfter = j < parts.length && !(next && 'Plain' in next && /^[\r\n]+/.test(next.Plain))
-      if (breakBefore) out.push('\n')
+      if (breakBefore) {
+        out.push('\n')
+        state = { quote: false, start: true }
+      }
       out.push(
         <span class={'inline-flex flex-wrap gap-1.5'}>
           {parts
@@ -222,14 +247,20 @@ function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: Ren
             .map((l) => renderLink(l, opts, renderNested))}
         </span>,
       )
-      if (breakAfter) out.push('\n')
+      state = { quote: state.quote, start: false }
+      if (breakAfter) {
+        out.push('\n')
+        state = { quote: false, start: true }
+      }
       i = j
     } else {
-      out.push(renderPart(p, opts, renderNested))
+      const rendered = renderPart(p, opts, renderNested, state)
+      out.push(rendered.nodes)
+      state = rendered.line
       i++
     }
   }
-  return out
+  return { nodes: out, line: state }
 }
 
 export function PostContent(props: {
@@ -291,8 +322,8 @@ export function PostContent(props: {
       slug: current.slug,
       threadNum: current.threadNum,
     }
-    const renderNested: RenderNested = (parts) => renderParts(parts, opts, renderNested)
-    return renderParts(current.parts, opts, renderNested)
+    const renderNested: RenderNested = (parts, line) => renderParts(parts, opts, renderNested, line)
+    return renderParts(current.parts, opts, renderNested, { quote: false, start: true }).nodes
   })
   return <>{content()}</>
 }

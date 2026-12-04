@@ -6,12 +6,18 @@ import { useForumController, useForumModel } from '../bindings/forum'
 import { useErrors } from '../errors'
 import { useI18n } from '../i18n'
 
-const secretSpanVariants = cva('cursor-pointer font-mono text-accent')
+const secretSpanVariants = cva('cursor-pointer font-mono', {
+  variants: {
+    quote: { true: 'text-quote', false: 'text-accent' },
+  },
+  defaultVariants: { quote: false },
+})
 
 export function SecretSpan(props: {
   secret: SecretContent
   forumId: string
   author: string | null
+  quote?: boolean
   renderNested: (parts: PostPart[]) => JSX.Element
 }) {
   const { t } = useI18n()
@@ -25,7 +31,7 @@ export function SecretSpan(props: {
     if (state()?.error) reportError(t('post.secretDecryptFailed'))
   }
   return (
-    <Show when={state()?.parts} fallback={<span class={secretSpanVariants()} onClick={() => void reveal()}>{`[${t('post.secret')}]`}</span>}>
+    <Show when={state()?.parts} fallback={<span class={secretSpanVariants({ quote: !!props.quote })} onClick={() => void reveal()}>{`[${t('post.secret')}]`}</span>}>
       {(parts) => props.renderNested(parts())}
     </Show>
   )
