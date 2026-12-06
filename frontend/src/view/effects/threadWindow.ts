@@ -3,6 +3,11 @@ import { createEffect, createSignal, on, onCleanup, type Accessor } from 'solid-
 const estimatedHeight = 160
 const emptyIds: readonly string[] = []
 
+interface ObservedPost {
+  id: string
+  size?: number
+}
+
 class PostHeights {
   private readonly sums = [0]
 
@@ -51,7 +56,7 @@ export function createThreadWindow(
 ) {
   const [layout, setLayout] = createSignal({ ids: emptyIds, top: 0, bottom: 0 })
   const measured = new Map<string, number>()
-  const observed = new Map<Element, string>()
+  const observed = new Map<Element, ObservedPost>()
   let source = emptyIds
   let heights = new PostHeights()
   let revisionSeen: number | undefined
@@ -67,6 +72,26 @@ export function createThreadWindow(
     return index >= 0 && source[index] === id ? index : -1
   }
 
+  const viewportOffset = (node: HTMLElement) => {
+    const content = column()
+    const inset = Number.parseFloat(getComputedStyle(node).scrollPaddingTop) || 0
+    const padding = content ? Number.parseFloat(getComputedStyle(content).paddingTop) || 0 : 0
+    return inset - padding
+  }
+
+  const anchorAt = (node: HTMLElement, y: number) => {
+    const offset = y - origin + viewportOffset(node)
+    const index = heights.at(offset)
+    const id = rendered.ids[index - from]
+    for (const [row, post] of observed) {
+      if (post.id !== id) continue
+      const card = row.lastElementChild
+      const gap = card ? Math.max(0, row.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom) : 0
+      return { index: heights.at(offset + gap), offset, gap }
+    }
+    return { index, offset, gap: 0 }
+  }
+
   const publish = (y: number, replace = false, reposition = false) => {
     const node = scroller()
     if (!node) return
@@ -78,13 +103,23 @@ export function createThreadWindow(
     const total = heights.before(length)
     let start = from
     let end = to
+    const canExtendTop = start > 0 && heights.before(start - 1) + origin >= 0
     if (reposition || replace || end === 0 ||
-      start > 0 && heights.before(start) > relativeY - overscan / 2 ||
+      canExtendTop && heights.before(start) > relativeY - overscan / 2 ||
       end < length && heights.before(end) < relativeY + visible + overscan / 2) {
       start = length ? heights.at(Math.max(0, relativeY - overscan)) : 0
       end = length ? heights.at(relativeY + visible + overscan) + 1 : 0
     }
-    if (origin && (start === 0 || heights.before(start) + origin < 0)) {
+    let clearOrigin = false
+    if (origin < 0 && heights.before(start) + origin < 0) {
+      const candidate = heights.at(-origin)
+      const firstWithRoom = heights.before(candidate) + origin >= 0 ? candidate : candidate + 1
+      if (firstWithRoom <= heights.at(relativeY + viewportOffset(node))) start = firstWithRoom
+      else clearOrigin = true
+    } else if (origin > 0 && start === 0 && relativeY + viewportOffset(node) <= 0) {
+      clearOrigin = true
+    }
+    if (clearOrigin) {
       y = Math.max(0, relativeY)
       origin = 0
       reposition = true
@@ -123,14 +158,15 @@ export function createThreadWindow(
   }
 
   const recordHeight = (element: Element, size: number) => {
-    const id = observed.get(element)
-    if (!id) return false
-    const index = position(id)
+    const post = observed.get(element)
+    if (!post) return false
+    post.size = size
+    const index = position(post.id)
     if (index < 0) return false
     const height = size - (index === marker ? markerHeight(index) : 0)
     if (height <= 0) return false
-    const delta = height - (measured.get(id) ?? estimatedHeight)
-    measured.set(id, height)
+    const delta = height - (measured.get(post.id) ?? estimatedHeight)
+    measured.set(post.id, height)
     if (!delta) return false
     heights.change(index, delta)
     return true
@@ -140,16 +176,27 @@ export function createThreadWindow(
     const node = scroller()
     if (!node) return
     const y = node.scrollTop
-    const anchor = heights.at(y - origin)
-    const previous = heights.before(anchor)
+    const anchor = anchorAt(node, y)
+    const previous = heights.before(anchor.index)
+    const successor = anchor.index + 1
+    const previousEnd = heights.before(successor)
     let changed = false
+    let growth = 0
     for (const entry of entries) {
       const box = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height
+      const size = observed.get(entry.target)?.size
+      if (size !== undefined) growth += box - size
       if (recordHeight(entry.target, box)) changed = true
     }
     if (!changed) return
-    const pinBottom = to === heights.length && atBottom(node, y)
-    origin += previous - heights.before(anchor)
+    const edgeBeforeResize = node.scrollHeight - node.clientHeight - growth
+    const wasAtBottom = growth > 0 && edgeBeforeResize > 0 && y > 0 && y >= edgeBeforeResize - 0.5
+    const pinBottom = to === heights.length && (wasAtBottom || atBottom(node, y))
+    const compensation = previous - heights.before(anchor.index)
+    const nextEnd = heights.before(successor)
+    const anchorLeavesViewport = previousEnd - anchor.gap > anchor.offset
+      && nextEnd + compensation - anchor.gap <= anchor.offset
+    origin += successor < heights.length && anchorLeavesViewport ? previousEnd - nextEnd : compensation
     publish(y)
     applyScroll(pinBottom)
   })
@@ -157,13 +204,14 @@ export function createThreadWindow(
   createEffect(on([ids, () => ids().length, revision, markerIndex, scroller], ([next, length, nextRevision, nextMarker, node]) => {
     const replace = source !== next || revisionSeen !== nextRevision || length < heights.length
     const y = node?.scrollTop ?? 0
-    const oldIndex = heights.at(y - origin)
-    const oldId = rendered.ids[oldIndex - from]
-    const oldTop = heights.before(oldIndex)
     const oldMarker = marker
+    const nextMarkerIndex = nextMarker !== null && nextMarker >= 0 && nextMarker < length ? nextMarker : null
+    const oldIndex = node && (replace || oldMarker !== nextMarkerIndex) ? anchorAt(node, y).index : -1
+    const oldId = rendered.ids[oldIndex - from]
+    const oldTop = oldId ? heights.before(oldIndex) : 0
     source = next
     revisionSeen = nextRevision
-    marker = nextMarker !== null && nextMarker >= 0 && nextMarker < length ? nextMarker : null
+    marker = nextMarkerIndex
     if (replace) heights = new PostHeights()
     else if (oldMarker !== null && marker !== oldMarker) heights.change(oldMarker, -markerHeight(oldMarker))
     for (let index = heights.length; index < length; index++) heights.append(measured.get(next[index]) ?? estimatedHeight)
@@ -183,7 +231,7 @@ export function createThreadWindow(
       if (recordHeight(element, element.getBoundingClientRect().height)) update()
     },
     observe(id: string, element: HTMLElement) {
-      observed.set(element, id)
+      observed.set(element, { id })
       observer.observe(element, { box: 'border-box' })
       onCleanup(() => {
         observer.unobserve(element)

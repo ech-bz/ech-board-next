@@ -5,6 +5,7 @@ export function observeThreadViewport(
   column: HTMLElement | undefined,
   canAnchor: () => boolean,
   onChange: () => void,
+  onContentResize: () => void,
 ) {
   const screen = scroller.parentElement
   const header = screen?.querySelector(':scope > [data-page-header]')
@@ -17,6 +18,7 @@ export function observeThreadViewport(
   const managesKeyboardLayers = window.matchMedia('(display-mode: standalone)').matches && CSS.supports('-webkit-touch-callout', 'none')
   const keyboardLayers = new Set<HTMLElement>()
   let height = 0
+  let headerHeight = 0
   let visibleHeight = 0
   let heightBeforeKeyboard = 0
   let lastScrollTop = scroller.scrollTop
@@ -78,18 +80,23 @@ export function observeThreadViewport(
     const clamped = delta < 0 && y >= scroller.scrollHeight - nextHeight - 0.5
     screen.toggleAttribute('data-keyboard-open', heightBeforeKeyboard > 0)
     if (!focused && !heightBeforeKeyboard) restorePostLayers()
+    const nextHeaderHeight = header.getBoundingClientRect().height
     const composerHeight = composer.getBoundingClientRect().height
     const nextVisibleHeight = nextHeight - composerHeight
-    screen.style.setProperty('--thread-header-height', `${header.getBoundingClientRect().height}px`)
+    const insetsChanged = nextHeaderHeight !== headerHeight || nextVisibleHeight !== visibleHeight
+    const pinBottom = !delta && insetsChanged && y > 0 && y >= scroller.scrollHeight - nextHeight - 0.5
+    screen.style.setProperty('--thread-header-height', `${nextHeaderHeight}px`)
     screen.style.setProperty('--thread-composer-height', `${composerHeight}px`)
 
-    if (delta && keepAnchor && canAnchor()) {
+    if ((pinBottom || delta && keepAnchor) && canAnchor()) {
       const previousY = clamped ? Math.max(lastScrollTop, y) : y
-      const target = Math.max(0, Math.min(scroller.scrollHeight - nextHeight, previousY + visibleHeight - nextVisibleHeight))
+      const edge = scroller.scrollHeight - nextHeight
+      const target = Math.max(0, pinBottom ? edge : Math.min(edge, previousY + visibleHeight - nextVisibleHeight))
       if (Math.abs(target - scroller.scrollTop) > 0.5) scroller.scrollTop = target
     }
     if (delta) resumeScroll()
     height = nextHeight
+    headerHeight = nextHeaderHeight
     visibleHeight = nextVisibleHeight
     lastScrollTop = scroller.scrollTop
     onChange()
@@ -124,7 +131,7 @@ export function observeThreadViewport(
 
   const observer = new ResizeObserver((entries) => {
     if (entries.some(({ target }) => target !== column)) resize()
-    else onChange()
+    else onContentResize()
   })
   observer.observe(scroller)
   if (column) observer.observe(column)

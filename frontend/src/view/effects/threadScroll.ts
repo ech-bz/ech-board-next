@@ -54,14 +54,16 @@ export function createThreadScroll(
     const edge = Math.max(0, node.scrollHeight - node.clientHeight)
     const visible = document.visibilityState === 'visible'
     const grew = lastEdge !== null && edge > lastEdge
-    const movingUp = y < viewport().y - 0.5 && y < edge - 0.5
+    const previous = viewport()
+    const wasAtBottom = previous.edge > 0 && previous.y >= previous.edge - 0.5
+    const movingUp = y < previous.y - 0.5 && y < edge - 0.5
     lastEdge = edge
     setViewport({ y, edge, visible })
     if (!visible) return
     const bottom = y >= edge - 8
     if (!intent && movingUp) following = false
     if (!intent && bottom && !movingUp) following = true
-    if (!intent && following && previousTotal > 0 && grew && !document.querySelector('[data-tooltip-layer]')) intent = { target: 'bottom', animated: false }
+    if (!intent && following && wasAtBottom && grew && !document.querySelector('[data-tooltip-layer]')) intent = { target: 'bottom', animated: false }
     const next = intent
     if (!next) return
     if (next.target === 'post') {
@@ -104,7 +106,7 @@ export function createThreadScroll(
     if (node) observeThreadViewport(node, column, () => !intent && document.visibilityState === 'visible', () => {
       onViewportChange()
       schedule()
-    })
+    }, schedule)
   })
   window.addEventListener('wheel', yieldScroll, { passive: true })
   window.addEventListener('touchstart', yieldScroll, { passive: true })
