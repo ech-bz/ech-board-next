@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } fro
 import { type RoleKind } from '../../../model/rules/roles'
 import { useForumController, useForumModel, useForumQueries } from '../../bindings/forum'
 import { useComposerBridge } from '../../composerBridge'
+import { extendComposerBackground } from '../../effects/composerBackground'
 import { useErrors } from '../../errors'
 import { useI18n } from '../../i18n'
 import { ChevronDownIcon } from '../../icons/ChevronDownIcon'
@@ -79,6 +80,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
   let root: HTMLDivElement | undefined
   let pendingCaret: number | null = null
   let capped = false
+  if (isThread()) extendComposerBackground(() => root)
 
   const roles = read.roles
 
@@ -270,85 +272,87 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
       <Show when={dragOver()}>
         <div class={dropOverlayVariants()}>{t('postForm.dropHere')}</div>
       </Show>
-      <Show when={optionsOpen()}>
-        <OptionsPanel
-          isEdit={isEdit()}
-          isThread={isThread()}
-          name={name()}
-          onNameChange={setName}
-          tripcodes={model.preferences.tripcodes}
-          sendAsKind={sendAsKind()}
-          onSendAsKindChange={setSendAsKind}
-          roles={visibleRoles()}
-          selfAdmin={selfAdmin()}
-          onSelfAdminChange={setSelfAdmin}
-          subject={subject()}
-          onSubjectChange={setSubject}
-          withFlag={withFlag()}
-          onWithFlagChange={setWithFlag}
-          stripExifOn={stripExifOn()}
-          onStripExifChange={setStripExifOn}
-          onInsertTag={insertTag}
-        />
-      </Show>
-      <Show when={files().length > 0}>
-        <FilePreview files={files()} previewUrls={previewUrls()} onRemove={removeFile} />
-      </Show>
-      <div class={actionRowVariants()}>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*,video/mp4,video/webm,audio/mpeg,audio/ogg,application/pdf"
-          multiple
-          class={hiddenInputVariants()}
-          onChange={(e) => {
-            const selected = e.currentTarget.files
-            if (selected) addFiles(selected)
-          }}
-        />
-        <Show when={!isEdit() && !isThread()}>
-          <IconButton size="lg" variant="glass" active={optionsOpen()} title={t('postForm.options')} onClick={() => setOptionsOpen(!optionsOpen())}>
-            <Show when={optionsOpen()} fallback={<ChevronUpIcon />}>
-              <ChevronDownIcon />
+      <div data-composer-content="" class="flex flex-col gap-1.5">
+        <Show when={optionsOpen()}>
+          <OptionsPanel
+            isEdit={isEdit()}
+            isThread={isThread()}
+            name={name()}
+            onNameChange={setName}
+            tripcodes={model.preferences.tripcodes}
+            sendAsKind={sendAsKind()}
+            onSendAsKindChange={setSendAsKind}
+            roles={visibleRoles()}
+            selfAdmin={selfAdmin()}
+            onSelfAdminChange={setSelfAdmin}
+            subject={subject()}
+            onSubjectChange={setSubject}
+            withFlag={withFlag()}
+            onWithFlagChange={setWithFlag}
+            stripExifOn={stripExifOn()}
+            onStripExifChange={setStripExifOn}
+            onInsertTag={insertTag}
+          />
+        </Show>
+        <Show when={files().length > 0}>
+          <FilePreview files={files()} previewUrls={previewUrls()} onRemove={removeFile} />
+        </Show>
+        <div class={actionRowVariants()}>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*,video/mp4,video/webm,audio/mpeg,audio/ogg,application/pdf"
+            multiple
+            class={hiddenInputVariants()}
+            onChange={(e) => {
+              const selected = e.currentTarget.files
+              if (selected) addFiles(selected)
+            }}
+          />
+          <Show when={!isEdit() && !isThread()}>
+            <IconButton size="lg" variant="glass" active={optionsOpen()} title={t('postForm.options')} onClick={() => setOptionsOpen(!optionsOpen())}>
+              <Show when={optionsOpen()} fallback={<ChevronUpIcon />}>
+                <ChevronDownIcon />
+              </Show>
+            </IconButton>
+          </Show>
+          <Show when={!isEdit()}>
+            <IconButton size="lg" variant="glass" title={t('postForm.addFile')} onClick={() => fileInput?.click()}>
+              <ClipIcon />
+            </IconButton>
+          </Show>
+          <textarea
+            ref={textarea}
+            class={textareaVariants()}
+            placeholder={isThread() ? t('postForm.commentOp') : t('postForm.comment')}
+            rows={1}
+            value={text()}
+            onScroll={keepScrollTop}
+            onInput={(e) => setText(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                if (canSend()) submit()
+              }
+            }}
+          />
+          <Show when={isEdit()}>
+            <IconButton size="lg" variant="glass" title={t('mod.cancel')} onClick={store.cancelPostEdit}>
+              <XIcon width={18} height={18} />
+            </IconButton>
+          </Show>
+          <IconButton
+            size="lg"
+            variant="glass"
+            disabled={!canSend()}
+            onClick={submit}
+            title={isEdit() ? t('mod.save') : t('postForm.submit')}
+          >
+            <Show when={isEdit() ? model.operations.moderating : model.operations.posting} fallback={<SendIcon />}>
+              <span class={spinnerVariants()} />
             </Show>
           </IconButton>
-        </Show>
-        <Show when={!isEdit()}>
-          <IconButton size="lg" variant="glass" title={t('postForm.addFile')} onClick={() => fileInput?.click()}>
-            <ClipIcon />
-          </IconButton>
-        </Show>
-        <textarea
-          ref={textarea}
-          class={textareaVariants()}
-          placeholder={isThread() ? t('postForm.commentOp') : t('postForm.comment')}
-          rows={1}
-          value={text()}
-          onScroll={keepScrollTop}
-          onInput={(e) => setText(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault()
-              if (canSend()) submit()
-            }
-          }}
-        />
-        <Show when={isEdit()}>
-          <IconButton size="lg" variant="glass" title={t('mod.cancel')} onClick={store.cancelPostEdit}>
-            <XIcon width={18} height={18} />
-          </IconButton>
-        </Show>
-        <IconButton
-          size="lg"
-          variant="glass"
-          disabled={!canSend()}
-          onClick={submit}
-          title={isEdit() ? t('mod.save') : t('postForm.submit')}
-        >
-          <Show when={isEdit() ? model.operations.moderating : model.operations.posting} fallback={<SendIcon />}>
-            <span class={spinnerVariants()} />
-          </Show>
-        </IconButton>
+        </div>
       </div>
     </div>
   )

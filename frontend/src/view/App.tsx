@@ -35,11 +35,11 @@ const asideVariants = cva('max-[899px]:hidden fixed left-0 top-0 bottom-0 z-nav 
     },
   },
 })
-const mainVariants = cva('min-h-dvh min-w-0 max-[899px]:ml-0', {
+const mainVariants = cva('min-h-dvh min-w-0', {
   variants: {
     offset: {
-      nav: 'ml-nav',
-      collapsed: 'ml-nav-collapsed',
+      nav: 'min-[900px]:ml-nav',
+      collapsed: 'min-[900px]:ml-nav-collapsed',
     },
   },
   defaultVariants: { offset: 'nav' },
@@ -136,7 +136,7 @@ function Shell() {
                   <IconSprite />
                   <TitleSync boards={boards()} />
                   <aside class={asideVariants({ collapsed: collapsed() })}>{panel()}</aside>
-                  <main ref={held.ref} class={mainVariants({ offset: collapsed() ? 'collapsed' : 'nav' })} style={{ 'min-height': loading() || refreshing() ? `${held.height()}px` : '' }}>
+                  <main ref={held.ref} class={mainVariants({ offset: collapsed() ? 'collapsed' : 'nav' })} style={{ 'min-height': loading() || (refreshing() && !threadRoute()) ? `${held.height()}px` : '' }}>
                     <Show
                       when={!loading()}
                       fallback={<StateScreen error={error()} />}

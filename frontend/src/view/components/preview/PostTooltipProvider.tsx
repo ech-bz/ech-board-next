@@ -179,15 +179,20 @@ export function PostTooltipProvider(props: {
     lastMove = e
     keepUnder(e, false)
   }
+  const onScroll = (e: Event) => {
+    if (current.length && e.target instanceof Element && e.target.matches('[data-thread-scroll]')) closeAll()
+  }
 
   document.addEventListener('pointermove', onMove, true)
   document.addEventListener('pointerdown', onDown, true)
+  document.addEventListener('scroll', onScroll, true)
   onCleanup(() => {
     clearClose()
     controller.releasePreviews(entries().map((entry) => entry.id))
     for (const timer of fadeTimers) window.clearTimeout(timer)
     document.removeEventListener('pointermove', onMove, true)
     document.removeEventListener('pointerdown', onDown, true)
+    document.removeEventListener('scroll', onScroll, true)
   })
 
   return (

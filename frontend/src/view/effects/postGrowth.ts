@@ -10,6 +10,8 @@ export function observePostGrowth(post: Accessor<Post>, element: Accessor<HTMLEl
   let shownText = post().plain.length
   let growPending = false
   let growScrollY = 0
+  let growScroller: HTMLElement | null = null
+  const scroller = () => element()?.closest<HTMLElement>('[data-thread-scroll]') ?? null
   createEffect(() => {
     const current = post()
     if (
@@ -19,7 +21,8 @@ export function observePostGrowth(post: Accessor<Post>, element: Accessor<HTMLEl
       shownText !== current.plain.length
     ) {
       growPending = true
-      growScrollY = window.scrollY
+      growScroller = scroller()
+      growScrollY = growScroller?.scrollTop ?? window.scrollY
     }
     shownBubbles = current.reactions
     shownRefs = current.refs.length
@@ -42,11 +45,22 @@ export function observePostGrowth(post: Accessor<Post>, element: Accessor<HTMLEl
       height = rect.height
       if (delta === 0 || !growPending) return
       growPending = false
-      if (window.scrollY !== growScrollY) return
-      if (delta < 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 0.5) return
+      const container = scroller()
+      const y = container?.scrollTop ?? window.scrollY
+      if (container !== growScroller || y !== growScrollY) return
+      if (delta < 0) {
+        const height = container?.clientHeight ?? window.innerHeight
+        const scrollHeight = container?.scrollHeight ?? document.documentElement.scrollHeight
+        if (y + height >= scrollHeight - 0.5) return
+      }
+      const viewport = container?.getBoundingClientRect()
+      const style = container && getComputedStyle(container)
+      const top = (viewport?.top ?? 0) + (style ? Number.parseFloat(style.scrollPaddingTop) || 0 : 0)
+      const bottom = (viewport?.bottom ?? window.innerHeight) - (style ? Number.parseFloat(style.scrollPaddingBottom) || 0 : 0)
       const grownTop = rect.bottom - delta
-      if (grownTop >= window.innerHeight || rect.bottom <= 0) return
-      window.scrollBy(0, delta)
+      if (grownTop >= bottom || rect.bottom <= top) return
+      const source = container ?? window
+      source.scrollBy(0, delta)
     })
     observer.observe(node)
     onCleanup(() => observer.disconnect())

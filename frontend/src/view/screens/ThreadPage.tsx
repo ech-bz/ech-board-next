@@ -1,9 +1,8 @@
 import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createMemo, Show } from 'solid-js'
+import { createMemo, createSignal, Show } from 'solid-js'
 import { canPostAction } from '../../model/rules/permissions'
 import { useForumController, useForumQueries, usePage } from '../bindings/forum'
-import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IncrementalList } from '../components/IncrementalList'
 import type { MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
@@ -19,11 +18,10 @@ import { PostSelectionProvider } from '../postSelection/PostSelectionProvider'
 import { ThreadSelectionMenu } from '../postSelection/ThreadSelectionMenu'
 import { threadModItems } from '../threadModItems'
 
-const pageVariants = cva('flex min-h-screen min-w-0 flex-col')
-const screenVariants = cva('flex min-h-dvh flex-col')
+const screenVariants = cva('thread-viewport grid min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]')
+const scrollVariants = cva('min-h-0 min-w-0 overflow-y-auto overscroll-y-contain')
 const menuTriggerVariants = cva('ml-auto px-1 py-2 hover:bg-hover')
-const listVariants = cva('pl-4 pr-3.5')
-const listMobileVariants = cva('pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] pb-0 pt-2.5')
+const listVariants = cva('pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] min-[900px]:pl-4 min-[900px]:pr-3.5')
 const markerVariants = cva('my-3 w-full border-t-2 border-dashed border-accent will-change-transform')
 
 export function ThreadPage(props: { forumId: string; slug: string; threadNum: number }) {
@@ -65,7 +63,6 @@ function ThreadBody(props: {
   const { t, showDeleted } = useI18n()
   const read = useForumQueries()
   const nav = useNav()
-  const mobile = useIsMobile()
   const page = usePage()
   const location = useLocation()
   const posts = () => read.postsOf(showDeleted())
@@ -73,7 +70,9 @@ function ThreadBody(props: {
   const heading = () => read.threadTitle() || `#${props.threadNum}`
   const sub = () => (read.threadTitle() ? `/${props.slug}/ - ${t('ui.threadLabel', { n: props.threadNum })}` : `/${props.slug}/`)
   const back = () => nav.back()
-  const scroll = createThreadScroll(() => posts().length, read.resyncSeq, () => location.hash)
+  const [scroller, setScroller] = createSignal<HTMLDivElement>()
+  const [postColumn, setPostColumn] = createSignal<HTMLDivElement>()
+  const scroll = createThreadScroll(() => posts().length, read.resyncSeq, () => location.hash, scroller, postColumn)
   const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport)
   const marker = {
     get before() {
@@ -84,7 +83,7 @@ function ThreadBody(props: {
   }
 
   return (
-    <section class={mobile() ? screenVariants() : pageVariants()}>
+    <section class={screenVariants()}>
       <PageHeader
         title={heading()}
         subtitle={sub()}
@@ -100,28 +99,30 @@ function ThreadBody(props: {
           </Show>
         }
       />
-      <div data-thread-scroll="" data-post-column="" class={mobile() ? listMobileVariants() : listVariants()}>
-        <IncrementalList
-          each={list()?.ids ?? []}
-          revision={list()?.revision ?? 0}
-          key={(id) => id}
-          marker={marker}
-        >
-          {(id) => (
-            <Show when={read.postVisible(id(), showDeleted())}>
-              <Post
-                id={id()}
-                forumId={props.forumId}
-                threadId={page()!.id}
-                threadClosed={page()!.closed}
-                threadBroom={page()!.opAdmin}
-                slug={props.slug}
-                threadNum={props.threadNum}
-                onEdit={props.onEdit}
-              />
-            </Show>
-          )}
-        </IncrementalList>
+      <div ref={setScroller} data-thread-scroll="" class={scrollVariants()} tabIndex={0} role="region" aria-label={heading()}>
+        <div ref={setPostColumn} data-post-column="" class={listVariants()}>
+          <IncrementalList
+            each={list()?.ids ?? []}
+            revision={list()?.revision ?? 0}
+            key={(id) => id}
+            marker={marker}
+          >
+            {(id) => (
+              <Show when={read.postVisible(id(), showDeleted())}>
+                <Post
+                  id={id()}
+                  forumId={props.forumId}
+                  threadId={page()!.id}
+                  threadClosed={page()!.closed}
+                  threadBroom={page()!.opAdmin}
+                  slug={props.slug}
+                  threadNum={props.threadNum}
+                  onEdit={props.onEdit}
+                />
+              </Show>
+            )}
+          </IncrementalList>
+        </div>
       </div>
       <PostComposer
         mode="reply"

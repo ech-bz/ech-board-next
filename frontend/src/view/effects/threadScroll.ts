@@ -1,5 +1,6 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js'
 import { scrollToPost } from './scroll'
+import { observeThreadViewport } from './threadViewport'
 
 export interface ViewportObservation {
   y: number
@@ -9,7 +10,13 @@ export interface ViewportObservation {
 
 type ScrollIntent = { target: 'top' | 'bottom'; animated: boolean } | { target: 'post'; number: number }
 
-export function createThreadScroll(total: Accessor<number>, revision: Accessor<number>, hash: Accessor<string>) {
+export function createThreadScroll(
+  total: Accessor<number>,
+  revision: Accessor<number>,
+  hash: Accessor<string>,
+  scroller: Accessor<HTMLElement | undefined>,
+  content: Accessor<HTMLElement | undefined>,
+) {
   const [viewport, setViewport] = createSignal<ViewportObservation>({ y: 0, edge: 0, visible: document.visibilityState === 'visible' })
   let frame = 0
   let intent: ScrollIntent | null = null
@@ -19,6 +26,7 @@ export function createThreadScroll(total: Accessor<number>, revision: Accessor<n
   let lastFollowAt = 0
   let lastEdge: number | null = null
   let attemptedFrom: number | null = null
+  let previousHash = ''
 
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(update)
@@ -35,8 +43,10 @@ export function createThreadScroll(total: Accessor<number>, revision: Accessor<n
   }
   const update = () => {
     frame = 0
-    const y = window.scrollY
-    const edge = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    const node = scroller()
+    if (!node) return
+    const y = node.scrollTop
+    const edge = Math.max(0, node.scrollHeight - node.clientHeight)
     const visible = document.visibilityState === 'visible'
     const grew = lastEdge !== null && edge > lastEdge
     lastEdge = edge
@@ -58,12 +68,12 @@ export function createThreadScroll(total: Accessor<number>, revision: Accessor<n
     if (!next.animated || Math.abs(delta) > 150) {
       intent = null
       attemptedFrom = null
-      window.scrollTo(0, target)
+      node.scrollTo(0, target)
       schedule()
       return
     }
     attemptedFrom = y
-    window.scrollTo(0, y + Math.sign(delta) * Math.min(Math.abs(delta), Math.max(6, Math.abs(delta) * 0.25)))
+    node.scrollTo(0, y + Math.sign(delta) * Math.min(Math.abs(delta), Math.max(6, Math.abs(delta) * 0.25)))
     schedule()
   }
   const yieldScroll = (event: Event) => {
@@ -73,16 +83,18 @@ export function createThreadScroll(total: Accessor<number>, revision: Accessor<n
     stopFollowing()
   }
   const yieldBar = (event: PointerEvent) => {
-    if (event.clientX >= document.documentElement.clientWidth) stopFollowing()
+    const node = scroller()
+    if (node && event.target === node && event.clientX >= node.getBoundingClientRect().left + node.clientWidth) stopFollowing()
   }
   const visibility = () => {
     if (document.visibilityState !== 'visible') lastEdge = null
     schedule()
   }
-  const observer = new ResizeObserver(schedule)
-  observer.observe(document.body)
-  window.addEventListener('scroll', schedule, { passive: true })
-  window.addEventListener('resize', schedule)
+  createEffect(() => {
+    const node = scroller()
+    const column = content()
+    if (node) observeThreadViewport(node, column, () => !intent && document.visibilityState === 'visible', schedule)
+  })
   window.addEventListener('wheel', yieldScroll, { passive: true })
   window.addEventListener('touchstart', yieldScroll, { passive: true })
   window.addEventListener('keydown', yieldScroll)
@@ -109,16 +121,22 @@ export function createThreadScroll(total: Accessor<number>, revision: Accessor<n
     } else schedule()
   })
   createEffect(() => {
-    const number = Number.parseInt(hash().replace(/^#/, ''), 10)
-    if (!Number.isFinite(number)) return
+    const current = hash()
+    const cleared = previousHash !== '' && !current
+    previousHash = current
+    const number = Number.parseInt(current.replace(/^#/, ''), 10)
+    if (!Number.isFinite(number)) {
+      if (cleared) {
+        stopFollowing()
+        request({ target: 'top', animated: false })
+      }
+      return
+    }
     stopFollowing()
     request({ target: 'post', number })
   })
   onCleanup(() => {
-    observer.disconnect()
     if (frame) cancelAnimationFrame(frame)
-    window.removeEventListener('scroll', schedule)
-    window.removeEventListener('resize', schedule)
     window.removeEventListener('wheel', yieldScroll)
     window.removeEventListener('touchstart', yieldScroll)
     window.removeEventListener('keydown', yieldScroll)

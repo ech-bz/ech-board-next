@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, untrack, type Accessor } from 'solid-js'
+import { createEffect, createMemo, onCleanup, untrack, type Accessor } from 'solid-js'
 import { unreadCount } from '../../model/state/unread'
 import { useForumController, useForumModel } from '../bindings/forum'
 import type { ViewportObservation } from './threadScroll'
@@ -6,11 +6,15 @@ import type { ViewportObservation } from './threadScroll'
 export function createThreadUnread(total: Accessor<number>, reloadSeq: Accessor<number>, viewport: Accessor<ViewportObservation>) {
   const model = useForumModel()
   const controller = useForumController()
+  const atBottom = createMemo(() => {
+    const { y, edge } = viewport()
+    return y >= edge - 0.5
+  })
+  const visible = createMemo(() => viewport().visible)
   const observe = (source: 'posts' | 'viewport') => {
     const count = total()
     const reloadSequence = reloadSeq()
-    const fact = viewport()
-    controller.observeUnread({ total: count, reloadSequence, visible: document.visibilityState === 'visible', atBottom: fact.y >= fact.edge - 0.5 }, source)
+    controller.observeUnread({ total: count, reloadSequence, visible: document.visibilityState === 'visible', atBottom: atBottom() }, source)
   }
   controller.beginUnread(reloadSeq())
   createEffect(() => {
@@ -19,7 +23,8 @@ export function createThreadUnread(total: Accessor<number>, reloadSeq: Accessor<
     untrack(() => observe('posts'))
   })
   createEffect(() => {
-    viewport()
+    atBottom()
+    visible()
     untrack(() => observe('viewport'))
   })
   onCleanup(controller.endUnread)

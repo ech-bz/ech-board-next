@@ -192,8 +192,86 @@
   background-clip: padding-box;
 }
 
+@media (pointer: coarse) {
+  main:has([data-composer-content] textarea:focus) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  [data-composer-content] textarea:focus {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 .mobile-forums::-webkit-scrollbar {
   display: none;
+}
+
+html:has(.thread-viewport),
+body:has(.thread-viewport) {
+  height: 100%;
+  overflow: hidden;
+}
+
+#root:has(.thread-viewport),
+#root > :has(.thread-viewport),
+main:has(> .thread-viewport) {
+  height: 100%;
+  min-height: 0;
+}
+
+.thread-viewport {
+  position: relative;
+  height: var(--thread-viewport-height, 100%);
+}
+
+.thread-viewport > [data-page-header] {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.thread-viewport > [data-composer] {
+  position: absolute;
+  inset: auto 0 min(0px, calc(100% - var(--thread-height-before-keyboard, 0px)));
+  max-height: calc(var(--thread-viewport-height, 100%) - var(--thread-header-height, 0px));
+  min-height: 0;
+}
+
+@media (display-mode: standalone) {
+  html:has(.thread-viewport:not([data-visual-viewport])) {
+    min-height: 100lvh;
+  }
+
+  .thread-viewport[data-keyboard-open] > [data-composer] {
+    padding-bottom: 16px;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    .thread-viewport .glass-fade,
+    .thread-viewport:is(
+      [data-keyboard-open],
+      :has(> [data-composer] :is(textarea, input[type="text"], input:not([type])):focus)
+    ) > [data-thread-scroll] [data-keyboard-layer-off] {
+      will-change: auto;
+    }
+  }
+}
+
+.thread-viewport > [data-thread-scroll] {
+  grid-area: 1 / 1 / -1 / 2;
+  scroll-padding-block: var(--thread-header-height, 0px) var(--thread-composer-height, 0px);
+}
+
+.thread-viewport > [data-thread-scroll] > [data-post-column] {
+  padding-block: calc(var(--thread-header-height, 0px) + 10px) var(--thread-composer-height, 0px);
+}
+
+.thread-viewport [data-composer-content] {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 @keyframes spinner-spin {
@@ -254,14 +332,27 @@
   -webkit-mask-image: linear-gradient(to top, #000c 50%, transparent 100%);
 }
 
-@media (max-width: 899px) {
-  .glass-fade--up:has(:is(textarea, input, select):focus) {
-    background: none;
-  }
+main:has(> .composer-background-extension:not([hidden])) {
+  position: relative;
+  overflow-y: clip;
+}
 
-  .glass-fade--up:has(:is(textarea, input, select):focus)::before {
-    display: none;
-  }
+.composer-background-extension {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-color: var(--color-glass1);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  animation: composer-background-scroll auto linear both;
+  animation-timeline: scroll(root block);
+  animation-range: 0px var(--composer-scroll-travel);
+}
+
+@keyframes composer-background-scroll {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--composer-scroll-travel)); }
 }
 
 .post-select-check:checked::after {
@@ -292,16 +383,17 @@
   transform: translateX(20px);
 }
 
-.post-reactions::before {
-  content: '';
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-sm);
-  filter: grayscale(1) brightness(1.5) contrast(0.5);
+.post-reactions {
   background-image: var(--glyph);
   background-size: 16px 16px;
   background-repeat: no-repeat;
   background-position: center;
+}
+
+@supports (background-image: filter(url(''), grayscale(1))) {
+  .post-reactions {
+    background-image: filter(var(--glyph), grayscale(1) brightness(1.5) contrast(0.5));
+  }
 }
 }
 
