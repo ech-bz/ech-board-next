@@ -32,10 +32,11 @@ export interface Preferences {
   expandFolds: boolean
   muted: boolean
   volume: number
+  showGalleryThumbnails: boolean
   hiddenThreads: string[]
   hiddenPosts: Record<string, Record<string, boolean>>
   postHideRules: PostHideRule[]
   tripcodes: string[]
 }
 
-export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', showDeleted: false, hideThreadsCompletely: false, expandFolds: false, muted: true, volume: 1, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })
+export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', showDeleted: false, hideThreadsCompletely: false, expandFolds: false, muted: true, volume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })

@@ -112,10 +112,10 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   const mobile = useIsMobile()
   const cur = () => props.index
   const setCur = (value: number | ((previous: number) => number)) => props.onSelect(typeof value === 'function' ? value(cur()) : value)
-  const [thumbs, setThumbs] = createSignal(true)
   const [playing, setPlaying] = createSignal(false)
   const model = useForumModel()
   const controller = useForumController()
+  const thumbs = () => model.preferences.showGalleryThumbnails
   const muted = () => model.preferences.muted
   const vol = () => model.preferences.volume
   const setMuted = (muted: boolean) => controller.updatePreferences({ muted })
@@ -310,7 +310,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
     tap = { t: now, x, y }
     tapTimer = window.setTimeout(() => {
       tapTimer = null
-      setThumbs(!thumbs())
+      controller.updatePreferences({ showGalleryThumbnails: !thumbs() })
     }, 280)
   }
 
