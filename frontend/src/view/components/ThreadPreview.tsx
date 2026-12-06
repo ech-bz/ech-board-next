@@ -1,7 +1,7 @@
 import { cva } from 'class-variance-authority'
 import { Show } from 'solid-js'
 import type { Thread } from '../../model/entities/thread'
-import { useForumController, useForumModel, useForumQueries, usePostModel, usePostSource, useThreadModel } from '../bindings/forum'
+import { useForumController, useForumQueries, usePostModel, usePostSource, useThreadModel } from '../bindings/forum'
 import { useI18n } from '../i18n'
 import { useRoutes } from '../route'
 import { Button } from './Button'
@@ -28,8 +28,6 @@ export function ThreadPreview(props: {
   const store = useForumController()
   const read = useForumQueries()
   const post = useThreadModel(props.id)
-  const model = useForumModel()
-  const hidden = () => model.preferences.hiddenThreads.includes(props.id)
   const op = usePostSource(() => post()?.opId ?? '')
   const ctx = () =>
     read.info()
@@ -46,9 +44,9 @@ export function ThreadPreview(props: {
   return (
     <Show when={post()}>
       {(row) => (
-        <Show when={!hidden() || !hideThreadsCompletely()}>
+        <Show when={!row().locallyHidden || !hideThreadsCompletely()}>
           <Show
-            when={!hidden()}
+            when={!row().locallyHidden}
             fallback={
               <section class={sectionVariants()}>
                 <div

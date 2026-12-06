@@ -1,13 +1,15 @@
 import { cva } from 'class-variance-authority'
-import { createEffect, For, onCleanup, Show } from 'solid-js'
+import { createEffect, For, Show } from 'solid-js'
 import { canBoardSettings } from '../../model/rules/permissions'
-import { useBoardInfo, useForumController, useLoadingMore, useThreadIds } from '../bindings/forum'
+import { useBoardInfo, useForumController, useForumModel, useLoadingMore, useThreadIds } from '../bindings/forum'
+import { BoardCatalog } from '../components/BoardCatalog'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IconButton } from '../components/IconButton'
 import { DropdownMenu, type MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
 import { TabBar } from '../components/TabBar'
 import { ThreadPreview } from '../components/ThreadPreview'
+import { observeLoadMore } from '../effects/loadMore'
 import { useEntityActions } from '../entityActions'
 import { useI18n } from '../i18n'
 import { SquarePenIcon } from '../icons/SquarePenIcon'
@@ -32,20 +34,20 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
   const loadingMore = useLoadingMore()
   const ea = useEntityActions()
   const store = useForumController()
+  const model = useForumModel()
   const nav = useNav()
   const compose = () => nav.navigate({ page: 'compose', forumId: props.forumId, slug: props.slug })
-  let sentinel: HTMLDivElement | undefined
+  const openThread = (number: number) => nav.navigate({ page: 'thread', forumId: props.forumId, slug: props.slug, threadNum: number })
+  const catalogOpen = () => {
+    const target = model.dialogs.boardCatalog
+    return !!target && model.page.forumId === target.forumId && info()?.id === target.boardId
+  }
+  const closeCatalog = () => store.closeDialog('boardCatalog')
+  let sentinel!: HTMLDivElement
   createEffect(() => {
     const board = info()
-    if (!board || board.next === null) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) void store.loadMoreThreads()
-      },
-      { rootMargin: '300px' },
-    )
-    observer.observe(sentinel!)
-    onCleanup(() => observer.disconnect())
+    if (catalogOpen() || !board || board.next === null) return
+    observeLoadMore(sentinel, store.loadMoreThreads)
   })
   const boardMenu = () => {
     const items: MenuItem[] = []
@@ -62,6 +64,13 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
       <PageHeader
         title={props.heading}
         subtitle={props.host ?? ''}
+        titleAction={info() ? {
+          label: t('board.catalog.title'),
+          onClick: () => {
+            const board = info()
+            if (board) store.openBoardCatalog(props.forumId, board.id)
+          },
+        } : undefined}
         onBack={mobile() ? () => nav.back() : undefined}
         trailing={
           <>
@@ -79,7 +88,7 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
               id={id}
               forumId={props.forumId}
               slug={props.slug}
-              onOpen={(number) => nav.navigate({ page: 'thread', forumId: props.forumId, slug: props.slug, threadNum: number })}
+              onOpen={openThread}
             />
           )}
         </For>
@@ -90,6 +99,17 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
       </div>
       <Show when={mobile()}>
         <TabBar boardsActive settingsActive={false} onGoHome={tabs.goHome} onOpenSettings={tabs.openSettings} />
+      </Show>
+      <Show when={catalogOpen()}>
+        <BoardCatalog
+          forumId={props.forumId}
+          slug={props.slug}
+          onOpen={(number) => {
+            closeCatalog()
+            openThread(number)
+          }}
+          onClose={closeCatalog}
+        />
       </Show>
     </section>
   )

@@ -1,7 +1,7 @@
 import { createMemo, mapArray, type Accessor } from 'solid-js'
 import { toHex } from '../content/hex'
 import { postText, type PostText, type PostTextLocale } from '../content/postText'
-import type { RefContext } from '../content/posts'
+import { partsToPlainText, type RefContext } from '../content/posts'
 import { secretKey } from '../content/secrets'
 import type { MediaReference } from '../entities/media'
 import type { Post } from '../entities/post'
@@ -161,6 +161,12 @@ export function createQueries(model: ForumState) {
     postsOf,
     searchThread,
     rowIds: (showDeleted: boolean) => showDeleted ? collections.rowIds() : collections.visibleRowIds(),
+    catalogRowIds: collections.catalogRowIds,
+    catalogText(post: Post, secretPlaceholder: string, spoilerPlaceholder: string) {
+      const forumId = model.page.forumId
+      if (!forumId) return ''
+      return partsToPlainText(post.parts, false, { forumId, board: post.board, forumHost, secretPlaceholder, spoilerPlaceholder }).trim()
+    },
     boardObject: () => currentBoard(model),
     threadObject: (id?: string) => threadById(model, id),
     threadId: () => model.page.threadId,

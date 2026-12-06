@@ -24,6 +24,7 @@ export interface Thread extends Entity {
   readonly replyIds: readonly string[]
   readonly title: string
   readonly topic: string
+  readonly locallyHidden: boolean
   readonly isPinned: boolean
   readonly opAdmin: boolean
   readonly skipped: number

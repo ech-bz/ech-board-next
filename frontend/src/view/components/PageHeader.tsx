@@ -8,10 +8,12 @@ const headerVariants = cva('glass-fade sticky top-0 z-nav flex min-h-header-mobi
 const headerTitleVariants = cva('w-full min-w-0 ellipsis text-center text-xl font-semibold leading-none')
 const headerSubVariants = cva('w-full min-w-0 ellipsis overflow-y-visible text-center text-sm text-secondary leading-none')
 const backBtnVariants = cva('text-4xl leading-none')
+const titleActionVariants = cva('absolute inset-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2')
 
 export function PageHeader(props: {
   title: JSX.Element
   subtitle?: JSX.Element
+  titleAction?: { label: string; onClick: () => void }
   onBack?: () => void
   trailing?: JSX.Element
   details?: JSX.Element
@@ -27,10 +29,15 @@ export function PageHeader(props: {
           </IconButton>
         )}
       </Show>
-      <Capsule class="flex-1 min-w-0 flex-col gap-0.5 px-3">
+      <Capsule class="relative flex-1 min-w-0 flex-col gap-0.5 px-3">
         <h1 class={headerTitleVariants()}>{props.title}</h1>
         <Show when={props.subtitle}>
           <div class={headerSubVariants()}>{props.subtitle}</div>
+        </Show>
+        <Show when={props.titleAction}>
+          {(action) => (
+            <button type="button" class={titleActionVariants()} aria-label={action().label} aria-haspopup="dialog" onClick={() => action().onClick()} />
+          )}
         </Show>
       </Capsule>
       {props.trailing}

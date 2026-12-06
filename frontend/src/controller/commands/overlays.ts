@@ -9,6 +9,7 @@ export function createOverlayCommands(commit: Commit) {
     openThreadSettings(threadId: string) { commit({ type: 'dialogs.patch', value: { threadSettings: threadId } }) },
     openModerators(kind: 'forum' | 'board' | 'thread', threadId?: string, forumId?: string) { commit({ type: 'dialogs.patch', value: { moderators: { kind, threadId, forumId } } }) },
     openBoardSettings() { commit({ type: 'dialogs.patch', value: { boardSettings: true } }) },
+    openBoardCatalog(forumId: string, boardId: string) { commit({ type: 'dialogs.patch', value: { boardCatalog: { forumId: forumKey(forumId), boardId } } }) },
     openBan(postIds: string[], threadId: string, deletePosts = false, txid: string | null = null) { commit({ type: 'dialogs.patch', value: { banTarget: { postIds, threadId, deletePosts, txid } } }) },
     openBanTxid(threadId: string) { commit({ type: 'dialogs.patch', value: { banTarget: { postIds: [], threadId, deletePosts: false, txid: '' } } }) },
     openBans(title: string, kind: 'forum' | 'board' | 'thread', id: string, relayUrl?: string) { commit({ type: 'dialogs.patch', value: { bans: { title, kind, id, relayUrl } } }) },

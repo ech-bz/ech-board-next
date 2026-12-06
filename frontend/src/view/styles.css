@@ -121,6 +121,11 @@
   background: var(--color-bg);
 }
 
+html:has(dialog[data-board-catalog][open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 @layer base {
   html,
   body {

@@ -10,6 +10,7 @@ export interface RefContext {
   board: string
   forumHost?: (forum: string) => string | null
   secretPlaceholder?: string
+  spoilerPlaceholder?: string
   secretParts?: (secret: Extract<PostPartInput, { Secret: unknown }>['Secret']) => PostPartInput[] | null
   replySuffix?: (reply: ReplyTarget) => string
 }
@@ -40,7 +41,7 @@ export function postPartText(p: PostPartInput, foldsExpanded: boolean, ctx?: Ref
   if ('Code' in p) return p.Code
   if ('Underline' in p) return partsToPlainText(p.Underline, foldsExpanded, ctx)
   if ('Overline' in p) return partsToPlainText(p.Overline, foldsExpanded, ctx)
-  if ('Spoiler' in p) return partsToPlainText(p.Spoiler, foldsExpanded, ctx)
+  if ('Spoiler' in p) return ctx?.spoilerPlaceholder ?? partsToPlainText(p.Spoiler, foldsExpanded, ctx)
   if ('Strike' in p) return partsToPlainText(p.Strike, foldsExpanded, ctx)
   if ('Sup' in p) return partsToPlainText(p.Sup, foldsExpanded, ctx)
   if ('Sub' in p) return partsToPlainText(p.Sub, foldsExpanded, ctx)

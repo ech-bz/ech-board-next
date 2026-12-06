@@ -26,6 +26,18 @@ export function createCollections(model: ForumState) {
       return !thread.deleted && !op?.deleted
     })
   })
+  const catalogRowIds = createMemo(() => {
+    if (!model.dialogs.boardCatalog) return []
+    const ids = model.preferences.showDeleted ? rowIds() : visibleRowIds()
+    const scope = currentScope(model)
+    if (!scope) return []
+    return ids.filter((id) => {
+      const thread = scope.entities.threads[id]
+      if (thread.locallyHidden) return false
+      const op = thread.opId ? scope.entities.posts[thread.opId] : undefined
+      return op?.locallyVisible !== false
+    })
+  })
   const gallery = (showDeleted: boolean) => {
     const root = model.page.forumId
     if (!root) return []
@@ -41,5 +53,5 @@ export function createCollections(model: ForumState) {
   const allMedia = createMemo(() => model.gallery && model.page.mode === 'board' && model.preferences.showDeleted ? gallery(true) : [])
   const visibleMedia = createMemo(() => model.gallery && model.page.mode === 'board' && !model.preferences.showDeleted ? gallery(false) : [])
 
-  return { postIds, visiblePostIds, rowIds, visibleRowIds, allMedia, visibleMedia }
+  return { postIds, visiblePostIds, rowIds, visibleRowIds, catalogRowIds, allMedia, visibleMedia }
 }

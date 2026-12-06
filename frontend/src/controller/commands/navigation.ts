@@ -159,6 +159,8 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
       try {
         const data = await gateway.readBoard(scope.relayUrl, board.slug, feed.next)
         if (!isDisposed() && request === generation && model.scopes[scope.root] === scope) receive(boardChanges(data, true))
+      } catch (error) {
+        if (request === generation && !isDisposed()) notify(error)
       } finally { if (request === generation && !isDisposed()) commit({ type: 'page.patch', value: { loadingMore: false } }) }
     },
     cancelNavigation() { generation++; realtime.close() },
