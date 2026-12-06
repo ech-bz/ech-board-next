@@ -2,6 +2,7 @@ import { cva } from 'class-variance-authority'
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import type { MediaReference } from '../../../model/entities/media'
 import { useForumController, useForumModel } from '../../bindings/forum'
+import { followGalleryThumbnail } from '../../effects/galleryThumbScroll'
 import { MusicIcon } from '../../icons/MusicIcon'
 import { PauseIcon } from '../../icons/PauseIcon'
 import { PlayIcon } from '../../icons/PlayIcon'
@@ -128,9 +129,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   let stage: HTMLDivElement | undefined
   let carousel: HTMLDivElement | undefined
   let track: HTMLDivElement | undefined
-  let activeThumb: HTMLButtonElement | undefined
   let activeMedia: HTMLElement | null = null
-  let carouselFirst = true
 
   let transform = { scale: 1, x: 0, y: 0 }
   let pinch: { dist: number; scale: number; tx: number; ty: number; fx: number; fy: number; lfx: number; lfy: number } | null = null
@@ -719,19 +718,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
     onCleanup(() => el.removeEventListener('wheel', onWheel))
   })
 
-  createEffect(
-    on(
-      () => cur(),
-      () => {
-        if (!carousel || !activeThumb) return
-        carousel.scrollTo({
-          left: activeThumb.offsetLeft - (carousel.clientWidth - activeThumb.offsetWidth) / 2,
-          behavior: carouselFirst ? 'auto' : 'smooth',
-        })
-        carouselFirst = false
-      },
-    ),
-  )
+  followGalleryThumbnail(() => carousel, cur, () => props.revision)
 
   onCleanup(() => {
     if (inertiaRaf !== null) cancelAnimationFrame(inertiaRaf)
@@ -941,9 +928,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
               <Show when={props.media(reference())}>
                 {(m) => (
                   <button
-                    ref={(el) => {
-                      if (i() === cur()) activeThumb = el
-                    }}
+                    aria-current={i() === cur() ? 'true' : undefined}
                     class={galleryThumbVariants({ active: i() === cur() })}
                     onClick={() => select(i())}
                   >
