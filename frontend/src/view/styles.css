@@ -241,8 +241,8 @@
   z-index: -1;
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
-  mask-image: linear-gradient(to bottom, black 0%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000c 50%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000c 50%, transparent 100%);
 }
 
 .glass-fade--up {
@@ -250,8 +250,8 @@
 }
 
 .glass-fade--up::before {
-  mask-image: linear-gradient(to top, black 0%, transparent 50%);
-  -webkit-mask-image: linear-gradient(to top, black 0%, transparent 50%);
+  mask-image: linear-gradient(to top, #000c 50%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000c 50%, transparent 100%);
 }
 
 @media (max-width: 899px) {
