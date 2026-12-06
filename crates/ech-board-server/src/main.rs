@@ -9,7 +9,7 @@ use tracing_subscriber::EnvFilter;
 
 use ech_board_server::ai::Ai;
 use ech_board_server::art::Art;
-use ech_board_server::config::Config;
+use ech_board_server::config::{Config, S3Config};
 use ech_board_server::content::Store;
 use ech_board_server::db::DbClient;
 use ech_board_server::error::http_error;
@@ -34,6 +34,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let args = Args::parse();
     let config = Config::load(&args.config)?;
+    let s3_path = args.config.with_file_name("s3_config.json");
+    let s3_config =
+        S3Config::load(&s3_path).map_err(|error| format!("{}: {error}", s3_path.display()))?;
     let domain = Domain::new(config.key()?).ok_or("domain key must not be zero")?;
     let wasm = std::fs::read(&config.program)?;
     let forum = Arc::new(Forum::new(
@@ -44,7 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     forum.deploy().await?;
     forum.ensure().await?;
     let hub = Arc::new(Hub::new());
-    let content = Arc::new(Store::new(&config.content)?);
+    let content = Arc::new(Store::new(&config.content, &s3_config)?);
     let geo = Arc::new(Geo::load(&content, &config.geo.object).await?);
     let trips = Arc::new(Trips::new(config.tripcode.secret.clone()));
     let art = Arc::new(Art::new(&config.art)?);

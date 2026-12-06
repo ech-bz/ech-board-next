@@ -122,19 +122,25 @@ pub struct TripcodeConfig {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContentConfig {
-    pub storage: StorageConfig,
+    pub storage_gateway: String,
     pub cache_bytes: u64,
     pub processing_concurrency: usize,
 }
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StorageConfig {
+pub struct S3Config {
     pub endpoint: String,
     pub region: String,
     pub bucket: String,
     pub access_key_id: String,
     pub secret_access_key: String,
+}
+
+impl S3Config {
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        Ok(serde_json::from_slice(&std::fs::read(path)?)?)
+    }
 }
 
 impl Config {

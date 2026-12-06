@@ -18,7 +18,7 @@ use tokio::sync::Semaphore;
 use ech_board_program::Content;
 use ech_db_protocol::hash::Blake2b256;
 
-use crate::config::{ContentConfig, StorageConfig};
+use crate::config::{ContentConfig, S3Config};
 use crate::error::DomainError;
 use crate::media::{self, MediaMeta};
 
@@ -31,21 +31,15 @@ pub struct Store {
 }
 
 impl Store {
-    pub fn new(config: &ContentConfig) -> Result<Self, DomainError> {
-        let StorageConfig {
-            endpoint,
-            region,
-            bucket,
-            access_key_id,
-            secret_access_key,
-        } = &config.storage;
+    pub fn new(config: &ContentConfig, s3: &S3Config) -> Result<Self, DomainError> {
+        let endpoint = &config.storage_gateway;
         let backend = AmazonS3Builder::new()
             .with_client_options(ClientOptions::new().with_http2_only())
             .with_endpoint(endpoint)
-            .with_region(region)
-            .with_bucket_name(bucket)
-            .with_access_key_id(access_key_id)
-            .with_secret_access_key(secret_access_key)
+            .with_region(&s3.region)
+            .with_bucket_name(&s3.bucket)
+            .with_access_key_id(&s3.access_key_id)
+            .with_secret_access_key(&s3.secret_access_key)
             .with_allow_http(endpoint.starts_with("http://"))
             .build()
             .map_err(storage_error)?;
