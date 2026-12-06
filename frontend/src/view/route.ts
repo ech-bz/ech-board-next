@@ -6,6 +6,7 @@ export type { Route, SettingKey, SettingSlug } from '../model/state/navigation'
 const SETTINGS: { slug: SettingSlug; key: SettingKey }[] = [
   { slug: 'profile', key: 'Profile' },
   { slug: 'appearance', key: 'Appearance' },
+  { slug: 'post-hiding', key: 'Post hiding' },
   { slug: 'about', key: 'About' },
 ]
 

@@ -26,11 +26,18 @@ export function createModel() {
       else {
         const hideCompletely = model.preferences.hideThreadsCompletely
         applyLocalOperation(model, write, operation)
+        const rulesChanged = operation.type === 'preferences.patch' && operation.value.postHideRules !== undefined
+        const forumLinksChanged = operation.type === 'navigation.patch' && operation.value.forums !== undefined
+          && model.preferences.postHideRules.some((rule) => rule.pattern !== null)
         if (operation.type === 'post.hidden.set') {
           const { root, id } = operation.value
           threadPosts.refresh(root, [id])
-        } else if (operation.type === 'preferences.patch' && hideCompletely !== model.preferences.hideThreadsCompletely) {
-          for (const root of Object.keys(model.scopes)) threadPosts.refresh(root, Object.keys(model.preferences.hiddenPosts[root] ?? {}))
+        } else if (rulesChanged || forumLinksChanged || hideCompletely !== model.preferences.hideThreadsCompletely) {
+          const checkAll = rulesChanged || model.preferences.postHideRules.length > 0
+          for (const [root, scope] of Object.entries(model.scopes)) {
+            const posts = checkAll ? scope.entities.posts : model.preferences.hiddenPosts[root] ?? {}
+            threadPosts.refresh(root, Object.keys(posts))
+          }
         }
       }
       if (['page.patch', 'navigation.patch', 'draft.patch', 'gallery.set', 'preview.release'].includes(operation.type)) collectScopes = true

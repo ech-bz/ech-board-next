@@ -35,7 +35,7 @@ export function createCollections(model: ForumState) {
     })
     return ids.flatMap((id) => {
       const post = model.scopes[root]?.entities.posts[id]
-      return post && !post.hiddenByUser ? post.media.filter((media) => !media.banned && !media.missing) : []
+      return post && !post.locallyHidden ? post.media.filter((media) => !media.banned && !media.missing) : []
     })
   }
   const allMedia = createMemo(() => model.gallery && model.page.mode === 'board' && model.preferences.showDeleted ? gallery(true) : [])

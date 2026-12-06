@@ -1,6 +1,6 @@
 import type { Failure } from '../errors'
-export type SettingSlug = 'profile' | 'appearance' | 'about'
-export type SettingKey = 'Profile' | 'Appearance' | 'About'
+export type SettingSlug = 'profile' | 'appearance' | 'post-hiding' | 'about'
+export type SettingKey = 'Profile' | 'Appearance' | 'Post hiding' | 'About'
 
 
 export type Route =

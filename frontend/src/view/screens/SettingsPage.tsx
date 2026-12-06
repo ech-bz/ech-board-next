@@ -1,21 +1,20 @@
 import { A } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
 import { Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { ProfileView } from '../components/ProfileView'
 import { AboutView } from '../components/AboutView'
 import { AppearanceView } from '../components/AppearanceView'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { PageHeader } from '../components/PageHeader'
+import { PostHidingView } from '../components/PostHidingView'
 import { TabBar } from '../components/TabBar'
 import { useI18n } from '../i18n'
 import { ChevronRightIcon } from '../icons/ChevronRightIcon'
-import { InfoIcon } from '../icons/InfoIcon'
-import { PaletteIcon } from '../icons/PaletteIcon'
-import { UserIcon } from '../icons/UserIcon'
 import { useMobileTabs } from '../interactions/mobileNav'
 import { useNav } from '../nav'
-import { settingKeyToSlug, type SettingSlug } from '../route'
-import { settingLabel } from '../settings'
+import { settingKeyToSlug, settingSlugToKey, type SettingKey, type SettingSlug } from '../route'
+import { settingIcons, settingLabel } from '../settings'
 
 const viewSectionVariants = cva('flex min-h-screen min-w-0 flex-col')
 const stateWrapVariants = cva('flex min-h-state items-center justify-center p-12 text-center')
@@ -30,17 +29,16 @@ const mobileRowIconVariants = cva('text-xl font-semibold text-accent leading-non
 const mobileRowTitleVariants = cva('text-xl leading-none')
 const mobileRowChevronVariants = cva('text-3xl text-secondary leading-none')
 
-const SETTING_KEYS: Record<SettingSlug, string> = { profile: 'Profile', appearance: 'Appearance', about: 'About' }
-
 export function SettingsPage(props: { setting: SettingSlug | null; baseHref: string }) {
   const { t } = useI18n()
   const nav = useNav()
   const mobile = useIsMobile()
   const tabs = useMobileTabs()
-  const key = () => (props.setting ? SETTING_KEYS[props.setting] : null)
+  const key = () => props.setting ? settingSlugToKey(props.setting) : null
   const label = () => (key() ? settingLabel(key()!, t) : t('ui.settings'))
   const view = () => {
     if (key() === 'Appearance') return <AppearanceView />
+    if (key() === 'Post hiding') return <PostHidingView />
     if (key() === 'About') return <AboutView />
     return <ProfileView />
   }
@@ -85,13 +83,14 @@ function SettingsList(props: { baseHref: string }) {
       <div class={mobileListVariants()}>
         <SettingsLink name="Profile" baseHref={props.baseHref} />
         <SettingsLink name="Appearance" baseHref={props.baseHref} />
+        <SettingsLink name="Post hiding" baseHref={props.baseHref} />
         <SettingsLink name="About" baseHref={props.baseHref} />
       </div>
     </div>
   )
 }
 
-function SettingsLink(props: { name: string; baseHref: string }) {
+function SettingsLink(props: { name: SettingKey; baseHref: string }) {
   const { t } = useI18n()
   const nav = useNav()
   return (
@@ -107,9 +106,7 @@ function SettingsLink(props: { name: string; baseHref: string }) {
       }}
     >
       <div class={mobileRowIconVariants()}>
-        <Show when={props.name === 'Profile'} fallback={<Show when={props.name === 'About'} fallback={<PaletteIcon width={18} height={18} />}><InfoIcon width={18} height={18} /></Show>}>
-          <UserIcon width={18} height={18} />
-        </Show>
+        <Dynamic component={settingIcons[props.name]} width={18} height={18} />
       </div>
       <div class={mobileRowTitleVariants()}>{settingLabel(props.name, t)}</div>
       <div />

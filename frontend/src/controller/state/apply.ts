@@ -22,7 +22,7 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
     case 'post.hidden.set': {
       const { root, id, hidden } = operation.value
       write('preferences', 'hiddenPosts', produce((forums) => {
-        if (hidden) (forums[root] ??= {})[id] = true
+        if (hidden !== null) (forums[root] ??= {})[id] = hidden
         else if (forums[root]) {
           delete forums[root][id]
           if (!Object.keys(forums[root]).length) delete forums[root]

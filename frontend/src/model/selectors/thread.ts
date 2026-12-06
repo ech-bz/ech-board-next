@@ -32,7 +32,7 @@ export function threadFields(model: ForumState, root: string, id: string) {
       const topic = thread().topic
       if (topic) return topic
       const post = op()
-      return post && !post.hiddenByUser ? post.plain.split('\n').find((line) => line.trim()) ?? '' : ''
+      return post && !post.locallyHidden ? post.plain.split('\n').find((line) => line.trim()) ?? '' : ''
     },
     isPinned: () => thread().pinned || (scope().entities.boards[scope().boardIds[thread().board]]?.pinned.includes(thread().number) ?? false),
     opAdmin: () => optionalIdentityKey(thread().admin) !== null && optionalIdentityKey(thread().admin) === op()?.author,

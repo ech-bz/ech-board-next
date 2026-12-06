@@ -17,8 +17,8 @@ export function PostMenu(props: { post: Post; forumId: string; threadObject?: Th
   const items = (): MenuItem[] => {
     const rec = props.post
     const result: MenuItem[] = [{
-      label: t(rec.hiddenByUser ? 'post.unhide' : 'post.hide'),
-      onClick: () => controller.setPostHidden(props.forumId, rec.id, !rec.hiddenByUser),
+      label: t(rec.locallyHidden ? 'post.unhide' : 'post.hide'),
+      onClick: () => controller.setPostHidden(props.forumId, rec.id, !rec.locallyHidden),
     }]
     if (rec.author) result.push({ label: t('history.author'), onClick: () => controller.openAuthorHistory(rec.author!) })
     if (props.onEdit && rec.canEdit) result.push({ label: t('mod.edit'), onClick: () => props.onEdit?.(rec.id) })

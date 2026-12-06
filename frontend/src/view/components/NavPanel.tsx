@@ -1,16 +1,14 @@
 import { cva } from 'class-variance-authority'
-import { For, Show, type JSX } from 'solid-js'
+import { For, Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { useI18n } from '../i18n'
 import { BoardsIcon } from '../icons/BoardsIcon'
-import { InfoIcon } from '../icons/InfoIcon'
-import { PaletteIcon } from '../icons/PaletteIcon'
 import { PanelLeftCloseIcon } from '../icons/PanelLeftCloseIcon'
 import { PanelLeftOpenIcon } from '../icons/PanelLeftOpenIcon'
 import { SettingsIcon } from '../icons/SettingsIcon'
-import { UserIcon } from '../icons/UserIcon'
 import type { Section } from '../nav'
-import { settingKeyToSlug, type SettingSlug } from '../route'
-import { settingLabel } from '../settings'
+import { settingKeyToSlug, type SettingKey, type SettingSlug } from '../route'
+import { settingIcons, settingLabel } from '../settings'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
 import { RelayList } from './RelayList'
@@ -52,8 +50,8 @@ const spacerVariants = cva('flex-1')
 
 export type { Section }
 
-const PROFILE_SECTIONS: string[] = ['Profile']
-const APP_SECTIONS: string[] = ['Appearance', 'About']
+const PROFILE_SECTIONS: SettingKey[] = ['Profile']
+const APP_SECTIONS: SettingKey[] = ['Appearance', 'Post hiding', 'About']
 
 export function NavPanel(props: {
   collapsed: boolean
@@ -93,18 +91,12 @@ export function NavPanel(props: {
           <div class={navListVariants()}>
             <For each={PROFILE_SECTIONS}>
               {(name) => (
-                <SettingItem name={name} settingsHref={props.settingsHref} active={isActiveSetting(name)} onOpen={props.onOpenSetting}>
-                  <UserIcon width={18} height={18} />
-                </SettingItem>
+                <SettingItem name={name} settingsHref={props.settingsHref} active={isActiveSetting(name)} onOpen={props.onOpenSetting} />
               )}
             </For>
             <For each={APP_SECTIONS}>
               {(name) => (
-                <SettingItem name={name} settingsHref={props.settingsHref} active={isActiveSetting(name)} onOpen={props.onOpenSetting}>
-                  <Show when={name === 'About'} fallback={<PaletteIcon width={18} height={18} />}>
-                    <InfoIcon width={18} height={18} />
-                  </Show>
-                </SettingItem>
+                <SettingItem name={name} settingsHref={props.settingsHref} active={isActiveSetting(name)} onOpen={props.onOpenSetting} />
               )}
             </For>
           </div>
@@ -132,7 +124,7 @@ export function NavPanel(props: {
   )
 }
 
-function SettingItem(props: { name: string; settingsHref: string; active: boolean; onOpen: (slug: SettingSlug) => void; children: JSX.Element }) {
+function SettingItem(props: { name: SettingKey; settingsHref: string; active: boolean; onOpen: (slug: SettingSlug) => void }) {
   const { t } = useI18n()
   return (
     <a
@@ -146,7 +138,7 @@ function SettingItem(props: { name: string; settingsHref: string; active: boolea
         props.onOpen(slug)
       }}
     >
-      <div class={navItemIconVariants()}>{props.children}</div>
+      <div class={navItemIconVariants()}><Dynamic component={settingIcons[props.name]} width={18} height={18} /></div>
       <div class={navItemLabelVariants()}>{settingLabel(props.name, t)}</div>
     </a>
   )

@@ -1,5 +1,6 @@
 import { produce, reconcile, type SetStoreFunction } from 'solid-js/store'
 import { fromHex, toHex } from '../../model/content/hex'
+import type { Post } from '../../model/entities/post'
 import { forumKey, numberKey } from '../../model/selectors/forum'
 import { initialForumScope, type ForumState } from '../../model/state/forum'
 import { convertBoard } from '../convert/board'
@@ -16,15 +17,21 @@ import { createReferenceUpdates } from './references'
 import type { PostRetentionPolicy } from './retention'
 import type { createThreadPostUpdates } from './threadPosts'
 
+function postContentKeys(post: Post | undefined): Set<string> {
+  return new Set([post?.textHash, post?.nameHash].flatMap((hash) => hash ? [toHex(hash)] : []))
+}
+
 export function createEntityUpdates(model: ForumState, write: SetStoreFunction<ForumState>, lifecycle: EntityLifecycle, retention: PostRetentionPolicy, threadPosts: ReturnType<typeof createThreadPostUpdates>) {
   const { attach } = lifecycle
   const updateReferences = createReferenceUpdates(model, write)
-  const indexContent = (root: string, id: string, previous: string | null, next: string | null) => {
-    if (previous && model.scopes[root].contentPosts[previous]) {
-      write('scopes', root, 'contentPosts', previous, produce((ids) => { delete ids[id] }))
-      if (!Object.keys(model.scopes[root].contentPosts[previous]).length) write('scopes', root, 'contentPosts', produce((values) => { delete values[previous] }))
+  const indexContent = (root: string, id: string, previous: Set<string>, next: Set<string>) => {
+    const index = model.scopes[root].contentPosts
+    for (const hash of previous) {
+      if (next.has(hash) || !index[hash]) continue
+      write('scopes', root, 'contentPosts', hash, produce((ids) => { delete ids[id] }))
+      if (!Object.keys(index[hash]).length) write('scopes', root, 'contentPosts', produce((values) => { delete values[hash] }))
     }
-    if (next) write('scopes', root, 'contentPosts', next, { [id]: true })
+    for (const hash of next) if (!previous.has(hash)) write('scopes', root, 'contentPosts', hash, { [id]: true })
   }
   const indexAttachments = (root: string, id: string, previous: string[], next: string[]) => {
     const scope = model.scopes[root]
@@ -95,19 +102,18 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
         const current = scope.entities.posts[id]
         if (current && current.sequence >= entity.history.length) { retention.track(root, id, changes.retention); continue }
         const previousHash = current?.textHash ? toHex(current.textHash) : null
+        const previousContent = postContentKeys(current)
         const previousMedia = current ? [...current.mediaHashes.map(toHex), ...(current.art ? [toHex(current.art)] : [])] : []
         const tx = transactionOf(entity.genesis, changes.transactions)
         if (!current) write('scopes', root, 'entities', 'posts', id, attach(root, () => convertPost(entity, model, root, id, tx), id))
         else write('scopes', root, 'entities', 'posts', id, reconcile(convertPost(entity, model, root, id, tx)))
         const post = scope.entities.posts[id]
         changed.add(id)
+        indexContent(root, id, previousContent, postContentKeys(post))
         indexAttachments(root, id, previousMedia, [...post.mediaHashes.map(toHex), ...(post.art ? [toHex(post.art)] : [])])
         retention.track(root, id, changes.retention)
         const nextHash = post.textHash ? toHex(post.textHash) : null
-        if (!current || previousHash !== nextHash) {
-          indexContent(root, id, previousHash, nextHash)
-          affected.add(id)
-        }
+        if (!current || previousHash !== nextHash) affected.add(id)
         write('scopes', root, 'postIds', key, id)
         const threadKey = numberKey(post.board, post.threadNumber)
         const threadId = scope.threadIds[threadKey] ?? EntityId.thread(post.board, post.threadNumber)
@@ -118,8 +124,12 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
           ids.push(post.id)
         }
       }
-      if (contentHashes.size) {
-        for (const hash of contentHashes) for (const id of Object.keys(scope.contentPosts[hash] ?? {})) affected.add(id)
+      for (const hash of contentHashes) {
+        for (const id of Object.keys(scope.contentPosts[hash] ?? {})) {
+          changed.add(id)
+          const textHash = scope.entities.posts[id]?.textHash
+          if (textHash && toHex(textHash) === hash) affected.add(id)
+        }
       }
       if (changes.bans !== undefined) {
         const ids = (changes.posts ?? []).map((entity) => scope.postIds[numberKey(entity.key.board, Number(entity.key.number))] ?? EntityId.post(entity.key.board, Number(entity.key.number)))
@@ -133,7 +143,6 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
         }))
       }
       for (const hash of attachmentHashes) for (const id of Object.keys(scope.attachmentPosts[hash] ?? {})) changed.add(id)
-      for (const id of affected) changed.add(id)
       threadPosts.apply(root, additions, changed)
       updateReferences(root, affected)
       if (changes.feed) {
@@ -154,7 +163,7 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
       if (!post) continue
       const thread = scope.threadIds[numberKey(post.board, post.threadNumber)]
       if (thread) threads.add(thread)
-      indexContent(root, id, post.textHash ? toHex(post.textHash) : null, null)
+      indexContent(root, id, postContentKeys(post), new Set())
       indexAttachments(root, id, [...post.mediaHashes.map(toHex), ...(post.art ? [toHex(post.art)] : [])], [])
       write('scopes', root, 'postIds', produce((values) => { delete values[numberKey(post.board, post.number)] }))
       write('scopes', root, 'entities', 'posts', produce((posts) => { delete posts[id] }))

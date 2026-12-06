@@ -18,7 +18,7 @@ interface OperationValues {
   'session.set': ForumState['session']
   'relay.set': { key: string; value: ForumState['relays'][string] }
   'preferences.patch': Partial<ForumState['preferences']>
-  'post.hidden.set': { root: string; id: string; hidden: boolean }
+  'post.hidden.set': { root: string; id: string; hidden: boolean | null }
   'draft.patch': { mode: 'reply' | 'thread'; value: Partial<Omit<ForumState['drafts']['reply'], 'revision'>> }
   'operations.patch': Partial<ForumState['operations']>
   'bans.set': { key: string; value: BanListState }

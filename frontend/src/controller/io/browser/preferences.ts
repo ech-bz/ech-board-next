@@ -1,3 +1,4 @@
+import { postHideRuleInput, preparePostHideRule, type PostHideRule, type PostHideRuleInput } from '../../../model/rules/postHiding'
 import { APPEARANCES, initialPreferences, type Preferences } from '../../../model/state/preferences'
 
 const keys: Record<keyof Preferences, string> = {
@@ -5,11 +6,30 @@ const keys: Record<keyof Preferences, string> = {
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
   hiddenPosts: 'ech-board-hidden-posts',
+  postHideRules: 'ech-board-post-hide-rules',
   tripcodes: 'ech-board-tripcodes',
 }
 
 function read(key: keyof Preferences): string | null {
   try { return localStorage.getItem(keys[key]) } catch { return null }
+}
+
+function loadPostHideRules(): PostHideRule[] {
+  const rules = new Map<number, PostHideRule>()
+  try {
+    const stored: unknown = JSON.parse(read('postHideRules') ?? '[]')
+    if (!Array.isArray(stored)) return []
+    for (const item of stored) {
+      if (!item || typeof item !== 'object') continue
+      const { id, title, name, tripcode, ai, art, text } = item as Partial<PostHideRuleInput> & { id?: number }
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1 || rules.has(id)) continue
+      if (typeof title !== 'string' || typeof name !== 'string' || typeof tripcode !== 'string' || typeof text !== 'string'
+        || typeof ai !== 'boolean' || typeof art !== 'boolean') continue
+      const result = preparePostHideRule(id, { title, name, tripcode, ai, art, text })
+      if ('rule' in result) rules.set(id, result.rule)
+    }
+  } catch { }
+  return [...rules.values()]
 }
 
 export function loadPreferences(): Preferences {
@@ -34,7 +54,7 @@ export function loadPreferences(): Preferences {
     if (hidden && typeof hidden === 'object' && !Array.isArray(hidden)) {
       preferences.hiddenPosts = Object.fromEntries(Object.entries(hidden).flatMap(([root, posts]) =>
         posts && typeof posts === 'object' && !Array.isArray(posts)
-          ? [[root, Object.fromEntries(Object.entries(posts).filter((entry): entry is [string, true] => entry[1] === true))]]
+          ? [[root, Object.fromEntries(Object.entries(posts).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'))]]
           : [],
       ))
     }
@@ -43,13 +63,14 @@ export function loadPreferences(): Preferences {
     const tripcodes: unknown = JSON.parse(read('tripcodes') ?? '[]')
     if (Array.isArray(tripcodes)) preferences.tripcodes = tripcodes.filter((value): value is string => typeof value === 'string')
   } catch { }
+  preferences.postHideRules = loadPostHideRules()
   return preferences
 }
 
 export function savePreferences(changes: Partial<Preferences>): void {
   for (const key of Object.keys(changes) as (keyof Preferences)[]) {
-    const value = key === 'hiddenThreads' || key === 'hiddenPosts' || key === 'tripcodes' ? JSON.stringify(changes[key]) : String(changes[key])
-    try { localStorage.setItem(keys[key], value) } catch { }
+    const value = key === 'postHideRules' ? changes.postHideRules?.map((rule) => ({ id: rule.id, ...postHideRuleInput(rule) })) : changes[key]
+    try { localStorage.setItem(keys[key], typeof value === 'object' ? JSON.stringify(value) : String(value)) } catch { }
   }
 }
 

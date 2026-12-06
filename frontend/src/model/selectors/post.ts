@@ -8,6 +8,7 @@ import type { MediaInfo } from '../entities/media'
 import type { Post } from '../entities/post'
 import { optionalIdentityKey } from '../rules/identity'
 import { canPostAction, canUnbanMedia, type PostAction } from '../rules/permissions'
+import { matchingPostHideRule } from '../rules/postHiding'
 import { postRole } from '../rules/roles'
 import { forumKey, numberKey, referenceKey, scopeModerators } from '../selectors/forum'
 import type { ForumState } from '../state/forum'
@@ -110,8 +111,9 @@ export function postFields(model: ForumState, root: string, id: string) {
       return false
     },
     hidden: () => post().deleted || post().op && (thread()?.deleted ?? false),
-    hiddenByUser: () => model.preferences.hiddenPosts[root]?.[id] === true,
-    locallyVisible: () => !post().hiddenByUser || !model.preferences.hideThreadsCompletely,
+    hideRuleName: () => matchingPostHideRule(post(), model.preferences.postHideRules),
+    locallyHidden: () => model.preferences.hiddenPosts[root]?.[id] ?? (post().hideRuleName !== null),
+    locallyVisible: () => !post().locallyHidden || !model.preferences.hideThreadsCompletely,
     mine: () => {
       const author = post().author
       return author !== null && (scope().authors[author]?.mine ?? false)

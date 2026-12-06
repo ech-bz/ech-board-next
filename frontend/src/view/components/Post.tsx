@@ -133,8 +133,12 @@ function PostCard(props: PostBodyProps) {
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
   const lineCount = createMemo(() => postLineCount(props.post.parts ?? [], expandFolds()) + (props.post.aiText?.split('\n').length ?? 0))
-  const [aiParts] = createResource(() => !props.post.hiddenByUser && props.post.aiText, async (text) => finalizeParts(await parseBbCode(text), null))
+  const [aiParts] = createResource(() => !props.post.locallyHidden && props.post.aiText, async (text) => finalizeParts(await parseBbCode(text), null))
   const long = () => lineCount() > 15
+  const hiddenLabel = () => {
+    const reason = props.post.hideRuleName
+    return reason ? `${t('post.hidden')} (${reason})` : t('post.hidden')
+  }
   const hasBody = () => props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
   const fullTime = () => {
     if (!props.post.createdAt) return ''
@@ -168,7 +172,7 @@ function PostCard(props: PostBodyProps) {
       })}
       style={{ 'border-width': 'var(--post-border-width, 0px)', 'border-color': 'var(--post-border, transparent)' }}
     >
-      <div class={'flex items-center gap-1.5 text-sm text-secondary'} classList={{ 'mb-1.5': !props.post.hiddenByUser && hasBody() }}>
+      <div class={'flex items-center gap-1.5 text-sm text-secondary'} classList={{ 'mb-1.5': !props.post.locallyHidden && hasBody() }}>
         <Show when={selectable()}>
           <span
             role="checkbox"
@@ -183,7 +187,7 @@ function PostCard(props: PostBodyProps) {
           </span>
         </Show>
         <div class={'flex min-w-0 flex-1 flex-wrap items-center gap-1.5'}>
-          <Show when={!props.post.hiddenByUser}>
+          <Show when={!props.post.locallyHidden}>
             <Show when={props.post.role}>
               {(role) => (
                 <span class={'whitespace-nowrap'} style={{ color: ROLE_STYLE[role()!].color, 'font-weight': ROLE_STYLE[role()!].bold ? 700 : 400 }}>
@@ -226,7 +230,7 @@ function PostCard(props: PostBodyProps) {
               </Show>
             )}
           </Show>
-          <Show when={!props.post.hiddenByUser} fallback={<span class={'font-normal text-secondary'}>{t('post.hidden')}</span>}>
+          <Show when={!props.post.locallyHidden} fallback={<span class={'min-w-0 break-words font-normal text-secondary'}>{hiddenLabel()}</span>}>
             <Show when={!props.post.hidden && props.post.relNum !== null}>
               <span class={'text-quote'}>{props.post.relNum}</span>
             </Show>
@@ -253,7 +257,7 @@ function PostCard(props: PostBodyProps) {
           />
         </Show>
       </div>
-      <Show when={!props.post.hiddenByUser}>
+      <Show when={!props.post.locallyHidden}>
         <Show when={props.post.media.length > 0}>
           <PostMedia post={props.post} onOpen={openMedia} />
         </Show>

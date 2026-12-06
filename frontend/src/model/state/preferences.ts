@@ -1,3 +1,5 @@
+import type { PostHideRule } from '../rules/postHiding'
+
 export type Lang = 'ru' | 'en'
 export type Theme = 'light' | 'dark'
 
@@ -31,8 +33,9 @@ export interface Preferences {
   muted: boolean
   volume: number
   hiddenThreads: string[]
-  hiddenPosts: Record<string, Record<string, true>>
+  hiddenPosts: Record<string, Record<string, boolean>>
+  postHideRules: PostHideRule[]
   tripcodes: string[]
 }
 
-export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', showDeleted: false, hideThreadsCompletely: false, expandFolds: false, muted: true, volume: 1, hiddenThreads: [], hiddenPosts: {}, tripcodes: [] })
+export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', showDeleted: false, hideThreadsCompletely: false, expandFolds: false, muted: true, volume: 1, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })
