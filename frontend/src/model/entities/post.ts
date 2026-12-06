@@ -41,6 +41,8 @@ export interface Post extends Entity {
   readonly parts: PostPart[]
   readonly plain: string
   readonly aiText: string | null
+  readonly aiParts: PostPart[]
+  readonly lineCount: number
   readonly refs: readonly PostReference[]
   readonly refsRevision: number
   readonly media: readonly MediaInfo[]

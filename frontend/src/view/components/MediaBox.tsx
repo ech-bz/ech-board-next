@@ -1,5 +1,6 @@
 import { cva } from 'class-variance-authority'
-import { createSignal, Show } from 'solid-js'
+import { createSignal, Show, type JSX } from 'solid-js'
+import type { PostMediaText, PostTextSpan } from '../../model/content/postText'
 import { fromHex } from '../../model/content/hex'
 import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
@@ -31,33 +32,18 @@ const mediaThumbBlurVariants = cva('absolute inset-0 size-full scale-[1.15] obje
 const mediaThumbVariants = cva('absolute inset-0 m-auto h-auto w-auto max-h-full max-w-full')
 const mediaBadgeVariants = cva('pointer-events-none absolute right-1.25 top-1.25 rounded-sm bg-shade px-1.5 py-0.5 text-xs leading-snug text-scrim-fg [font-variant-numeric:tabular-nums]')
 const mediaModBtnVariants = cva('absolute left-0 top-0 z-control flex size-4 cursor-pointer items-center justify-center bg-shade opacity-70 text-scrim-fg hover:opacity-100')
-const mediaInfoVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-shade px-2 py-1.5 text-xs leading-snug opacity-100 transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 text-scrim-fg')
+const mediaInfoVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-shade px-2 py-1.5 text-xs leading-snug opacity-100 transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [&:has(mark[data-search-active])]:opacity-100 text-scrim-fg')
 const mediaAudioThumbVariants = cva('absolute inset-0 flex items-center justify-center bg-shade text-scrim-fg')
 const mediaPdfLabelVariants = cva('text-base font-bold tracking-wide')
 const mediaSearchVariants = cva('absolute right-0 top-0 z-control flex')
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(0)}KB`
-  return `${(bytes / 1048576).toFixed(1)}MB`
-}
-
-function formatDuration(ms: number): string {
-  const total = Math.round(ms / 1000)
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${String(s).padStart(2, '0')}`
-}
-
-const MIME_LABELS: Record<string, string> = { 'audio/mpeg': 'MP3' }
-
-function formatMime(mime: string): string {
-  const i = mime.indexOf('/')
-  const ext = i >= 0 ? mime.slice(i + 1) : mime
-  return MIME_LABELS[mime] ?? ext.toUpperCase()
-}
-
-export function MediaBox(props: { m: MediaInfo; post: Post; onOpen: (m: MediaInfo, rect?: SourceRect) => void }) {
+export function MediaBox(props: {
+  m: MediaInfo
+  post: Post
+  text: PostMediaText | undefined
+  renderText: (span: PostTextSpan | undefined) => JSX.Element
+  onOpen: (m: MediaInfo, rect?: SourceRect) => void
+}) {
   const { t } = useI18n()
   const actions = useEntityActions()
   const [failedThumbnail, setFailedThumbnail] = createSignal<string | null>(null)
@@ -112,7 +98,7 @@ export function MediaBox(props: { m: MediaInfo; post: Post; onOpen: (m: MediaInf
           fallback={
             <div class={mediaAudioThumbVariants()}>
               <Show when={isDocument()} fallback={<MusicIcon width={40} height={40} />}>
-                <span class={mediaPdfLabelVariants()}>PDF</span>
+                <span class={mediaPdfLabelVariants()}>{props.renderText(props.text?.pdf)}</span>
               </Show>
             </div>
           }
@@ -129,11 +115,11 @@ export function MediaBox(props: { m: MediaInfo; post: Post; onOpen: (m: MediaInf
           />
         </Show>
       </Show>
-      <Show when={!unavailable() && (isVideo() || isAudio()) && props.m.durationMs != null}>
-        <span class={mediaBadgeVariants()}>{formatDuration(props.m.durationMs!)}</span>
+      <Show when={!unavailable() && props.text?.duration.value}>
+        <span class={mediaBadgeVariants()}>{props.renderText(props.text?.duration)}</span>
       </Show>
-      <Show when={!unavailable() && props.m.art}>
-        <span class={mediaBadgeVariants()}>AI</span>
+      <Show when={!unavailable() && props.text?.art.value}>
+        <span class={mediaBadgeVariants()}>{props.renderText(props.text?.art)}</span>
       </Show>
       <Show when={!unavailable() && searchItems().length > 0}>
         <div class={mediaSearchVariants()}>
@@ -172,19 +158,13 @@ export function MediaBox(props: { m: MediaInfo; post: Post; onOpen: (m: MediaInf
             unbanMedia()
           }}
         >
-          ↺
+          {props.renderText(props.text?.unban)}
         </button>
       </Show>
       <Show when={!unavailable()}>
         <div class={mediaInfoVariants()}>
-          <span>
-            {formatMime(props.m.mime)}
-            {isAudio() || isDocument() ? '' : ` ${props.m.width}x${props.m.height}`}
-          </span>
-          <span>
-            {formatSize(props.m.size)}
-            {props.m.durationMs != null ? ` ${formatDuration(props.m.durationMs)}` : ''}
-          </span>
+          <span>{props.renderText(props.text?.format)}</span>
+          <span>{props.renderText(props.text?.size)}</span>
         </div>
       </Show>
     </a>

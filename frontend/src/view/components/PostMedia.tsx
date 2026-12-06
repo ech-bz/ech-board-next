@@ -1,5 +1,6 @@
 import { cva } from 'class-variance-authority'
-import { For, Show } from 'solid-js'
+import { For, Show, type JSX } from 'solid-js'
+import type { PostMediaText, PostTextSpan } from '../../model/content/postText'
 import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
 import { createMediaStrip } from '../interactions/mediaStrip'
@@ -17,7 +18,12 @@ const mediaRowVariants = cva('flex select-none items-center gap-1 overflow-x-aut
 const mediaTrackVariants = cva('mt-1.5 h-1 w-full overflow-hidden rounded-sm bg-chip')
 const mediaThumbVariants = cva('relative h-1 rounded-sm bg-toggle-track transition-colors duration-150 hover:bg-track before:absolute before:-inset-y-1 before:inset-x-0 before:content-[""]')
 
-export function PostMedia(props: { post: Post; onOpen: (media: MediaInfo, rect?: SourceRect) => void }) {
+export function PostMedia(props: {
+  post: Post
+  text: readonly PostMediaText[]
+  renderText: (span: PostTextSpan | undefined) => JSX.Element
+  onOpen: (media: MediaInfo, rect?: SourceRect) => void
+}) {
   const { setMediaEl, mediaDragging, mediaMask, mediaThumbGeom, onMediaPointerDown, onMediaPointerMove, onMediaPointerUp, onThumbPointerDown, onThumbPointerMove, onThumbPointerUp } = createMediaStrip()
   return (
     <div class={mediaWrapVariants()}>
@@ -31,7 +37,9 @@ export function PostMedia(props: { post: Post; onOpen: (media: MediaInfo, rect?:
         onPointerUp={onMediaPointerUp}
         onPointerCancel={onMediaPointerUp}
       >
-        <For each={props.post.media}>{(item) => <MediaBox m={item} post={props.post} onOpen={props.onOpen} />}</For>
+        <For each={props.post.media}>{(item, index) => (
+          <MediaBox m={item} post={props.post} text={props.text[index()]} renderText={props.renderText} onOpen={props.onOpen} />
+        )}</For>
       </div>
       <Show when={mediaThumbGeom()}>
         {(geom) => (

@@ -1,8 +1,9 @@
 import { blake2b } from '@noble/hashes/blake2'
+import { parsePublicBbCode } from '../content/bbcode'
 
 import { fromHex, toHex } from '../content/hex'
 import { postMedia } from '../content/media'
-import { partsToPlainText } from '../content/posts'
+import { partsToPlainText, postLineCount } from '../content/posts'
 import { reactionUrl } from '../content/reactions'
 import type { MediaInfo } from '../entities/media'
 import type { Post } from '../entities/post'
@@ -59,6 +60,11 @@ export function postFields(model: ForumState, root: string, id: string) {
       const bytes = scope().contents[toHex(hash)]
       return bytes ? new TextDecoder().decode(bytes) || null : null
     },
+    aiParts: () => {
+      const text = post().aiText
+      return text ? parsePublicBbCode(text) : EMPTY_PARTS
+    },
+    lineCount: () => postLineCount(post().parts ?? EMPTY_PARTS, model.preferences.expandFolds) + (post().aiText?.split('\n').length ?? 0),
     refs: () => {
       const items = model.references[referenceKey(root, numberKey(post().board, post().number))]?.items ?? []
       if (model.preferences.showDeleted) return items

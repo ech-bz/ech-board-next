@@ -1,10 +1,10 @@
 import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createMemo, createResource, createSignal, For, Show } from 'solid-js'
-import { finalizeParts, parseBbCode } from '../../controller/content/bbcode'
-import { postLineCount } from '../../model/content/posts'
+import { createMemo, createSignal, For, Show } from 'solid-js'
+import type { PostText, PostTextSpan } from '../../model/content/postText'
 import type { Post } from '../../model/entities/post'
 import { referenceKey } from '../../model/selectors/forum'
+import type { ThreadSearchMatch } from '../../model/selectors/queries'
 import { resourceKey } from '../../model/state/resources'
 import { useForumController, useForumModel, useForumQueries, usePostModel, useStaticInfo } from '../bindings/forum'
 import { useComposerBridge } from '../composerBridge'
@@ -22,7 +22,7 @@ import { useRoutes } from '../route'
 import { useGallery } from './Gallery/useGallery'
 import { useIsMobile } from './Gallery/useIsMobile'
 import { IncrementalList } from './IncrementalList'
-import { PostContent } from './PostContent'
+import { PostContent, renderHighlightedText } from './PostContent'
 import { PostMedia } from './PostMedia'
 import { PostMenu } from './PostMenu'
 import { PostRefLink } from './preview/PostRefLink'
@@ -87,6 +87,9 @@ interface PostBodyProps {
   onEdit?: (id: string) => void
   menu?: boolean
   expansion?: { expanded: boolean; toggle: () => void }
+  searchText?: PostText
+  searchMatches?: readonly ThreadSearchMatch[]
+  activeMatch?: ThreadSearchMatch
 }
 
 export function PostBody(props: PostBodyProps) {
@@ -106,7 +109,7 @@ function PostCard(props: PostBodyProps) {
   const read = useForumQueries()
   const staticInfo = useStaticInfo()
   const nav = useNav()
-  const { t, months, expandFolds } = useI18n()
+  const { postTextLocale } = useI18n()
   const { reportError } = useErrors()
   const { openMedia } = useGallery(() => props.ctx.forumId)
   const selection = usePostSelection()
@@ -114,7 +117,20 @@ function PostCard(props: PostBodyProps) {
   const mobile = useIsMobile()
   const reactBusy = () => props.post.reactionPending || (model.operations.reacting[resourceKey(props.ctx.forumId, props.post.id)] ?? false)
   const [localExpanded, setLocalExpanded] = createSignal(false)
-  const expanded = () => props.expansion?.expanded ?? localExpanded()
+  const manuallyExpanded = () => props.expansion?.expanded ?? localExpanded()
+  const context = createMemo(() => read.postRefContext(props.ctx.forumId, props.post, postTextLocale()))
+  const text = createMemo(() => props.searchText ?? read.textOfPost(props.post, postTextLocale(), manuallyExpanded()))
+  const renderText = (span: PostTextSpan | undefined, from = 0, to?: number) => {
+    if (!span) return ''
+    const value = from || to !== undefined ? span.value.slice(from, to) : span.value
+    return props.searchMatches ? renderHighlightedText(value, span.start + from, props.searchMatches, () => props.activeMatch) : value
+  }
+  const searchExpandsPost = () => {
+    const match = props.activeMatch
+    if (!match) return false
+    const { body, aiLabel, ai } = text()
+    return [body, aiLabel, ai].some(({ value, start }) => value && match.end > start && match.start < start + value.length)
+  }
   const toggleExpanded = () => {
     if (props.expansion) props.expansion.toggle()
     else setLocalExpanded(!localExpanded())
@@ -138,21 +154,7 @@ function PostCard(props: PostBodyProps) {
     e.preventDefault()
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
-  const lineCount = createMemo(() => postLineCount(props.post.parts ?? [], expandFolds()) + (props.post.aiText?.split('\n').length ?? 0))
-  const [aiParts] = createResource(() => !props.post.locallyHidden && props.post.aiText, async (text) => finalizeParts(await parseBbCode(text), null))
-  const long = () => lineCount() > 15
-  const hiddenLabel = () => {
-    const reason = props.post.hideRuleName
-    return reason ? `${t('post.hidden')} (${reason})` : t('post.hidden')
-  }
   const hasBody = () => props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
-  const fullTime = () => {
-    if (!props.post.createdAt) return ''
-    const d = new Date(props.post.createdAt)
-    const pad = (n: number) => n.toString().padStart(2, '0')
-    return `${pad(d.getDate())} ${months()[d.getMonth()]} ${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  }
-  const hasPost = (id: string) => read.containsPost(props.ctx.forumId, props.post.threadId, id)
 
   const react = async (hex: string) => {
     const rec = props.post
@@ -197,51 +199,46 @@ function PostCard(props: PostBodyProps) {
             <Show when={props.post.role}>
               {(role) => (
                 <span class={'whitespace-nowrap'} style={{ color: ROLE_STYLE[role()!].color, 'font-weight': ROLE_STYLE[role()!].bold ? 700 : 400 }}>
-                  {ROLE_STYLE[role()!].text}
+                  {renderText(text().role)}
                 </span>
               )}
             </Show>
             <span>
-              {props.post.name ?? t('post.anon')}
-              <Show when={props.post.tripText}>
-                {(trip) => (
-                  <span class={'whitespace-nowrap text-success'}>
-                    {props.post.tripSecured ? '!!' : '!'}
-                    {trip()}
-                  </span>
-                )}
+              {renderText(text().name)}
+            <Show when={text().trip.value}>
+              <span class={'whitespace-nowrap text-success'}>{renderText(text().trip)}</span>
               </Show>
             </span>
             <Show when={props.post.flagUrl}>{(url) => <img class={'h-3.5 w-auto flex-none rounded-xs'} src={url()} alt="" />}</Show>
-            <span class={'whitespace-nowrap'}>{fullTime()}</span>
+            <span class={'whitespace-nowrap'}>{renderText(text().time)}</span>
           </Show>
-          <Show when={link(props.post.number)} fallback={<span class={'whitespace-nowrap text-postnum'}>№{props.post.number}</span>}>
+          <Show when={link(props.post.number)} fallback={<span class={'whitespace-nowrap text-postnum'}>{renderText(text().number)}</span>}>
             {(href) => (
               <Show
                 when={props.boardPage}
                 fallback={
                   <span class={'whitespace-nowrap text-postnum'}>
                     <a class={'post-num bg-transparent p-0 cursor-pointer whitespace-nowrap text-postnum [font:inherit]'} href={href()} ref={(element) => { element.setAttribute("noscroll", "true"); element.setAttribute("link", "") }} classList={{ active: linkState(href()).active, inactive: !linkState(href()).active }} aria-current={linkState(href()).exact ? "page" : undefined} onClick={(e) => gotoPost(e, props.post.number)}>
-                      №
+                      {renderText(text().number, 0, 1)}
                     </a>
                     <button type="button" class={'post-num bg-transparent p-0 cursor-pointer whitespace-nowrap text-postnum [font:inherit]'} onClick={insertNo}>
-                      {props.post.number}
+                      {renderText(text().number, 1)}
                     </button>
                   </span>
                 }
               >
                 <a class={'post-num bg-transparent p-0 cursor-pointer whitespace-nowrap text-postnum [font:inherit]'} href={href()} ref={(element) => { element.setAttribute("noscroll", "true"); element.setAttribute("link", "") }} classList={{ active: linkState(href()).active, inactive: !linkState(href()).active }} aria-current={linkState(href()).exact ? "page" : undefined} onClick={(e) => gotoPost(e, props.post.number)}>
-                  №{props.post.number}
+                  {renderText(text().number)}
                 </a>
               </Show>
             )}
           </Show>
-          <Show when={!props.post.locallyHidden} fallback={<span class={'min-w-0 break-words font-normal text-secondary'}>{hiddenLabel()}</span>}>
+          <Show when={!props.post.locallyHidden} fallback={<span class={'min-w-0 break-words font-normal text-secondary'}>{renderText(text().status)}</span>}>
             <Show when={!props.post.hidden && props.post.relNum !== null}>
-              <span class={'text-quote'}>{props.post.relNum}</span>
+              <span class={'text-quote'}>{renderText(text().status)}</span>
             </Show>
             <Show when={props.post.hidden}>
-              <span class={'text-xs font-semibold uppercase tracking-wide text-danger'}>{t('post.deleted')}</span>
+              <span class={'text-xs font-semibold uppercase tracking-wide text-danger'}>{renderText(text().status)}</span>
             </Show>
             <Show when={props.post.op && props.threadBroom}>
               <BroomIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-[#ff6600]'} />
@@ -265,63 +262,64 @@ function PostCard(props: PostBodyProps) {
       </div>
       <Show when={!props.post.locallyHidden}>
         <Show when={props.post.media.length > 0}>
-          <PostMedia post={props.post} onOpen={openMedia} />
+          <PostMedia post={props.post} text={text().media} renderText={renderText} onOpen={openMedia} />
         </Show>
-        <div class={postTextVariants({ state: long() && !expanded() ? 'collapsed' : 'expanded' })}>
-          <Show when={props.post.parts} fallback={<span>{props.post.plain}</span>}>
+        <div class={postTextVariants({ state: text().expand.value && !manuallyExpanded() && !searchExpandsPost() ? 'collapsed' : 'expanded' })}>
+          <Show when={props.post.parts} fallback={
+            <span>{renderText({ value: props.post.plain, start: text().body.start })}</span>
+          }>
             {(parts) => (
               <PostContent
                 parts={parts()}
                 author={props.post.author}
-                hasPost={hasPost}
+                threadId={props.post.threadId}
                 relayUrl={props.ctx.relayUrl}
                 forumId={props.ctx.forumId}
                 slug={props.post.board}
                 threadNum={props.threadNum}
+                refContext={context()}
+                offset={text().body.start}
+                searchMatches={props.searchMatches}
+                activeMatch={props.activeMatch}
               />
             )}
           </Show>
-          <Show when={props.post.aiText}>
-            {(text) => (
-              <div class={aiBlockVariants()}>
-                <span class={'text-quote font-semibold'}>{'AI: '}</span>
-                <Show when={aiParts()} fallback={text()}>
-                  {(parts) => (
-                    <PostContent
-                      parts={parts()}
-                      author={props.post.author}
-                      hasPost={hasPost}
-                      relayUrl={props.ctx.relayUrl}
-                      forumId={props.ctx.forumId}
-                      slug={props.post.board}
-                      threadNum={props.threadNum}
-                    />
-                  )}
-                </Show>
-              </div>
-            )}
+          <Show when={text().aiLabel.value}>
+            <div class={aiBlockVariants()}>
+              <span class={'text-quote font-semibold'}>{renderText(text().aiLabel)}{' '}</span>
+              <PostContent
+                parts={props.post.aiParts}
+                author={props.post.author}
+                threadId={props.post.threadId}
+                relayUrl={props.ctx.relayUrl}
+                forumId={props.ctx.forumId}
+                slug={props.post.board}
+                threadNum={props.threadNum}
+                refContext={context()}
+                offset={text().ai.start}
+                searchMatches={props.searchMatches}
+                activeMatch={props.activeMatch}
+              />
+            </div>
           </Show>
         </div>
-        <Show when={long()}>
+        <Show when={text().expand.value && !searchExpandsPost()}>
           <div class={'mt-2 text-center'}>
             <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={toggleExpanded}>
-              {expanded() ? t('post.collapse') : t('post.expand', { n: lineCount() })}
+              {renderText(text().expand)}
             </button>
           </div>
         </Show>
-        <Show when={props.post.postcount !== null}>
-          <div class={'mt-5 text-secondary italic'}>{t('post.postcount', {
-            n: props.post.postcount?.toString() ?? '',
-            threads: props.post.threadcount?.toString() ?? '',
-          })}</div>
+        <Show when={text().counts.value}>
+          <div class={'mt-5 text-secondary italic'}>{renderText(text().counts)}</div>
         </Show>
-        <Show when={props.post.bannedScopes.length > 0}>
-          <div class={'mt-5 text-warn italic'}>{t('post.authorBanned')}</div>
+        <Show when={text().banned.value}>
+          <div class={'mt-5 text-warn italic'}>{renderText(text().banned)}</div>
         </Show>
         <Show when={props.post.reactions.length > 0}>
           <div class={'mt-2 flex flex-wrap items-center gap-1.5'}>
             <For each={props.post.reactions}>
-              {(item) => (
+              {(item, index) => (
                 <button
                   type="button"
                   disabled={reactBusy()}
@@ -329,7 +327,7 @@ function PostCard(props: PostBodyProps) {
                   class={reactionVariants({ active: item.hex === props.post.myReaction })}
                 >
                   <img src={item.url} alt="" class={'size-5'} />
-                  {item.count}
+                  {renderText(text().reactions[index()])}
                 </button>
               )}
             </For>
@@ -350,13 +348,13 @@ function PostCard(props: PostBodyProps) {
         <Show when={props.post.refs.length > 0}>
           <div class={'mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary'}>
             <IncrementalList each={props.post.refs} revision={props.post.refsRevision} key={(ref) => referenceKey(ref.forumId ?? props.ctx.forumId, ref.postId)}>
-              {(ref) => (
-                <Show when={ref().board && ref().threadNumber !== undefined ? threadPath(ref().forumId ?? props.ctx.forumId, ref().board!, ref().threadNumber!, ref().number) : link(ref().number)} fallback={<span class={'cursor-pointer text-accent'}>{`>>${ref().number}`}</span>}>
+              {(ref, index) => (
+                <Show when={ref().board && ref().threadNumber !== undefined ? threadPath(ref().forumId ?? props.ctx.forumId, ref().board!, ref().threadNumber!, ref().number) : link(ref().number)} fallback={<span class={'cursor-pointer text-accent'}>{renderText(text().refs[index()])}</span>}>
                   {(href) => (
                     <PostRefLink
                       class={'cursor-pointer text-accent'}
                       href={href()}
-                      label={`>>${ref().number}`}
+                      label={renderText(text().refs[index()])}
                       target={{ board: ref().board, number: ref().number, forumId: ref().forumId ?? props.ctx.forumId }}
                       onClick={(e) => {
                         if (ref().board && ref().threadNumber !== undefined) {
@@ -387,6 +385,9 @@ export function Post(props: {
   threadNum?: number
   onEdit?: (id: string) => void
   expansion: NonNullable<PostBodyProps['expansion']>
+  searchText?: PostText
+  searchMatches?: readonly ThreadSearchMatch[]
+  activeMatch?: ThreadSearchMatch
 }) {
   const read = useForumQueries()
   const post = usePostModel(props.id)
@@ -404,6 +405,9 @@ export function Post(props: {
               threadNum={props.threadNum}
               onEdit={props.onEdit}
               expansion={props.expansion}
+              searchText={props.searchText}
+              searchMatches={props.searchMatches}
+              activeMatch={props.activeMatch}
             />
           )}
         </Show>

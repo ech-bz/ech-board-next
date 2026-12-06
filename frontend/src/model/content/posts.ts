@@ -1,13 +1,20 @@
 import { toHex } from './hex';
 import type { PostPart as PostPartInput } from './postPart';
 
+export const SECRET_PLACEHOLDER = '[secret]'
+
+type ReplyTarget = Extract<PostPartInput, { ReplyTo: unknown }>['ReplyTo']
+
 export interface RefContext {
   forumId: string
   board: string
   forumHost?: (forum: string) => string | null
+  secretPlaceholder?: string
+  secretParts?: (secret: Extract<PostPartInput, { Secret: unknown }>['Secret']) => PostPartInput[] | null
+  replySuffix?: (reply: ReplyTarget) => string
 }
 
-export function replyLabel(reply: { forum: Uint8Array; board: string; post: number }, ctx?: RefContext): string {
+export function replyLabel(reply: ReplyTarget, ctx?: RefContext): string {
   const forum = toHex(reply.forum).replace(/^0x/, '')
   if (ctx && forum === ctx.forumId) {
     return reply.board === ctx.board ? String(reply.post) : `/${reply.board}/${reply.post}`
@@ -18,7 +25,7 @@ export function replyLabel(reply: { forum: Uint8Array; board: string; post: numb
 
 export function partsToPlainText(parts: PostPartInput[], foldsExpanded: boolean, ctx?: RefContext): string {
   let out = ''
-  for (const p of parts) out += partText(p, foldsExpanded, ctx)
+  for (const p of parts) out += postPartText(p, foldsExpanded, ctx)
   return out
 }
 
@@ -26,7 +33,7 @@ export function postLineCount(parts: PostPartInput[], foldsExpanded: boolean): n
   return partsToPlainText(parts, foldsExpanded).split('\n').length
 }
 
-function partText(p: PostPartInput, foldsExpanded: boolean, ctx?: RefContext): string {
+export function postPartText(p: PostPartInput, foldsExpanded: boolean, ctx?: RefContext): string {
   if ('Plain' in p) return p.Plain
   if ('Bold' in p) return partsToPlainText(p.Bold, foldsExpanded, ctx)
   if ('Italic' in p) return partsToPlainText(p.Italic, foldsExpanded, ctx)
@@ -39,8 +46,11 @@ function partText(p: PostPartInput, foldsExpanded: boolean, ctx?: RefContext): s
   if ('Sub' in p) return partsToPlainText(p.Sub, foldsExpanded, ctx)
   if ('Link' in p) return partsToPlainText(p.Link.children, foldsExpanded, ctx)
   if ('Fold' in p) return foldsExpanded ? `${p.Fold.title}\n${partsToPlainText(p.Fold.children, foldsExpanded, ctx)}` : p.Fold.title
-  if ('ReplyTo' in p) return `>>${replyLabel(p.ReplyTo, ctx)}`
-  if ('Secret' in p) return '[secret]'
+  if ('ReplyTo' in p) return `>>${replyLabel(p.ReplyTo, ctx)}${ctx?.replySuffix?.(p.ReplyTo) ?? ''}`
+  if ('Secret' in p) {
+    const parts = ctx?.secretParts?.(p.Secret)
+    return parts ? partsToPlainText(parts, foldsExpanded, ctx) : ctx?.secretPlaceholder ?? SECRET_PLACEHOLDER
+  }
   return ''
 }
 

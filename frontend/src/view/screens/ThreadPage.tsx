@@ -10,11 +10,14 @@ import { PageHeader } from '../components/PageHeader'
 import { Post } from '../components/Post'
 import { PostComposer } from '../components/PostComposer/PostComposer'
 import { ThreadNavDown, ThreadNavUp } from '../components/ThreadNav'
+import { ThreadSearch } from '../components/ThreadSearch'
+import { scrollToThreadMatch } from '../effects/scroll'
 import { createThreadScroll } from '../effects/threadScroll'
 import { createThreadWindow } from '../effects/threadWindow'
 import { createThreadUnread } from '../effects/unread'
 import { useEntityActions } from '../entityActions'
 import { useI18n } from '../i18n'
+import { createThreadSearch } from '../interactions/threadSearch'
 import { useNav } from '../nav'
 import { PostSelectionProvider } from '../postSelection/PostSelectionProvider'
 import { ThreadSelectionMenu } from '../postSelection/ThreadSelectionMenu'
@@ -79,9 +82,11 @@ function ThreadBody(props: {
   const [expanded, setExpanded] = createStore<Record<string, true | undefined>>({})
   const scroll = createThreadScroll(
     () => posts().length, read.resyncSeq, () => location.hash, scroller, postColumn,
-    (number) => {
+    (number, search) => {
       const id = read.postId(props.slug, number, props.forumId)
-      if (id) postWindow.jumpTo(id)
+      if (!id || search && scrollToThreadMatch(scroller(), number, postWindow.measureRow)) return
+      postWindow.jumpTo(id)
+      if (search) scrollToThreadMatch(scroller(), number, postWindow.measureRow)
     },
     () => postWindow.update(),
   )
@@ -98,6 +103,10 @@ function ThreadBody(props: {
     scroller,
     postColumn,
   )
+  const search = createThreadSearch((id) => {
+    const post = read.get(id)
+    if (post) scroll.post(post.number, true)
+  }, scroller, (id) => !!expanded[id])
 
   return (
     <section class={screenVariants()}>
@@ -107,9 +116,24 @@ function ThreadBody(props: {
         onBack={back}
         trailing={
           <Show when={page()}>
-            <ThreadSelectionMenu items={props.threadMenu()} variant="glass" class={menuTriggerVariants()} />
+            <ThreadSelectionMenu
+              items={[{ label: t('thread.search'), onClick: search.show }, ...props.threadMenu()]}
+              variant="glass"
+              class={menuTriggerVariants()}
+            />
           </Show>
         }
+        details={search.open() ? (
+          <ThreadSearch
+            query={search.query()}
+            index={search.index()}
+            count={search.count()}
+            inputRef={search.setInput}
+            onChange={search.change}
+            onStep={search.step}
+            onClose={() => search.close()}
+          />
+        ) : undefined}
         below={
           <Show when={!scroll.atTop()}>
             <ThreadNavUp onClick={scroll.up} />
@@ -134,6 +158,9 @@ function ThreadBody(props: {
                   slug={props.slug}
                   threadNum={props.threadNum}
                   onEdit={props.onEdit}
+                  searchText={search.textOf(id())}
+                  searchMatches={search.matchesOf(id())}
+                  activeMatch={search.match()?.postId === id() ? search.match() : undefined}
                   expansion={{
                     get expanded() { return !!expanded[id()] },
                     toggle: () => setExpanded(id(), expanded[id()] ? undefined : true),

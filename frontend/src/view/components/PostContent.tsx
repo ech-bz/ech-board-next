@@ -2,10 +2,9 @@ import { cva } from 'class-variance-authority'
 import { createMemo, type JSX } from 'solid-js'
 import { toHex } from '../../model/content/hex'
 import type { PostPart as PostPartInput } from '../../model/content/postPart'
-import { replyLabel } from '../../model/content/posts'
-import { forumKey } from '../../model/selectors/forum'
-import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
-import { useI18n } from '../i18n'
+import { postPartText, type RefContext } from '../../model/content/posts'
+import type { ThreadSearchMatch } from '../../model/selectors/queries'
+import { useForumController, useForumQueries } from '../bindings/forum'
 
 import { useNav } from '../nav'
 import { useRoutes, type Route } from '../route'
@@ -25,32 +24,42 @@ function isExternal(url: string): boolean {
   }
 }
 
-function renderLinks(text: string, out: JSX.Element[]) {
+type RenderText = (text: string, offset?: number) => JSX.Element
+
+function advance(offset: number | undefined, length: number) {
+  return offset === undefined ? undefined : offset + length
+}
+
+function renderLinks(text: string, out: JSX.Element[], render: RenderText, offset?: number) {
   let last = 0
   URL_RE.lastIndex = 0
   for (let m = URL_RE.exec(text); m !== null; m = URL_RE.exec(text)) {
     const url = m[0].replace(URL_TRAIL, '')
     const suffix = m[0].slice(url.length)
-    if (m.index > last) out.push(text.slice(last, m.index))
+    if (m.index > last) out.push(render(text.slice(last, m.index), advance(offset, last)))
+    const label = render(url, advance(offset, m.index))
     out.push(
       <a href={url} {...(isExternal(url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-        {url}
+        {label}
       </a>,
     )
-    if (suffix) out.push(suffix)
+    if (suffix) out.push(render(suffix, advance(offset, m.index + url.length)))
     last = m.index + m[0].length
   }
-  if (last < text.length) out.push(text.slice(last))
+  if (last < text.length) out.push(render(text.slice(last), advance(offset, last)))
 }
 
 const COMMANDS = new Set(['@art', '@ai'])
 const SEPARATORS_RE = /([ \t\n\r\f\v]+)/
 
-function renderTextWithLinks(text: string): JSX.Element[] {
+function renderTextWithLinks(text: string, render: RenderText, offset?: number): JSX.Element[] {
   const out: JSX.Element[] = []
   for (const chunk of text.split(SEPARATORS_RE)) {
-    if (COMMANDS.has(chunk)) out.push(<span class={'text-quote'}>{chunk}</span>)
-    else renderLinks(chunk, out)
+    if (COMMANDS.has(chunk)) {
+      const label = render(chunk, offset)
+      out.push(<span class={'text-quote'}>{label}</span>)
+    } else renderLinks(chunk, out, render, offset)
+    offset = advance(offset, chunk.length)
   }
   return out
 }
@@ -84,11 +93,11 @@ interface RenderOpts {
   postId: ReturnType<typeof useForumQueries>['postId']
   threadPath: ReturnType<typeof useRoutes>['threadPath']
   resolveRelayUrl: (root: string) => string | null
-  forumHost: (forum: string) => string | null
+  refContext: RefContext
+  renderText: RenderText
+  activeMatch: () => ThreadSearchMatch | undefined
   author: string | null
   hasPost: (id: string) => boolean
-  mineOf: (id: string, root: string) => boolean
-  t: ReturnType<typeof useI18n>['t']
   relayUrl: string
   navigate: (route: Route) => void
   forumIdHex: string
@@ -106,14 +115,15 @@ interface RenderResult {
   line: LineState
 }
 
-type RenderNested = (parts: PostPartInput[], line: LineState) => RenderResult
+type RenderNested = (parts: PostPartInput[], line: LineState, offset?: number) => RenderResult
 
-function nest(children: PostPartInput[], line: LineState, opts: RenderOpts, renderNested: RenderNested, element: (nodes: JSX.Element[]) => JSX.Element): RenderResult {
-  const inner = renderParts(children, opts, renderNested, line)
+function nest(children: PostPartInput[], line: LineState, renderNested: RenderNested, offset: number | undefined, element: (nodes: JSX.Element[]) => JSX.Element): RenderResult {
+  const inner = renderNested(children, line, offset)
   return { nodes: [element(inner.nodes)], line: inner.line }
 }
 
-function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNested, line: LineState): RenderResult {
+function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNested, line: LineState, offset?: number): RenderResult {
+  const render = opts.renderText
   if ('Plain' in p) {
     let quote = line.quote
     let start = line.start
@@ -121,42 +131,57 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
     p.Plain.split('\n').forEach((text, index) => {
       if (index > 0) {
         nodes.push('\n')
+        offset = advance(offset, 1)
         quote = false
         start = true
       }
       if (start) quote = text.startsWith('>') && !isReplyRefLine(text)
       if (text.length > 0) start = false
-      nodes.push(quote && text.length > 0 ? <span class={'text-quote'}>{renderTextWithLinks(text)}</span> : renderTextWithLinks(text))
+      const content = renderTextWithLinks(text, render, offset)
+      nodes.push(quote && text.length > 0 ? <span class={'text-quote'}>{content}</span> : content)
+      offset = advance(offset, text.length)
     })
     return { nodes: [<span>{nodes}</span>], line: { quote, start } }
   }
-  if ('Bold' in p) return nest(p.Bold, line, opts, renderNested, (nodes) => <b>{nodes}</b>)
-  if ('Italic' in p) return nest(p.Italic, line, opts, renderNested, (nodes) => <i>{nodes}</i>)
+  if ('Bold' in p) return nest(p.Bold, line, renderNested, offset, (nodes) => <b>{nodes}</b>)
+  if ('Italic' in p) return nest(p.Italic, line, renderNested, offset, (nodes) => <i>{nodes}</i>)
   if ('Code' in p) {
-    const element = <pre class={'inline whitespace-pre-wrap break-words rounded-sm bg-panel2 px-1.5 py-0.5 font-mono'}>{p.Code.replace(/^\n+/, '').replace(/\n+$/, '')}</pre>
+    const leading = p.Code.match(/^\n+/)?.[0].length ?? 0
+    const content = render(p.Code.slice(leading).replace(/\n+$/, ''), advance(offset, leading))
+    const element = <pre class={'inline whitespace-pre-wrap break-words rounded-sm bg-panel2 px-1.5 py-0.5 font-mono'}>{content}</pre>
     return { nodes: [line.quote ? <span class={'text-quote'}>{element}</span> : element], line: { quote: line.quote, start: false } }
   }
-  if ('Underline' in p) return nest(p.Underline, line, opts, renderNested, (nodes) => <u>{nodes}</u>)
-  if ('Overline' in p) return nest(p.Overline, line, opts, renderNested, (nodes) => <span class={'overline'}>{nodes}</span>)
-  if ('Spoiler' in p) return nest(p.Spoiler, line, opts, renderNested, (nodes) => <span class={'post-spoiler'}>{nodes}</span>)
-  if ('Strike' in p) return nest(p.Strike, line, opts, renderNested, (nodes) => <s>{nodes}</s>)
-  if ('Sup' in p) return nest(p.Sup, line, opts, renderNested, (nodes) => <sup>{nodes}</sup>)
-  if ('Sub' in p) return nest(p.Sub, line, opts, renderNested, (nodes) => <sub>{nodes}</sub>)
+  if ('Underline' in p) return nest(p.Underline, line, renderNested, offset, (nodes) => <u>{nodes}</u>)
+  if ('Overline' in p) return nest(p.Overline, line, renderNested, offset, (nodes) => <span class={'overline'}>{nodes}</span>)
+  if ('Spoiler' in p) return nest(p.Spoiler, line, renderNested, offset, (nodes) => <span class={'post-spoiler'}>{nodes}</span>)
+  if ('Strike' in p) return nest(p.Strike, line, renderNested, offset, (nodes) => <s>{nodes}</s>)
+  if ('Sup' in p) return nest(p.Sup, line, renderNested, offset, (nodes) => <sup>{nodes}</sup>)
+  if ('Sub' in p) return nest(p.Sub, line, renderNested, offset, (nodes) => <sub>{nodes}</sub>)
   if ('Fold' in p) {
-    return { nodes: [<Fold title={p.Fold.title}>{renderParts(trimFoldEdges(p.Fold.children), opts, renderNested, { quote: false, start: true }).nodes}</Fold>], line: { quote: false, start: true } }
+    const first = p.Fold.children[0]
+    const leading = first && 'Plain' in first ? first.Plain.match(/^\n+/)?.[0].length ?? 0 : 0
+    const start = advance(offset, p.Fold.title.length + 1 + leading)
+    const end = offset === undefined ? undefined : offset + postPartText(p, true, opts.refContext).length
+    const reveal = () => {
+      if (start === undefined || end === undefined) return false
+      const active = opts.activeMatch()
+      return !!active && active.end > start && active.start < end
+    }
+    return {
+      nodes: [
+        <Fold title={p.Fold.title} titleContent={render(p.Fold.title, offset)} reveal={reveal()}>
+          {renderNested(trimFoldEdges(p.Fold.children), { quote: false, start: true }, start).nodes}
+        </Fold>,
+      ],
+      line: { quote: false, start: true },
+    }
   }
   if ('ReplyTo' in p) {
     const num = p.ReplyTo.post
     const targetForumId = toHex(p.ReplyTo.forum).replace(/^0x/, '')
     const quotedId = () => opts.postId(p.ReplyTo.board, num, targetForumId)
-    const mine = () => {
-      const id = quotedId()
-      return !!id && opts.hasPost(id) && opts.mineOf(id, targetForumId)
-    }
-    const label = () => {
-      const text = `>>${replyLabel(p.ReplyTo, { forumId: opts.forumIdHex, board: opts.slug, forumHost: opts.forumHost })}`
-      return mine() ? `${text} ${opts.t('post.you')}` : text
-    }
+    const mine = () => !!opts.refContext.replySuffix?.(p.ReplyTo)
+    const label = () => render(postPartText(p, true, opts.refContext), offset)
     const localHref = () => {
       if (targetForumId !== opts.forumIdHex || p.ReplyTo.board !== opts.slug) return null
       const postId = opts.postId(p.ReplyTo.board, num, targetForumId)
@@ -205,7 +230,9 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
         author={opts.author}
         forumId={opts.forumIdHex}
         quote={line.quote}
-        renderNested={(parts) => renderNested(parts, { quote: line.quote, start: line.start }).nodes}
+        parts={opts.refContext.secretParts?.(p.Secret) ?? null}
+        placeholder={render(opts.refContext.secretPlaceholder ?? '', offset)}
+        renderNested={(parts) => renderNested(parts, { quote: line.quote, start: line.start }, offset).nodes}
       />
     )
     return { nodes: [element], line: { quote: line.quote, start: false } }
@@ -213,15 +240,15 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
   return { nodes: [], line }
 }
 
-function renderLink(p: Extract<PostPartInput, { Link: unknown }>, opts: RenderOpts, renderNested: RenderNested): JSX.Element {
+function renderLink(p: Extract<PostPartInput, { Link: unknown }>, renderNested: RenderNested, offset?: number): JSX.Element {
   return (
     <a class={'link-card inline-flex h-linkcard w-linkcard cursor-pointer items-center justify-center overflow-hidden break-words rounded-sm bg-panel2 p-1.5 text-center font-semibold text-accent hover:bg-hover'} href={p.Link.url} {...(isExternal(p.Link.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-      {renderNested(p.Link.children, { quote: false, start: true }).nodes}
+      {renderNested(p.Link.children, { quote: false, start: true }, offset).nodes}
     </a>
   )
 }
 
-function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: RenderNested, line: LineState): RenderResult {
+function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: RenderNested, line: LineState, offset?: number): RenderResult {
   const out: JSX.Element[] = []
   let state = line
   let i = 0
@@ -242,14 +269,13 @@ function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: Ren
         out.push('\n')
         state = { quote: false, start: true }
       }
-      out.push(
-        <span class={'inline-flex flex-wrap gap-1.5'}>
-          {parts
-            .slice(i, j)
-            .filter((l): l is Extract<PostPartInput, { Link: unknown }> => 'Link' in l)
-            .map((l) => renderLink(l, opts, renderNested))}
-        </span>,
-      )
+      const links: JSX.Element[] = []
+      for (let k = i; k < j; k++) {
+        const part = parts[k]
+        if ('Link' in part) links.push(renderLink(part, renderNested, offset))
+        if (offset !== undefined) offset += postPartText(part, true, opts.refContext).length
+      }
+      out.push(<span class={'inline-flex flex-wrap gap-1.5'}>{links}</span>)
       state = { quote: state.quote, start: false }
       if (breakAfter) {
         out.push('\n')
@@ -257,39 +283,72 @@ function renderParts(parts: PostPartInput[], opts: RenderOpts, renderNested: Ren
       }
       i = j
     } else {
-      const rendered = renderPart(p, opts, renderNested, state)
+      const rendered = renderPart(p, opts, renderNested, state, offset)
       out.push(rendered.nodes)
       state = rendered.line
+      if (offset !== undefined) offset += postPartText(p, true, opts.refContext).length
       i++
     }
   }
   return { nodes: out, line: state }
 }
 
+export function renderHighlightedText(
+  text: string,
+  offset: number,
+  matches: readonly ThreadSearchMatch[],
+  activeMatch: () => ThreadSearchMatch | undefined,
+): JSX.Element {
+  const end = offset + text.length
+  let first = 0
+  let last = matches.length
+  while (first < last) {
+    const middle = Math.floor((first + last) / 2)
+    if (matches[middle].end <= offset) first = middle + 1
+    else last = middle
+  }
+  if (!text || first === matches.length || matches[first].start >= end) return text
+
+  const nodes: JSX.Element[] = []
+  let cursor = 0
+  for (let index = first; index < matches.length && matches[index].start < end; index++) {
+    const match = matches[index]
+    const start = Math.max(0, match.start - offset)
+    const next = Math.min(text.length, match.end - offset)
+    if (cursor < start) nodes.push(text.slice(cursor, start))
+    nodes.push(
+      <mark class="thread-search-mark" data-search-start={match.start} data-search-active={activeMatch() === match ? '' : undefined}>
+        {text.slice(start, next)}
+      </mark>,
+    )
+    cursor = next
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor))
+  return nodes
+}
+
 export function PostContent(props: {
   parts: PostPartInput[]
   author: string | null
-  hasPost: (id: string) => boolean
+  threadId: string
   relayUrl: string
   forumId: string
   slug: string
   threadNum?: number
+  refContext: RefContext
+  offset: number
+  searchMatches?: readonly ThreadSearchMatch[]
+  activeMatch?: ThreadSearchMatch
 }) {
   const nav = useNav()
   const { threadPath } = useRoutes()
-  const { t } = useI18n()
   const controller = useForumController()
   const read = useForumQueries()
-  const model = useForumModel()
-  const forumHost = (forum: string) => {
-    const entry = model.navigation.forums.find((value) => forumKey(value.forumId) === forum)
-    return entry ? new URL(entry.relayUrl).host : null
-  }
   const inputs = createMemo(
     () => ({
       parts: props.parts,
       author: props.author,
-      hasPost: props.hasPost,
+      threadId: props.threadId,
       relayUrl: props.relayUrl,
       forumId: props.forumId,
       slug: props.slug,
@@ -299,7 +358,7 @@ export function PostContent(props: {
     {
       equals: (a, b) =>
         a.parts === b.parts &&
-        a.hasPost === b.hasPost &&
+        a.threadId === b.threadId &&
         a.author === b.author &&
         a.relayUrl === b.relayUrl &&
         a.forumId === b.forumId &&
@@ -309,24 +368,26 @@ export function PostContent(props: {
   )
   const content = createMemo(() => {
     const current = inputs()
+    const matches = props.searchMatches
+    const activeMatch = () => props.activeMatch
     const opts: RenderOpts = {
       resolvePost: controller.resolvePost,
       postId: read.postId,
       threadPath,
       author: current.author,
       resolveRelayUrl: read.relayUrl,
-      forumHost,
-      hasPost: current.hasPost,
-      mineOf: (id, root) => read.get(id, root)?.mine === true,
-      t,
+      refContext: props.refContext,
+      renderText: (text, offset) => matches && offset !== undefined ? renderHighlightedText(text, offset, matches, activeMatch) : text,
+      activeMatch,
+      hasPost: (id) => read.containsPost(current.forumId, current.threadId, id),
       relayUrl: current.relayUrl,
       navigate: nav.navigate,
       forumIdHex: current.forumId,
       slug: current.slug,
       threadNum: current.threadNum,
     }
-    const renderNested: RenderNested = (parts, line) => renderParts(parts, opts, renderNested, line)
-    return renderParts(current.parts, opts, renderNested, { quote: false, start: true }).nodes
+    const renderNested: RenderNested = (parts, line, offset) => renderParts(parts, opts, renderNested, line, offset)
+    return renderNested(current.parts, { quote: false, start: true }, matches?.length ? props.offset : undefined).nodes
   })
   return <>{content()}</>
 }

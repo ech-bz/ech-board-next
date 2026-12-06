@@ -18,6 +18,8 @@ export function SecretSpan(props: {
   forumId: string
   author: string | null
   quote?: boolean
+  parts: PostPart[] | null
+  placeholder: JSX.Element
   renderNested: (parts: PostPart[]) => JSX.Element
 }) {
   const { t } = useI18n()
@@ -31,7 +33,7 @@ export function SecretSpan(props: {
     if (state()?.error) reportError(t('post.secretDecryptFailed'))
   }
   return (
-    <Show when={state()?.parts} fallback={<span class={secretSpanVariants({ quote: !!props.quote })} onClick={() => void reveal()}>{`[${t('post.secret')}]`}</span>}>
+    <Show when={props.parts} fallback={<span class={secretSpanVariants({ quote: !!props.quote })} onClick={() => void reveal()}>{props.placeholder}</span>}>
       {(parts) => props.renderNested(parts())}
     </Show>
   )

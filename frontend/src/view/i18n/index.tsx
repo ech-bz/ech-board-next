@@ -1,10 +1,12 @@
-import { createContext, createEffect, useContext, type Accessor, type JSX } from 'solid-js'
+import { createContext, createEffect, createMemo, useContext, type Accessor, type JSX } from 'solid-js'
+import type { PostTextLocale } from '../../model/content/postText'
 import { en } from './en'
 import type { Dict, MessageKey } from './ru'
 import { ru } from './ru'
 
 import { APPEARANCES, type Lang, type Theme } from '../../model/state/preferences'
 import { useForumController, useForumModel } from '../bindings/forum'
+import { ROLE_STYLE } from '../roleStyles'
 export { APPEARANCES, type Lang, type Theme } from '../../model/state/preferences'
 
 const dicts: Record<Lang, Dict> = { ru, en }
@@ -35,6 +37,7 @@ export interface I18nValue {
   t: (key: MessageKey, vars?: Record<string, string | number>) => string
   days: Accessor<readonly string[]>
   months: Accessor<readonly string[]>
+  postTextLocale: Accessor<PostTextLocale>
 }
 
 const I18nContext = createContext<I18nValue>()
@@ -77,6 +80,22 @@ export function I18nProvider(props: { children: JSX.Element }) {
   })
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) => translate(key, vars, lang())
+  const postTextLocale = createMemo<PostTextLocale>(() => {
+    const language = lang()
+    return {
+      anonymous: translate('post.anon', undefined, language),
+      deleted: translate('post.deleted', undefined, language),
+      hidden: translate('post.hidden', undefined, language),
+      banned: translate('post.authorBanned', undefined, language),
+      you: translate('post.you', undefined, language),
+      secret: `[${translate('post.secret', undefined, language)}]`,
+      months: dicts[language].months,
+      role: (role) => ROLE_STYLE[role].text,
+      postcount: (n, threads) => translate('post.postcount', { n, threads }, language),
+      expand: (n) => translate('post.expand', { n }, language),
+      collapse: translate('post.collapse', undefined, language),
+    }
+  })
 
   const value: I18nValue = {
     lang,
@@ -94,6 +113,7 @@ export function I18nProvider(props: { children: JSX.Element }) {
     t,
     days: () => dicts[lang()].days,
     months: () => dicts[lang()].months,
+    postTextLocale,
   }
 
   return <I18nContext.Provider value={value}>{props.children}</I18nContext.Provider>

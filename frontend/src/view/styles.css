@@ -291,6 +291,15 @@ main:has(> .thread-viewport) {
   background: transparent;
 }
 
+article[data-post] mark.thread-search-mark {
+  background-color: #ffe18a;
+  color: #201600;
+}
+
+article[data-post] mark.thread-search-mark[data-search-active] {
+  background-color: #ff9b52;
+}
+
 .post-text.collapsed {
   max-height: 220px;
   overflow: hidden;

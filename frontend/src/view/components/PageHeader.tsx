@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority'
-import { Show, type JSX } from 'solid-js'
+import { createMemo, Show, type JSX } from 'solid-js'
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
@@ -14,10 +14,12 @@ export function PageHeader(props: {
   subtitle?: JSX.Element
   onBack?: () => void
   trailing?: JSX.Element
+  details?: JSX.Element
   below?: JSX.Element
 }) {
+  const details = createMemo(() => props.details)
   return (
-    <div data-page-header="" class={headerVariants()}>
+    <div data-page-header="" class={headerVariants()} classList={{ 'flex-wrap': !!details() }}>
       <Show when={props.onBack}>
         {(onBack) => (
           <IconButton size="lg" variant="glass" class={backBtnVariants()} onClick={() => onBack()()}>
@@ -32,6 +34,7 @@ export function PageHeader(props: {
         </Show>
       </Capsule>
       {props.trailing}
+      {details()}
       {props.below}
     </div>
   )

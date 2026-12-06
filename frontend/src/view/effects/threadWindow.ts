@@ -122,6 +122,20 @@ export function createThreadWindow(
     applyScroll(pinBottom && to === heights.length)
   }
 
+  const recordHeight = (element: Element, size: number) => {
+    const id = observed.get(element)
+    if (!id) return false
+    const index = position(id)
+    if (index < 0) return false
+    const height = size - (index === marker ? markerHeight(index) : 0)
+    if (height <= 0) return false
+    const delta = height - (measured.get(id) ?? estimatedHeight)
+    measured.set(id, height)
+    if (!delta) return false
+    heights.change(index, delta)
+    return true
+  }
+
   const observer = new ResizeObserver((entries) => {
     const node = scroller()
     if (!node) return
@@ -130,18 +144,8 @@ export function createThreadWindow(
     const previous = heights.before(anchor)
     let changed = false
     for (const entry of entries) {
-      const id = observed.get(entry.target)
-      if (!id) continue
-      const index = position(id)
-      if (index < 0) continue
       const box = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height
-      const height = box - (index === marker ? markerHeight(index) : 0)
-      if (height <= 0) continue
-      const delta = height - (measured.get(id) ?? estimatedHeight)
-      measured.set(id, height)
-      if (!delta) continue
-      heights.change(index, delta)
-      changed = true
+      if (recordHeight(entry.target, box)) changed = true
     }
     if (!changed) return
     const pinBottom = to === heights.length && atBottom(node, y)
@@ -175,6 +179,9 @@ export function createThreadWindow(
   return {
     layout,
     update,
+    measureRow(element: HTMLElement) {
+      if (recordHeight(element, element.getBoundingClientRect().height)) update()
+    },
     observe(id: string, element: HTMLElement) {
       observed.set(element, id)
       observer.observe(element, { box: 'border-box' })

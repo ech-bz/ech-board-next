@@ -1,4 +1,8 @@
-import { createMemo } from 'solid-js'
+import { createMemo, mapArray, type Accessor } from 'solid-js'
+import { toHex } from '../content/hex'
+import { postText, type PostText, type PostTextLocale } from '../content/postText'
+import type { RefContext } from '../content/posts'
+import { secretKey } from '../content/secrets'
 import type { MediaReference } from '../entities/media'
 import type { Post } from '../entities/post'
 import type { PostReference } from '../entities/postReference'
@@ -8,9 +12,39 @@ import type { StaticInfo } from '../state/page'
 import { createCollections } from './collections'
 import { currentBoard, currentScope, forumKey, numberKey, referenceKey, scopeModerators, threadById, threadModerators } from './forum'
 
+export interface ThreadSearchMatch {
+  postId: string
+  start: number
+  end: number
+}
+
 export function createQueries(model: ForumState) {
   const collections = createCollections(model)
   const get = (id: string, root = model.page.forumId): Post | undefined => root ? model.scopes[forumKey(root)]?.entities.posts[id] : undefined
+  const postId = (board: string, number: number, root: string) => model.scopes[forumKey(root)]?.postIds[numberKey(board, number)]
+  const containsPost = (root: string, threadId: string, id: string) => {
+    const scope = model.scopes[forumKey(root)]
+    const post = scope?.entities.posts[id]
+    return !!post && scope.threadIds[numberKey(post.board, post.threadNumber)] === threadId
+  }
+  const forumHost = (root: string) => {
+    const forum = model.navigation.forums.find((entry) => forumKey(entry.forumId) === root)
+    return forum ? new URL(forum.relayUrl).host : null
+  }
+  const postRefContext = (root: string, post: Post, locale: PostTextLocale): RefContext => ({
+    forumId: root,
+    board: post.board,
+    forumHost,
+    secretPlaceholder: locale.secret,
+    secretParts(secret) {
+      return post.author === null ? null : model.resources.secrets[secretKey(root, post.author, secret)]?.parts ?? null
+    },
+    replySuffix(reply) {
+      const targetRoot = forumKey(toHex(reply.forum))
+      const id = postId(reply.board, reply.post, targetRoot)
+      return id && containsPost(root, post.threadId, id) && get(id, targetRoot)?.mine ? ` ${locale.you}` : ''
+    },
+  })
   const boardsOf = (forumId: string): BoardInfo[] => {
     const scope = model.scopes[forumKey(forumId)]
     return scope ? Object.values(scope.entities.boards).map((board) => ({ slug: board.slug, id: board.id, title: board.description, count: board.postCount })).sort((left, right) => right.count - left.count) : []
@@ -42,11 +76,46 @@ export function createQueries(model: ForumState) {
     const post = scope?.entities.posts[preview.postId]
     return post && scope.entities.boards[scope.boardIds[post.board]] && scope.entities.threads[post.threadId] ? post : undefined
   }
+  const postsOf = (showDeleted: boolean) => showDeleted ? collections.postIds() : collections.visiblePostIds()
+  const searchThread = (query: Accessor<string>, locale: Accessor<PostTextLocale>, expanded: (id: string) => boolean, enabled: Accessor<boolean>) => {
+    const pattern = createMemo(() => {
+      const text = query().trim()
+      if (text) return new RegExp(text.split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'giu')
+    })
+    const hasQuery = createMemo(() => enabled() && !!pattern())
+    const rows = mapArray(
+      () => hasQuery() && model.page.mode === 'thread' ? postsOf(model.preferences.showDeleted).slice() : [],
+      (id) => {
+        const layout = createMemo<PostText | undefined>(() => {
+          const scope = currentScope(model)
+          const post = scope?.entities.posts[id]
+          if (scope && post) {
+            const labels = locale()
+            return postText(post, labels, expanded(id), postRefContext(scope.root, post, labels))
+          }
+        })
+        const matches = createMemo(() => {
+          const text = layout()?.plain
+          const needle = pattern()
+          if (!text || !needle) return []
+          return Array.from(text.matchAll(needle), (match): ThreadSearchMatch => ({
+            postId: id, start: match.index, end: match.index + match[0].length,
+          }))
+        })
+        return { id, layout, matches }
+      },
+    )
+    const byId = createMemo(() => new Map(rows().map((row) => [row.id, row.layout])))
+    return {
+      textOf: (id: string) => byId().get(id)?.(),
+      matches: createMemo(() => rows().flatMap((row) => row.matches())),
+    }
+  }
   return {
     boards, boardsOf, info, get, roles, previewPost,
-    postId(board: string, number: number, root: string): string | undefined {
-      return model.scopes[forumKey(root)]?.postIds[numberKey(board, number)]
-    },
+    postId,
+    postRefContext,
+    textOfPost: (post: Post, locale: PostTextLocale, expanded: boolean) => postText(post, locale, expanded),
     forumObject() {
       const root = model.navigation.context?.forumId
       return root ? forumObjectOf(root) : null
@@ -89,7 +158,8 @@ export function createQueries(model: ForumState) {
       const scope = model.scopes[forumKey(forumId)]
       return scope ? scopeModerators(scope, '') : null
     },
-    postsOf: (showDeleted: boolean) => showDeleted ? collections.postIds() : collections.visiblePostIds(),
+    postsOf,
+    searchThread,
     rowIds: (showDeleted: boolean) => showDeleted ? collections.rowIds() : collections.visibleRowIds(),
     boardObject: () => currentBoard(model),
     threadObject: (id?: string) => threadById(model, id),
@@ -125,11 +195,7 @@ export function createQueries(model: ForumState) {
       const scope = currentScope(model), post = scope?.entities.posts[id]
       return !!scope && !!post && post.locallyVisible && post.threadId === model.page.threadId && (showDeleted || !post.deleted && !scope.entities.threads[post.threadId]?.deleted)
     },
-    containsPost(root: string, threadId: string, id: string): boolean {
-      const scope = model.scopes[forumKey(root)]
-      const post = scope?.entities.posts[id]
-      return !!post && scope.threadIds[numberKey(post.board, post.threadNumber)] === threadId
-    },
+    containsPost,
     resyncSeq: () => model.page.resyncSequence,
     loadingMoreThreads: () => model.page.loadingMore,
     previewContext(id: number) {

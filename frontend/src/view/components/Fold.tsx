@@ -23,10 +23,11 @@ const foldPanelVariants = cva('grid transition-[grid-template-rows,opacity] dura
 const foldPanelInnerVariants = cva('min-h-0 overflow-hidden')
 const foldBodyVariants = cva('py-0.5 pr-6 pl-2 text-base text-fg')
 
-export function Fold(props: { title: string; children: JSX.Element }) {
+export function Fold(props: { title: string; titleContent?: JSX.Element; reveal?: boolean; children: JSX.Element }) {
   const { expandFolds } = useI18n()
   const parent = useContext(FoldContext)
   const [open, setOpen] = createSignal(expandFolds())
+  const visible = () => open() || !!props.reveal
   createEffect(
     on(
       expandFolds,
@@ -52,17 +53,17 @@ export function Fold(props: { title: string; children: JSX.Element }) {
       <button
         type="button"
         class={foldTriggerVariants()}
-        aria-expanded={open()}
+        aria-expanded={visible()}
         aria-controls={panelId}
         onClick={() => setOpen(!open())}
       >
-        <span class={foldTitleVariants()}>{props.title}</span>
-        <span class={foldChevronVariants({ open: open() })} aria-hidden="true" />
+        <span class={foldTitleVariants()}>{props.titleContent ?? props.title}</span>
+        <span class={foldChevronVariants({ open: visible() })} aria-hidden="true" />
       </button>
-      <div id={panelId} class={foldPanelVariants({ open: open() })} inert={!open()} data-fold-title={props.title}>
+      <div id={panelId} class={foldPanelVariants({ open: visible() })} classList={{ 'transition-none': !!props.reveal }} inert={!visible()} data-fold-title={props.title}>
         <div class={foldPanelInnerVariants()}>
           <div class={foldBodyVariants()}>
-            <FoldContext.Provider value={{ depth: parent.depth + 1, parentOpen: open }}>{props.children}</FoldContext.Provider>
+            <FoldContext.Provider value={{ depth: parent.depth + 1, parentOpen: visible }}>{props.children}</FoldContext.Provider>
           </div>
         </div>
       </div>
