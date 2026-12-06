@@ -1,5 +1,4 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js'
-import { scrollToPost } from './scroll'
 import { observeThreadViewport } from './threadViewport'
 
 export interface ViewportObservation {
@@ -16,6 +15,8 @@ export function createThreadScroll(
   hash: Accessor<string>,
   scroller: Accessor<HTMLElement | undefined>,
   content: Accessor<HTMLElement | undefined>,
+  scrollToPost: (number: number) => void,
+  onViewportChange: () => void,
 ) {
   const [viewport, setViewport] = createSignal<ViewportObservation>({ y: 0, edge: 0, visible: document.visibilityState === 'visible' })
   let frame = 0
@@ -49,15 +50,18 @@ export function createThreadScroll(
     const edge = Math.max(0, node.scrollHeight - node.clientHeight)
     const visible = document.visibilityState === 'visible'
     const grew = lastEdge !== null && edge > lastEdge
+    const movingUp = y < viewport().y - 0.5 && y < edge - 0.5
     lastEdge = edge
     setViewport({ y, edge, visible })
     if (!visible) return
     const bottom = y >= edge - 8
-    if (!intent && bottom) following = true
+    if (!intent && movingUp) following = false
+    if (!intent && bottom && !movingUp) following = true
     if (!intent && following && previousTotal > 0 && grew && !document.querySelector('[data-tooltip-layer]')) intent = { target: 'bottom', animated: false }
     const next = intent
     if (!next) return
     if (next.target === 'post') {
+      if (!previousTotal) return
       intent = null
       scrollToPost(next.number)
       return
@@ -93,7 +97,10 @@ export function createThreadScroll(
   createEffect(() => {
     const node = scroller()
     const column = content()
-    if (node) observeThreadViewport(node, column, () => !intent && document.visibilityState === 'visible', schedule)
+    if (node) observeThreadViewport(node, column, () => !intent && document.visibilityState === 'visible', () => {
+      onViewportChange()
+      schedule()
+    })
   })
   window.addEventListener('wheel', yieldScroll, { passive: true })
   window.addEventListener('touchstart', yieldScroll, { passive: true })

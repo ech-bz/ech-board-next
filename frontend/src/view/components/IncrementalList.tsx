@@ -15,7 +15,6 @@ export function IncrementalList<T>(props: {
   revision: number
   key: (value: T) => string
   children: (value: Accessor<T>, index: Accessor<number>) => JSX.Element
-  marker?: { before: string | null; element: HTMLElement }
 }) {
   const owner = getOwner()
   const container = document.createElement('div')
@@ -46,14 +45,6 @@ export function IncrementalList<T>(props: {
     rows.set(row.key, row)
     return row
   }))!
-  const placeMarker = () => {
-    const marker = props.marker
-    if (!marker) return
-    const target = marker.before === null ? undefined : rows.get(marker.before)
-    if (target && marker.element.nextSibling !== target.first) container.insertBefore(marker.element, target.first)
-    else if (target) return
-    else marker.element.remove()
-  }
   createRenderEffect(() => {
     const items = props.each
     const length = items.length
@@ -71,7 +62,12 @@ export function IncrementalList<T>(props: {
           kept.add(key)
         }
         for (const row of order) if (!kept.has(row.key)) remove(row)
+        let anchor: Node | null = container.firstChild
         for (const row of next) {
+          if (row.first === anchor) {
+            anchor = row.last.nextSibling
+            continue
+          }
           const fragment = document.createDocumentFragment()
           let node: Node | null = row.first
           while (node) {
@@ -80,7 +76,7 @@ export function IncrementalList<T>(props: {
             if (node === row.last) break
             node = following
           }
-          container.append(fragment)
+          container.insertBefore(fragment, anchor)
         }
         order = next
       } else {
@@ -88,10 +84,8 @@ export function IncrementalList<T>(props: {
       }
       source = items
       revision = nextRevision
-      placeMarker()
     })
   })
-  createRenderEffect(placeMarker)
   onCleanup(() => {
     for (const row of order) row.dispose()
     rows.clear()

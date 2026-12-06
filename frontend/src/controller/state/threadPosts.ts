@@ -18,6 +18,9 @@ export function createThreadPostUpdates(model: ForumState, write: SetStoreFuncti
     let ordinal = previous?.ordinal ?? 0
     let mediaCount = previous?.mediaCount ?? 0
     let visibleMediaCount = previous?.visibleMediaCount ?? 0
+    const previousReady = list.readyIds.length
+    const previousVisible = list.visibleIds.length
+    let orderChanged = false
     if (list.positions[list.ids[start]]) write('scopes', root, 'threadPosts', threadId, 'mediaRevision', list.mediaRevision + 1)
     for (let position = start; position < list.ids.length; position++) {
       const id = list.ids[position]
@@ -36,8 +39,17 @@ export function createThreadPostUpdates(model: ForumState, write: SetStoreFuncti
         mediaCount,
         visibleMediaCount,
       })
-      if (contribution.ready) write('scopes', root, 'threadPosts', threadId, 'readyIds', ready++, id)
-      if (contribution.visible) write('scopes', root, 'threadPosts', threadId, 'visibleIds', visible++, id)
+      if (contribution.ready) {
+        if (ready < previousReady && list.readyIds[ready] !== id) orderChanged = true
+        write('scopes', root, 'threadPosts', threadId, 'readyIds', ready++, id)
+      }
+      if (contribution.visible) {
+        if (visible < previousVisible && list.visibleIds[visible] !== id) orderChanged = true
+        write('scopes', root, 'threadPosts', threadId, 'visibleIds', visible++, id)
+      }
+    }
+    if (orderChanged || ready < previousReady || visible < previousVisible) {
+      write('scopes', root, 'threadPosts', threadId, 'revision', list.revision + 1)
     }
     write('scopes', root, 'threadPosts', threadId, 'readyIds', produce((ids) => { ids.length = ready }))
     write('scopes', root, 'threadPosts', threadId, 'visibleIds', produce((ids) => { ids.length = visible }))
@@ -56,7 +68,6 @@ export function createThreadPostUpdates(model: ForumState, write: SetStoreFuncti
         starts.set(threadId, length)
       } else {
         write('scopes', root, 'threadPosts', threadId, 'ids', mergePostOrder(list.ids, ids, scope.entities.posts))
-        write('scopes', root, 'threadPosts', threadId, 'revision', list.revision + 1)
         write('scopes', root, 'threadPosts', threadId, 'mediaRevision', list.mediaRevision + 1)
         starts.set(threadId, 0)
       }
@@ -85,7 +96,6 @@ export function createThreadPostUpdates(model: ForumState, write: SetStoreFuncti
     if (!list) return
     write('scopes', root, 'threadPosts', threadId, 'ids', list.ids.filter((id) => !removed.has(id)))
     write('scopes', root, 'threadPosts', threadId, 'positions', produce((positions) => { for (const id of removed) delete positions[id] }))
-    write('scopes', root, 'threadPosts', threadId, 'revision', list.revision + 1)
     reindex(root, threadId, 0)
   }
   return {

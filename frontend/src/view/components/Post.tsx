@@ -86,6 +86,7 @@ interface PostBodyProps {
   tooltip?: boolean
   onEdit?: (id: string) => void
   menu?: boolean
+  expansion?: { expanded: boolean; toggle: () => void }
 }
 
 export function PostBody(props: PostBodyProps) {
@@ -112,11 +113,16 @@ function PostCard(props: PostBodyProps) {
   const composer = useComposerBridge()
   const mobile = useIsMobile()
   const reactBusy = () => props.post.reactionPending || (model.operations.reacting[resourceKey(props.ctx.forumId, props.post.id)] ?? false)
-  const [expanded, setExpanded] = createSignal(false)
+  const [localExpanded, setLocalExpanded] = createSignal(false)
+  const expanded = () => props.expansion?.expanded ?? localExpanded()
+  const toggleExpanded = () => {
+    if (props.expansion) props.expansion.toggle()
+    else setLocalExpanded(!localExpanded())
+  }
   let postEl: HTMLElement | undefined
   const selectable = () => !!selection?.canSelect()
   const selected = () => !!selection?.selected().has(props.post.id)
-  observePostGrowth(() => props.post, () => postEl, () => !!props.tooltip)
+  if (!props.expansion) observePostGrowth(() => props.post, () => postEl, () => !!props.tooltip)
   const insertNo = () => {
     const quote = composer.takeQuote()
     composer.insert(quote ? `>>${props.post.number}\n${quote}` : `>>${props.post.number}`)
@@ -298,7 +304,7 @@ function PostCard(props: PostBodyProps) {
         </div>
         <Show when={long()}>
           <div class={'mt-2 text-center'}>
-            <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={() => setExpanded(!expanded())}>
+            <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={toggleExpanded}>
               {expanded() ? t('post.collapse') : t('post.expand', { n: lineCount() })}
             </button>
           </div>
@@ -380,6 +386,7 @@ export function Post(props: {
   slug?: string
   threadNum?: number
   onEdit?: (id: string) => void
+  expansion: NonNullable<PostBodyProps['expansion']>
 }) {
   const read = useForumQueries()
   const post = usePostModel(props.id)
@@ -396,6 +403,7 @@ export function Post(props: {
               slug={props.slug}
               threadNum={props.threadNum}
               onEdit={props.onEdit}
+              expansion={props.expansion}
             />
           )}
         </Show>
