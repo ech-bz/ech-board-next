@@ -392,17 +392,16 @@ main:has(> .composer-background-extension:not([hidden])) {
   transform: translateX(20px);
 }
 
-.post-reactions {
+.post-reactions::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background-image: var(--glyph);
   background-size: 16px 16px;
   background-repeat: no-repeat;
   background-position: center;
-}
-
-@supports (background-image: filter(url(''), grayscale(1))) {
-  .post-reactions {
-    background-image: filter(var(--glyph), grayscale(1) brightness(1.5) contrast(0.5));
-  }
+  filter: grayscale(1) brightness(1.5) contrast(0.5);
 }
 }
 
