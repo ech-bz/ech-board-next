@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use bytes::Bytes;
 use futures_util::future::try_join_all;
-use futures_util::stream::{self, BoxStream, StreamExt};
+use futures_util::stream::{BoxStream, StreamExt};
 use moka::future::Cache;
 use object_store::aws::AmazonS3Builder;
 use object_store::local::LocalFileSystem;
@@ -29,7 +29,6 @@ const STREAM_THRESHOLD: u64 = 5 * 1024 * 1024;
 pub struct Store {
     backend: Arc<dyn ObjectStore>,
     cache: Cache<Key, Bytes>,
-    requests: Arc<Semaphore>,
     processing: Semaphore,
 }
 
@@ -69,7 +68,6 @@ impl Store {
                     u32::try_from(bytes.len().saturating_add(64)).unwrap_or(u32::MAX)
                 })
                 .build(),
-            requests: Arc::new(Semaphore::new(config.concurrency)),
             processing: Semaphore::new(config.processing_concurrency),
         })
     }
@@ -79,21 +77,13 @@ impl Store {
     }
 
     pub async fn put(&self, key: Key, bytes: Bytes) -> Result<(), DomainError> {
-        let started = Instant::now();
-        let _permit = self
-            .requests
-            .acquire()
-            .await
-            .map_err(|error| DomainError::Store(error.to_string()))?;
-        let wait_ms = started.elapsed().as_secs_f64() * 1000.0;
         let storage_started = Instant::now();
         let result = self.backend.put(&key.path(), bytes.clone().into()).await;
         let storage_ms = storage_started.elapsed().as_secs_f64() * 1000.0;
-        if wait_ms + storage_ms >= 250.0 {
+        if storage_ms >= 250.0 {
             tracing::info!(
                 kind = ?key.kind,
                 bytes = bytes.len(),
-                wait_ms,
                 storage_ms,
                 success = result.is_ok(),
                 "slow content write"
@@ -110,21 +100,13 @@ impl Store {
         if size < STREAM_THRESHOLD {
             return self.put(key, read_file(path).await?).await;
         }
-        let started = Instant::now();
-        let _permit = self
-            .requests
-            .acquire()
-            .await
-            .map_err(|error| DomainError::Store(error.to_string()))?;
-        let wait_ms = started.elapsed().as_secs_f64() * 1000.0;
         let storage_started = Instant::now();
         let result = self.put_stream(key, path).await;
         let storage_ms = storage_started.elapsed().as_secs_f64() * 1000.0;
-        if wait_ms + storage_ms >= 250.0 {
+        if storage_ms >= 250.0 {
             tracing::info!(
                 kind = ?key.kind,
                 bytes = size,
-                wait_ms,
                 storage_ms,
                 success = result.is_ok(),
                 "slow content write"
@@ -232,38 +214,19 @@ impl Store {
     }
 
     pub async fn get(&self, key: Key) -> Result<Bytes, DomainError> {
-        if !self.cached(key.kind) {
-            let _permit = self
-                .requests
-                .acquire()
-                .await
-                .map_err(|error| DomainError::Store(error.to_string()))?;
-            return self
-                .backend
+        let read = async {
+            self.backend
                 .get(&key.path())
                 .await
                 .map_err(storage_error)?
                 .bytes()
                 .await
-                .map_err(storage_error);
+                .map_err(storage_error)
+        };
+        if !self.cached(key.kind) {
+            return read.await;
         }
-        let result = self
-            .cache
-            .try_get_with(key, async {
-                let _permit = self
-                    .requests
-                    .acquire()
-                    .await
-                    .map_err(|error| DomainError::Store(error.to_string()))?;
-                self.backend
-                    .get(&key.path())
-                    .await
-                    .map_err(storage_error)?
-                    .bytes()
-                    .await
-                    .map_err(storage_error)
-            })
-            .await;
+        let result = self.cache.try_get_with(key, read).await;
         result.map_err(|error| match error.as_ref() {
             DomainError::NotFound => DomainError::NotFound,
             error => DomainError::Store(error.to_string()),
@@ -289,11 +252,6 @@ impl Store {
         if self.cache.contains_key(&key) {
             return Ok(true);
         }
-        let _permit = self
-            .requests
-            .acquire()
-            .await
-            .map_err(|error| DomainError::Store(error.to_string()))?;
         match self.backend.head(&key.path()).await {
             Ok(_) => Ok(true),
             Err(object_store::Error::NotFound { .. }) => Ok(false),
@@ -302,11 +260,6 @@ impl Store {
     }
 
     pub async fn read(&self, path: &str) -> Result<Bytes, DomainError> {
-        let _permit = self
-            .requests
-            .acquire()
-            .await
-            .map_err(|error| DomainError::Store(error.to_string()))?;
         self.backend
             .get(&object_store::path::Path::from(path))
             .await
@@ -321,12 +274,6 @@ impl Store {
         key: Key,
         range: Option<GetRange>,
     ) -> Result<BoxStream<'static, Result<Bytes, DomainError>>, DomainError> {
-        let permit = self
-            .requests
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|error| DomainError::Store(error.to_string()))?;
         let result = self
             .backend
             .get_opts(
@@ -338,15 +285,10 @@ impl Store {
             )
             .await
             .map_err(storage_error)?;
-        Ok(stream::unfold(
-            (result.into_stream(), permit),
-            |(mut body, permit)| async move {
-                body.next()
-                    .await
-                    .map(|chunk| (chunk.map_err(storage_error), (body, permit)))
-            },
-        )
-        .boxed())
+        Ok(result
+            .into_stream()
+            .map(|chunk| chunk.map_err(storage_error))
+            .boxed())
     }
 }
 

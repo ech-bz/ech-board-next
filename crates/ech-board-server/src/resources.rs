@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bcs::to_bytes;
-use futures_util::stream::{self, StreamExt, TryStreamExt};
+use futures_util::stream::{FuturesUnordered, TryStreamExt};
 use serde::{Deserialize, Serialize};
 
 use ech_board_entity::{Entity, Stored};
@@ -217,18 +217,24 @@ impl Resources {
             .iter()
             .filter_map(|hash| transactions.get(hash).map(|tx| (*hash, tx.clone())))
             .collect();
-        let contents = stream::iter(self.contents.iter().copied())
+        let contents = self
+            .contents
+            .iter()
+            .copied()
             .map(|key| async move {
                 Ok::<_, DomainError>((
                     key.hash,
                     store.optional(key).await?.map(|bytes| bytes.to_vec()),
                 ))
             })
-            .buffer_unordered(32)
+            .collect::<FuturesUnordered<_>>()
             .try_collect();
-        let attachments = stream::iter(self.media.iter().copied())
+        let attachments = self
+            .media
+            .iter()
+            .copied()
             .map(|key| async move { Ok::<_, DomainError>((key.hash, store.metadata(key).await?)) })
-            .buffer_unordered(32)
+            .collect::<FuturesUnordered<_>>()
             .try_collect();
         let (contents, attachments) = tokio::try_join!(contents, attachments)?;
         Ok(WithResources {

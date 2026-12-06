@@ -12,7 +12,7 @@ pub enum ConfigError {
     Parse(#[from] serde_json::Error),
     #[error("key must be 32 bytes of hex")]
     Key,
-    #[error("content concurrency must be positive")]
+    #[error("content.processing_concurrency must be positive")]
     Concurrency,
 }
 
@@ -124,7 +124,6 @@ pub struct TripcodeConfig {
 pub struct ContentConfig {
     pub storage: StorageConfig,
     pub cache_bytes: u64,
-    pub concurrency: usize,
     pub processing_concurrency: usize,
 }
 
@@ -146,7 +145,7 @@ pub enum StorageConfig {
 impl Config {
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let config: Self = serde_json::from_slice(&std::fs::read(path)?)?;
-        if config.content.concurrency == 0 || config.content.processing_concurrency == 0 {
+        if config.content.processing_concurrency == 0 {
             return Err(ConfigError::Concurrency);
         }
         Ok(config)

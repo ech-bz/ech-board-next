@@ -625,15 +625,22 @@ async fn query_core(app: web::Data<App>, batch: Vec<Signed>) -> Result<HttpRespo
     }
     let outputs = app.forum.query(queries).await?;
     drop(batch_wait);
-    let mut results = Vec::with_capacity(outputs.len());
-    for (index, (function, output)) in functions.into_iter().zip(outputs).enumerate() {
-        let _page = Timer::new("page");
-        let (result, timings) = timing::collect(hydrate(&app, &function, output.result)).await;
-        for metric in timings.header().split(", ") {
-            timing::extra(format!("q{index}_{metric}"));
-        }
-        results.push(result?);
-    }
+    let pages = functions
+        .into_iter()
+        .zip(outputs)
+        .enumerate()
+        .map(|(index, (function, output))| {
+            let app = app.get_ref();
+            async move {
+                let _page = Timer::new("page");
+                let (result, timings) = timing::collect(hydrate(app, &function, output.result)).await;
+                for metric in timings.header().split(", ") {
+                    timing::extra(format!("q{index}_{metric}"));
+                }
+                result
+            }
+        });
+    let results = try_join_all(pages).await?;
     let _encode = Timer::new("board_encode");
     let body = tracing::debug_span!(target: "latency", "query.encode_batch")
         .in_scope(|| to_bytes(&results))?;
