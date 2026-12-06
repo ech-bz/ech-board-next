@@ -74,7 +74,7 @@ const reactionVariants = cva('inline-flex cursor-pointer items-center justify-ce
   defaultVariants: { active: false },
 })
 
-export function PostBody(props: {
+interface PostBodyProps {
   post: Post
   ctx: PostViewCtx
   threadClosed: boolean
@@ -86,7 +86,13 @@ export function PostBody(props: {
   tooltip?: boolean
   onEdit?: (id: string) => void
   menu?: boolean
-}) {
+}
+
+export function PostBody(props: PostBodyProps) {
+  return <Show when={props.post.locallyVisible}><PostCard {...props} /></Show>
+}
+
+function PostCard(props: PostBodyProps) {
   const { threadPath } = useRoutes()
   const location = useLocation()
   const linkState = (href: string) => {
@@ -127,7 +133,7 @@ export function PostBody(props: {
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
   const lineCount = createMemo(() => postLineCount(props.post.parts ?? [], expandFolds()) + (props.post.aiText?.split('\n').length ?? 0))
-  const [aiParts] = createResource(() => props.post.aiText, async (text) => finalizeParts(await parseBbCode(text), null))
+  const [aiParts] = createResource(() => !props.post.hiddenByUser && props.post.aiText, async (text) => finalizeParts(await parseBbCode(text), null))
   const long = () => lineCount() > 15
   const hasBody = () => props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
   const fullTime = () => {
@@ -162,7 +168,7 @@ export function PostBody(props: {
       })}
       style={{ 'border-width': 'var(--post-border-width, 0px)', 'border-color': 'var(--post-border, transparent)' }}
     >
-      <div class={'flex items-center gap-1.5 text-sm text-secondary'} classList={{ 'mb-1.5': hasBody() }}>
+      <div class={'flex items-center gap-1.5 text-sm text-secondary'} classList={{ 'mb-1.5': !props.post.hiddenByUser && hasBody() }}>
         <Show when={selectable()}>
           <span
             role="checkbox"
@@ -177,26 +183,28 @@ export function PostBody(props: {
           </span>
         </Show>
         <div class={'flex min-w-0 flex-1 flex-wrap items-center gap-1.5'}>
-          <Show when={props.post.role}>
-            {(role) => (
-              <span class={'whitespace-nowrap'} style={{ color: ROLE_STYLE[role()!].color, 'font-weight': ROLE_STYLE[role()!].bold ? 700 : 400 }}>
-                {ROLE_STYLE[role()!].text}
-              </span>
-            )}
-          </Show>
-          <span>
-            {props.post.name ?? t('post.anon')}
-            <Show when={props.post.tripText}>
-              {(trip) => (
-                <span class={'whitespace-nowrap text-success'}>
-                  {props.post.tripSecured ? '!!' : '!'}
-                  {trip()}
+          <Show when={!props.post.hiddenByUser}>
+            <Show when={props.post.role}>
+              {(role) => (
+                <span class={'whitespace-nowrap'} style={{ color: ROLE_STYLE[role()!].color, 'font-weight': ROLE_STYLE[role()!].bold ? 700 : 400 }}>
+                  {ROLE_STYLE[role()!].text}
                 </span>
               )}
             </Show>
-          </span>
-          <Show when={props.post.flagUrl}>{(url) => <img class={'h-3.5 w-auto flex-none rounded-xs'} src={url()} alt="" />}</Show>
-          <span class={'whitespace-nowrap'}>{fullTime()}</span>
+            <span>
+              {props.post.name ?? t('post.anon')}
+              <Show when={props.post.tripText}>
+                {(trip) => (
+                  <span class={'whitespace-nowrap text-success'}>
+                    {props.post.tripSecured ? '!!' : '!'}
+                    {trip()}
+                  </span>
+                )}
+              </Show>
+            </span>
+            <Show when={props.post.flagUrl}>{(url) => <img class={'h-3.5 w-auto flex-none rounded-xs'} src={url()} alt="" />}</Show>
+            <span class={'whitespace-nowrap'}>{fullTime()}</span>
+          </Show>
           <Show when={link(props.post.number)} fallback={<span class={'whitespace-nowrap text-postnum'}>№{props.post.number}</span>}>
             {(href) => (
               <Show
@@ -218,137 +226,142 @@ export function PostBody(props: {
               </Show>
             )}
           </Show>
-          <Show when={!props.post.hidden && props.post.relNum !== null}>
-            <span class={'text-quote'}>{props.post.relNum}</span>
-          </Show>
-          <Show when={props.post.hidden}>
-            <span class={'text-xs font-semibold uppercase tracking-wide text-danger'}>{t('post.deleted')}</span>
-          </Show>
-          <Show when={props.post.op && props.threadBroom}>
-            <BroomIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-[#ff6600]'} />
-          </Show>
-          <Show when={props.post.op && props.threadClosed}>
-            <LockIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-danger'} />
-          </Show>
-          <Show when={props.pinned}>
-            <PinIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-success'} />
+          <Show when={!props.post.hiddenByUser} fallback={<span class={'font-normal text-secondary'}>{t('post.hidden')}</span>}>
+            <Show when={!props.post.hidden && props.post.relNum !== null}>
+              <span class={'text-quote'}>{props.post.relNum}</span>
+            </Show>
+            <Show when={props.post.hidden}>
+              <span class={'text-xs font-semibold uppercase tracking-wide text-danger'}>{t('post.deleted')}</span>
+            </Show>
+            <Show when={props.post.op && props.threadBroom}>
+              <BroomIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-[#ff6600]'} />
+            </Show>
+            <Show when={props.post.op && props.threadClosed}>
+              <LockIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-danger'} />
+            </Show>
+            <Show when={props.pinned}>
+              <PinIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-success'} />
+            </Show>
           </Show>
         </div>
         <Show when={props.menu !== false}>
           <PostMenu
             post={props.post}
+            forumId={props.ctx.forumId}
             threadObject={props.post.op ? (read.threadObject(props.post.threadId) ?? undefined) : undefined}
             onEdit={props.onEdit}
           />
         </Show>
       </div>
-      <Show when={props.post.media.length > 0}>
-        <PostMedia post={props.post} onOpen={openMedia} />
-      </Show>
-      <div class={postTextVariants({ state: long() && !expanded() ? 'collapsed' : 'expanded' })}>
-        <Show when={props.post.parts} fallback={<span>{props.post.plain}</span>}>
-          {(parts) => (
-            <PostContent
-              parts={parts()}
-              author={props.post.author}
-              hasPost={hasPost}
+      <Show when={!props.post.hiddenByUser}>
+        <Show when={props.post.media.length > 0}>
+          <PostMedia post={props.post} onOpen={openMedia} />
+        </Show>
+        <div class={postTextVariants({ state: long() && !expanded() ? 'collapsed' : 'expanded' })}>
+          <Show when={props.post.parts} fallback={<span>{props.post.plain}</span>}>
+            {(parts) => (
+              <PostContent
+                parts={parts()}
+                author={props.post.author}
+                hasPost={hasPost}
+                relayUrl={props.ctx.relayUrl}
+                forumId={props.ctx.forumId}
+                slug={props.post.board}
+                threadNum={props.threadNum}
+              />
+            )}
+          </Show>
+          <Show when={props.post.aiText}>
+            {(text) => (
+              <div class={aiBlockVariants()}>
+                <span class={'text-quote font-semibold'}>{'AI: '}</span>
+                <Show when={aiParts()} fallback={text()}>
+                  {(parts) => (
+                    <PostContent
+                      parts={parts()}
+                      author={props.post.author}
+                      hasPost={hasPost}
+                      relayUrl={props.ctx.relayUrl}
+                      forumId={props.ctx.forumId}
+                      slug={props.post.board}
+                      threadNum={props.threadNum}
+                    />
+                  )}
+                </Show>
+              </div>
+            )}
+          </Show>
+        </div>
+        <Show when={long()}>
+          <div class={'mt-2 text-center'}>
+            <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={() => setExpanded(!expanded())}>
+              {expanded() ? t('post.collapse') : t('post.expand', { n: lineCount() })}
+            </button>
+          </div>
+        </Show>
+        <Show when={props.post.postcount !== null}>
+          <div class={'mt-5 text-secondary italic'}>{t('post.postcount', {
+            n: props.post.postcount?.toString() ?? '',
+            threads: props.post.threadcount?.toString() ?? '',
+          })}</div>
+        </Show>
+        <Show when={props.post.bannedScopes.length > 0}>
+          <div class={'mt-5 text-warn italic'}>{t('post.authorBanned')}</div>
+        </Show>
+        <Show when={props.post.reactions.length > 0}>
+          <div class={'mt-2 flex flex-wrap items-center gap-1.5'}>
+            <For each={props.post.reactions}>
+              {(item) => (
+                <button
+                  type="button"
+                  disabled={reactBusy()}
+                  onClick={() => void react(item.hex)}
+                  class={reactionVariants({ active: item.hex === props.post.myReaction })}
+                >
+                  <img src={item.url} alt="" class={'size-5'} />
+                  {item.count}
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={staticInfo()}>
+          {(info) => (
+            <ReactionPicker
+              glyph={props.post.reactionGlyph}
               relayUrl={props.ctx.relayUrl}
-              forumId={props.ctx.forumId}
-              slug={props.post.board}
-              threadNum={props.threadNum}
+              boardId={props.ctx.boardId}
+              reactions={info().boardReactions}
+              busy={reactBusy()}
+              onPick={(hex) => void react(hex)}
             />
           )}
         </Show>
-        <Show when={props.post.aiText}>
-          {(text) => (
-            <div class={aiBlockVariants()}>
-              <span class={'text-quote font-semibold'}>{'AI: '}</span>
-              <Show when={aiParts()} fallback={text()}>
-                {(parts) => (
-                  <PostContent
-                    parts={parts()}
-                    author={props.post.author}
-                    hasPost={hasPost}
-                    relayUrl={props.ctx.relayUrl}
-                    forumId={props.ctx.forumId}
-                    slug={props.post.board}
-                    threadNum={props.threadNum}
-                  />
-                )}
-              </Show>
-            </div>
-          )}
+        <Show when={props.post.refs.length > 0}>
+          <div class={'mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary'}>
+            <IncrementalList each={props.post.refs} revision={props.post.refsRevision} key={(ref) => referenceKey(ref.forumId ?? props.ctx.forumId, ref.postId)}>
+              {(ref) => (
+                <Show when={ref().board && ref().threadNumber !== undefined ? threadPath(ref().forumId ?? props.ctx.forumId, ref().board!, ref().threadNumber!, ref().number) : link(ref().number)} fallback={<span class={'cursor-pointer text-accent'}>{`>>${ref().number}`}</span>}>
+                  {(href) => (
+                    <PostRefLink
+                      class={'cursor-pointer text-accent'}
+                      href={href()}
+                      label={`>>${ref().number}`}
+                      target={{ board: ref().board, number: ref().number, forumId: ref().forumId ?? props.ctx.forumId }}
+                      onClick={(e) => {
+                        if (ref().board && ref().threadNumber !== undefined) {
+                          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+                          e.preventDefault()
+                          nav.navigate({ page: 'thread', forumId: ref().forumId ?? props.ctx.forumId, slug: ref().board!, threadNum: ref().threadNumber!, postNum: ref().number })
+                        } else gotoPost(e, ref().number)
+                      }}
+                    />
+                  )}
+                </Show>
+              )}
+            </IncrementalList>
+          </div>
         </Show>
-      </div>
-      <Show when={long()}>
-        <div class={'mt-2 text-center'}>
-          <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={() => setExpanded(!expanded())}>
-            {expanded() ? t('post.collapse') : t('post.expand', { n: lineCount() })}
-          </button>
-        </div>
-      </Show>
-      <Show when={props.post.postcount !== null}>
-        <div class={'mt-5 text-secondary italic'}>{t('post.postcount', {
-          n: props.post.postcount?.toString() ?? '',
-          threads: props.post.threadcount?.toString() ?? '',
-        })}</div>
-      </Show>
-      <Show when={props.post.bannedScopes.length > 0}>
-        <div class={'mt-5 text-warn italic'}>{t('post.authorBanned')}</div>
-      </Show>
-      <Show when={props.post.reactions.length > 0}>
-        <div class={'mt-2 flex flex-wrap items-center gap-1.5'}>
-          <For each={props.post.reactions}>
-            {(item) => (
-              <button
-                type="button"
-                disabled={reactBusy()}
-                onClick={() => void react(item.hex)}
-                class={reactionVariants({ active: item.hex === props.post.myReaction })}
-              >
-                <img src={item.url} alt="" class={'size-5'} />
-                {item.count}
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show when={staticInfo()}>
-        {(info) => (
-          <ReactionPicker
-            glyph={props.post.reactionGlyph}
-            relayUrl={props.ctx.relayUrl}
-            boardId={props.ctx.boardId}
-            reactions={info().boardReactions}
-            busy={reactBusy()}
-            onPick={(hex) => void react(hex)}
-          />
-        )}
-      </Show>
-      <Show when={props.post.refs.length > 0}>
-        <div class={'mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary'}>
-          <IncrementalList each={props.post.refs} revision={props.post.refsRevision} key={(ref) => referenceKey(ref.forumId ?? props.ctx.forumId, ref.postId)}>
-            {(ref) => (
-              <Show when={ref().board && ref().threadNumber !== undefined ? threadPath(ref().forumId ?? props.ctx.forumId, ref().board!, ref().threadNumber!, ref().number) : link(ref().number)} fallback={<span class={'cursor-pointer text-accent'}>{`>>${ref().number}`}</span>}>
-                {(href) => (
-                  <PostRefLink
-                    class={'cursor-pointer text-accent'}
-                    href={href()}
-                    label={`>>${ref().number}`}
-                    target={{ board: ref().board, number: ref().number, forumId: ref().forumId ?? props.ctx.forumId }}
-                    onClick={(e) => {
-                      if (ref().board && ref().threadNumber !== undefined) {
-                        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
-                        e.preventDefault()
-                        nav.navigate({ page: 'thread', forumId: ref().forumId ?? props.ctx.forumId, slug: ref().board!, threadNum: ref().threadNumber!, postNum: ref().number })
-                      } else gotoPost(e, ref().number)
-                    }}
-                  />
-                )}
-              </Show>
-            )}
-          </IncrementalList>
-        </div>
       </Show>
     </article>
   )

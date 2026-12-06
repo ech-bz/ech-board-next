@@ -9,14 +9,17 @@ import { usePostSelection } from '../postSelection/PostSelectionProvider'
 import { threadModItems } from '../threadModItems'
 import { DropdownMenu, type MenuItem } from './Menu/DropdownMenu'
 
-export function PostMenu(props: { post: Post; threadObject?: Thread; onEdit?: (id: string) => void }) {
+export function PostMenu(props: { post: Post; forumId: string; threadObject?: Thread; onEdit?: (id: string) => void }) {
   const { t } = useI18n()
   const actions = useEntityActions()
   const controller = useForumController()
   const selection = usePostSelection()
   const items = (): MenuItem[] => {
     const rec = props.post
-    const result: MenuItem[] = []
+    const result: MenuItem[] = [{
+      label: t(rec.hiddenByUser ? 'post.unhide' : 'post.hide'),
+      onClick: () => controller.setPostHidden(props.forumId, rec.id, !rec.hiddenByUser),
+    }]
     if (rec.author) result.push({ label: t('history.author'), onClick: () => controller.openAuthorHistory(rec.author!) })
     if (props.onEdit && rec.canEdit) result.push({ label: t('mod.edit'), onClick: () => props.onEdit?.(rec.id) })
     const author = (): MenuItem => ({ label: t('mod.selectAllFromAuthor'), onClick: () => selection?.selectAllFromAuthor(rec, rec.threadId) })

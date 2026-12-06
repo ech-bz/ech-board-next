@@ -63,6 +63,7 @@ export function createThreadPostUpdates(model: ForumState, write: SetStoreFuncti
     }
     for (const id of changed) {
       const post = scope.entities.posts[id]
+      if (!post) continue
       const threadId = post.threadId
       const list = scope.threadPosts[threadId]
       const entry = list?.positions[id]
@@ -72,7 +73,9 @@ export function createThreadPostUpdates(model: ForumState, write: SetStoreFuncti
       const media = contribution.media
       const offset = previous?.mediaCount ?? 0
       const sameMedia = entry.mediaCount - offset === media.length && media.every((item, index) => list.media[offset + index].hash === item.hash)
-      if (sameMedia && (entry.readyCount > (previous?.readyCount ?? 0)) === contribution.ready && (entry.ordinal > (previous?.ordinal ?? 0)) === contribution.counted) continue
+      if (sameMedia && (entry.readyCount > (previous?.readyCount ?? 0)) === contribution.ready
+        && (entry.visibleCount > (previous?.visibleCount ?? 0)) === contribution.visible
+        && (entry.ordinal > (previous?.ordinal ?? 0)) === contribution.counted) continue
       starts.set(threadId, Math.min(starts.get(threadId) ?? entry.position, entry.position))
     }
     for (const [threadId, start] of starts) reindex(root, threadId, start)
@@ -85,5 +88,10 @@ export function createThreadPostUpdates(model: ForumState, write: SetStoreFuncti
     write('scopes', root, 'threadPosts', threadId, 'revision', list.revision + 1)
     reindex(root, threadId, 0)
   }
-  return { ensure, apply, remove }
+  return {
+    ensure, apply, remove,
+    refresh(root: string, ids: string[]) {
+      if (ids.length && model.scopes[root]) apply(root, new Map(), ids)
+    },
+  }
 }

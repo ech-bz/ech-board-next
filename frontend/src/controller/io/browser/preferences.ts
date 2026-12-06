@@ -4,6 +4,7 @@ const keys: Record<keyof Preferences, string> = {
   lang: 'ech-board-lang', theme: 'ech-board-theme', appearance: 'ech-board-appearance',
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
+  hiddenPosts: 'ech-board-hidden-posts',
   tripcodes: 'ech-board-tripcodes',
 }
 
@@ -29,6 +30,16 @@ export function loadPreferences(): Preferences {
     if (Array.isArray(hidden)) preferences.hiddenThreads = hidden.filter((value): value is string => typeof value === 'string')
   } catch { }
   try {
+    const hidden: unknown = JSON.parse(read('hiddenPosts') ?? '{}')
+    if (hidden && typeof hidden === 'object' && !Array.isArray(hidden)) {
+      preferences.hiddenPosts = Object.fromEntries(Object.entries(hidden).flatMap(([root, posts]) =>
+        posts && typeof posts === 'object' && !Array.isArray(posts)
+          ? [[root, Object.fromEntries(Object.entries(posts).filter((entry): entry is [string, true] => entry[1] === true))]]
+          : [],
+      ))
+    }
+  } catch { }
+  try {
     const tripcodes: unknown = JSON.parse(read('tripcodes') ?? '[]')
     if (Array.isArray(tripcodes)) preferences.tripcodes = tripcodes.filter((value): value is string => typeof value === 'string')
   } catch { }
@@ -37,7 +48,7 @@ export function loadPreferences(): Preferences {
 
 export function savePreferences(changes: Partial<Preferences>): void {
   for (const key of Object.keys(changes) as (keyof Preferences)[]) {
-    const value = key === 'hiddenThreads' || key === 'tripcodes' ? JSON.stringify(changes[key]) : String(changes[key])
+    const value = key === 'hiddenThreads' || key === 'hiddenPosts' || key === 'tripcodes' ? JSON.stringify(changes[key]) : String(changes[key])
     try { localStorage.setItem(keys[key], value) } catch { }
   }
 }

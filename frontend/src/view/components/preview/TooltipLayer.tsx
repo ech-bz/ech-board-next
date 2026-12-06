@@ -110,7 +110,16 @@ export function TooltipLayer(props: {
     observer.disconnect()
   })
 
-  const post = () => read.previewPost(props.entry.id)
+  const post = () => {
+    const post = read.previewPost(props.entry.id)
+    return post?.locallyVisible ? post : undefined
+  }
+  createEffect(() => {
+    if (post() || !root) return
+    observer.disconnect()
+    root = undefined
+    props.register(null)
+  })
   const context = () => read.previewContext(props.entry.id)
   const slug = () => context()?.slug
   const threadNum = () => context()?.thread.number

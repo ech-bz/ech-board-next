@@ -7,6 +7,7 @@ import { createEntityUpdates } from './state/entities'
 import { createEntityLifecycle } from './state/lifecycle'
 import type { Commit } from './state/operations'
 import { createPostRetention } from './state/retention'
+import { createThreadPostUpdates } from './state/threadPosts'
 
 export type { Commit, Operation } from './state/operations'
 
@@ -14,14 +15,24 @@ export function createModel() {
   const [model, write] = createStore(initialForumState())
   const lifecycle = createEntityLifecycle()
   const retention = createPostRetention(model, write)
-  const entities = createEntityUpdates(model, write, lifecycle, retention)
+  const threadPosts = createThreadPostUpdates(model, write)
+  const entities = createEntityUpdates(model, write, lifecycle, retention, threadPosts)
   const commit: Commit = (...operations) => untrack(() => batch(() => {
     let release = false
     let collectScopes = false
     for (const operation of operations) {
       if (operation.type === 'entities.ingest') entities.apply(operation.value)
       else if (operation.type === 'entities.reset') entities.reset()
-      else applyLocalOperation(model, write, operation)
+      else {
+        const hideCompletely = model.preferences.hideThreadsCompletely
+        applyLocalOperation(model, write, operation)
+        if (operation.type === 'post.hidden.set') {
+          const { root, id } = operation.value
+          threadPosts.refresh(root, [id])
+        } else if (operation.type === 'preferences.patch' && hideCompletely !== model.preferences.hideThreadsCompletely) {
+          for (const root of Object.keys(model.scopes)) threadPosts.refresh(root, Object.keys(model.preferences.hiddenPosts[root] ?? {}))
+        }
+      }
       if (['page.patch', 'navigation.patch', 'draft.patch', 'gallery.set', 'preview.release'].includes(operation.type)) collectScopes = true
       if (operation.type === 'preview.release' || operation.type === 'gallery.set' && operation.value === null) release = true
     }

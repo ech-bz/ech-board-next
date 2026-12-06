@@ -14,12 +14,11 @@ import type { EntityLifecycle } from './lifecycle'
 import { removePermissionDeadline } from './permissions'
 import { createReferenceUpdates } from './references'
 import type { PostRetentionPolicy } from './retention'
-import { createThreadPostUpdates } from './threadPosts'
+import type { createThreadPostUpdates } from './threadPosts'
 
-export function createEntityUpdates(model: ForumState, write: SetStoreFunction<ForumState>, lifecycle: EntityLifecycle, retention: PostRetentionPolicy) {
+export function createEntityUpdates(model: ForumState, write: SetStoreFunction<ForumState>, lifecycle: EntityLifecycle, retention: PostRetentionPolicy, threadPosts: ReturnType<typeof createThreadPostUpdates>) {
   const { attach } = lifecycle
   const updateReferences = createReferenceUpdates(model, write)
-  const threadPosts = createThreadPostUpdates(model, write)
   const indexContent = (root: string, id: string, previous: string | null, next: string | null) => {
     if (previous && model.scopes[root].contentPosts[previous]) {
       write('scopes', root, 'contentPosts', previous, produce((ids) => { delete ids[id] }))

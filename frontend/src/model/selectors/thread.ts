@@ -28,7 +28,12 @@ export function threadFields(model: ForumState, root: string, id: string) {
       const bytes = hash ? scope().contents[toHex(hash)] : null
       return bytes ? new TextDecoder().decode(bytes) : ''
     },
-    title: () => thread().topic || op()?.plain.split('\n').find((line) => line.trim()) || '',
+    title: () => {
+      const topic = thread().topic
+      if (topic) return topic
+      const post = op()
+      return post && !post.hiddenByUser ? post.plain.split('\n').find((line) => line.trim()) ?? '' : ''
+    },
     isPinned: () => thread().pinned || (scope().entities.boards[scope().boardIds[thread().board]]?.pinned.includes(thread().number) ?? false),
     opAdmin: () => optionalIdentityKey(thread().admin) !== null && optionalIdentityKey(thread().admin) === op()?.author,
     skipped: () => Math.max(0, thread().postCount - thread().deletedCount - 1 - thread().replyIds.length),

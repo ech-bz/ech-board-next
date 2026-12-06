@@ -59,4 +59,6 @@ export interface Post extends Entity {
   readonly canUnbanMedia: boolean
   readonly deadline: number | null
   readonly hidden: boolean
+  readonly hiddenByUser: boolean
+  readonly locallyVisible: boolean
 }

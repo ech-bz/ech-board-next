@@ -110,6 +110,8 @@ export function postFields(model: ForumState, root: string, id: string) {
       return false
     },
     hidden: () => post().deleted || post().op && (thread()?.deleted ?? false),
+    hiddenByUser: () => model.preferences.hiddenPosts[root]?.[id] === true,
+    locallyVisible: () => !post().hiddenByUser || !model.preferences.hideThreadsCompletely,
     mine: () => {
       const author = post().author
       return author !== null && (scope().authors[author]?.mine ?? false)

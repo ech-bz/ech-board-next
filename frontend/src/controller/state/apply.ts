@@ -19,6 +19,17 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
     case 'unread.set': write('unread', reconcile(operation.value)); break
     case 'session.set': write('session', reconcile(operation.value)); break
     case 'preferences.patch': write('preferences', operation.value); break
+    case 'post.hidden.set': {
+      const { root, id, hidden } = operation.value
+      write('preferences', 'hiddenPosts', produce((forums) => {
+        if (hidden) (forums[root] ??= {})[id] = true
+        else if (forums[root]) {
+          delete forums[root][id]
+          if (!Object.keys(forums[root]).length) delete forums[root]
+        }
+      }))
+      break
+    }
     case 'operations.patch': write('operations', operation.value); break
     case 'navigation.patch': write('navigation', operation.value); break
     case 'forum.error': write('navigation', 'forumErrors', produce((errors) => { errors[operation.value.forumId] = operation.value.error })); break
