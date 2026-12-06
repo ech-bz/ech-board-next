@@ -5,15 +5,13 @@ pub use key::{Key, Kind};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::time::Instant;
 
 use bytes::Bytes;
 use futures_util::future::try_join_all;
 use futures_util::stream::{BoxStream, StreamExt};
 use moka::future::Cache;
-use object_store::aws::AmazonS3Builder;
-use object_store::local::LocalFileSystem;
+use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::{ClientOptions, GetOptions, GetRange, ObjectStore, WriteMultipart};
 use tokio::sync::Semaphore;
 
@@ -27,38 +25,30 @@ use crate::media::{self, MediaMeta};
 const STREAM_THRESHOLD: u64 = 5 * 1024 * 1024;
 
 pub struct Store {
-    backend: Arc<dyn ObjectStore>,
+    backend: AmazonS3,
     cache: Cache<Key, Bytes>,
     processing: Semaphore,
 }
 
 impl Store {
     pub fn new(config: &ContentConfig) -> Result<Self, DomainError> {
-        let backend: Arc<dyn ObjectStore> = match &config.storage {
-            StorageConfig::Local { path } => {
-                std::fs::create_dir_all(path)
-                    .map_err(|error| DomainError::Store(error.to_string()))?;
-                Arc::new(LocalFileSystem::new_with_prefix(path).map_err(storage_error)?)
-            }
-            StorageConfig::S3 {
-                endpoint,
-                region,
-                bucket,
-                access_key_id,
-                secret_access_key,
-            } => Arc::new(
-                AmazonS3Builder::new()
-                    .with_client_options(ClientOptions::new().with_http2_only())
-                    .with_endpoint(endpoint)
-                    .with_region(region)
-                    .with_bucket_name(bucket)
-                    .with_access_key_id(access_key_id)
-                    .with_secret_access_key(secret_access_key)
-                    .with_allow_http(endpoint.starts_with("http://"))
-                    .build()
-                    .map_err(storage_error)?,
-            ),
-        };
+        let StorageConfig {
+            endpoint,
+            region,
+            bucket,
+            access_key_id,
+            secret_access_key,
+        } = &config.storage;
+        let backend = AmazonS3Builder::new()
+            .with_client_options(ClientOptions::new().with_http2_only())
+            .with_endpoint(endpoint)
+            .with_region(region)
+            .with_bucket_name(bucket)
+            .with_access_key_id(access_key_id)
+            .with_secret_access_key(secret_access_key)
+            .with_allow_http(endpoint.starts_with("http://"))
+            .build()
+            .map_err(storage_error)?;
         Ok(Self {
             backend,
             cache: Cache::builder()

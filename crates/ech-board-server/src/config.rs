@@ -128,18 +128,13 @@ pub struct ContentConfig {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum StorageConfig {
-    Local {
-        path: PathBuf,
-    },
-    S3 {
-        endpoint: String,
-        region: String,
-        bucket: String,
-        access_key_id: String,
-        secret_access_key: String,
-    },
+#[serde(deny_unknown_fields)]
+pub struct StorageConfig {
+    pub endpoint: String,
+    pub region: String,
+    pub bucket: String,
+    pub access_key_id: String,
+    pub secret_access_key: String,
 }
 
 impl Config {
