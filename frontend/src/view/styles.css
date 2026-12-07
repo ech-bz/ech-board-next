@@ -272,7 +272,7 @@ main:has(> .thread-viewport) {
 
 .thread-viewport > [data-composer] {
   position: absolute;
-  inset: auto 0 min(0px, calc(100% - var(--thread-height-before-keyboard, 0px)));
+  inset: auto 0 min(0px, calc(100% - min(100dvh, var(--thread-height-before-keyboard, 0px))));
   max-height: calc(var(--thread-viewport-height, 100%) - var(--thread-header-height, 0px));
   min-height: 0;
 }
