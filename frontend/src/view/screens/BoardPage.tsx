@@ -7,6 +7,7 @@ import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IconButton } from '../components/IconButton'
 import { DropdownMenu, type MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
+import { Snowfall } from '../components/Snowfall'
 import { TabBar } from '../components/TabBar'
 import { ThreadPreview } from '../components/ThreadPreview'
 import { observeLoadMore } from '../effects/loadMore'
@@ -61,6 +62,7 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
   }
   return (
     <section class={mobile() ? screenVariants() : pageVariants()}>
+      <Snowfall />
       <PageHeader
         title={props.heading}
         subtitle={props.host ?? ''}

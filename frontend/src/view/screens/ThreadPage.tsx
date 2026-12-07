@@ -9,6 +9,7 @@ import type { MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
 import { Post } from '../components/Post'
 import { PostComposer } from '../components/PostComposer/PostComposer'
+import { Snowfall } from '../components/Snowfall'
 import { ThreadNavDown, ThreadNavUp } from '../components/ThreadNav'
 import { ThreadSearch } from '../components/ThreadSearch'
 import { scrollToThreadMatch } from '../effects/scroll'
@@ -111,6 +112,7 @@ function ThreadBody(props: {
 
   return (
     <section class={screenVariants()}>
+      <Snowfall />
       <PageHeader
         title={heading()}
         subtitle={sub()}

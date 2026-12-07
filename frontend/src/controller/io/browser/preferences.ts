@@ -4,6 +4,7 @@ import { APPEARANCES, initialPreferences, type Preferences } from '../../../mode
 const keys: Record<keyof Preferences, string> = {
   lang: 'ech-board-lang', theme: 'ech-board-theme', appearance: 'ech-board-appearance',
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
+  showSnow: 'ech-board-show-snow',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
   showGalleryThumbnails: 'ech-board-gallery-thumbnails',
   hiddenPosts: 'ech-board-hidden-posts',
@@ -40,7 +41,7 @@ export function loadPreferences(): Preferences {
   const appearance = APPEARANCES.find((item) => item.id === savedAppearance)
   preferences.appearance = appearance?.id ?? preferences.appearance
   preferences.theme = appearance?.theme ?? (read('theme') === 'light' ? 'light' : 'dark')
-  for (const key of ['showDeleted', 'hideThreadsCompletely', 'expandFolds', 'muted', 'showGalleryThumbnails'] as const) {
+  for (const key of ['showDeleted', 'hideThreadsCompletely', 'expandFolds', 'showSnow', 'muted', 'showGalleryThumbnails'] as const) {
     const value = read(key)
     if (value === 'true' || value === 'false') preferences[key] = value === 'true'
   }

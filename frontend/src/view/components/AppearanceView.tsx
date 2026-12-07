@@ -1,5 +1,6 @@
 import { cva } from 'class-variance-authority'
 import { For } from 'solid-js'
+import { useForumController, useForumModel } from '../bindings/forum'
 import { haptic } from '../effects/haptic'
 import { useI18n, type Lang } from '../i18n'
 import { Field } from './Field'
@@ -9,6 +10,8 @@ const settingRowVariants = cva('flex items-center justify-between gap-3 border-b
 const toggleVariants = cva('settings-checkbox relative h-toggle w-toggle flex-none cursor-pointer appearance-none rounded-full bg-toggle-track checked:bg-toggle-on transition-colors')
 
 export function AppearanceView() {
+  const model = useForumModel()
+  const controller = useForumController()
   const {
     t,
     lang,
@@ -62,6 +65,16 @@ export function AppearanceView() {
           class={toggleVariants()}
           checked={expandFolds()}
           onChange={(e) => setExpandFolds(e.currentTarget.checked)}
+        />
+      </label>
+      <label class={settingRowVariants()}>
+        <span>{t('settings.showSnow')}</span>
+        <input
+          ref={(el) => haptic(el)}
+          type="checkbox"
+          class={toggleVariants()}
+          checked={model.preferences.showSnow}
+          onChange={(e) => controller.updatePreferences({ showSnow: e.currentTarget.checked })}
         />
       </label>
       <div class={settingRowVariants()}>

@@ -125,6 +125,16 @@
   white-space: nowrap;
 }
 
+.snowflake {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background-color: #edf7ff;
+  box-shadow: 0 0 2px rgb(54 91 125 / 0.75);
+}
+
 :root {
   --mobile-tab: 65px;
   --global-bar-h: 65px;
