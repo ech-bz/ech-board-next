@@ -16,7 +16,7 @@ const mirrorVariants = cva(
   'w-fit py-1 text-accent no-underline hover:underline [overflow-wrap:anywhere]',
 )
 
-const MIRRORS = ['new.ech.bz', 'new.ech.rodeo', 'new.ech.st']
+const MIRRORS = ['new.ech.bz', 'new.ech.rodeo', 'new.ech.st', 'echbz.netlify.app']
 
 export function AboutView() {
   const { t, months } = useI18n()
