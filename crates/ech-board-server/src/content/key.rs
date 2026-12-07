@@ -30,7 +30,7 @@ impl Key {
             Kind::Plaintext => "plaintext",
             Kind::Media => "media",
             Kind::Thumb => "thumb",
-            Kind::MediaMeta => "media_meta",
+            Kind::MediaMeta => "media_metadata",
             Kind::Reaction => "reaction",
         };
         let hash = hex::encode(self.hash);

@@ -2,14 +2,11 @@ mod key;
 
 pub use key::{Key, Kind};
 
-use std::future::Future;
 use std::path::Path;
-use std::pin::Pin;
 use std::sync::LazyLock;
 use std::time::Instant;
 
 use bytes::Bytes;
-use futures_util::future::try_join_all;
 use futures_util::stream::{BoxStream, StreamExt};
 use moka::future::Cache;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
@@ -21,7 +18,7 @@ use ech_db_protocol::hash::Blake2b256;
 
 use crate::config::{ContentConfig, S3Config};
 use crate::error::DomainError;
-use crate::media::{self, MediaMeta};
+use crate::media::{self, MediaKind, MediaMeta};
 
 const STREAM_THRESHOLD: u64 = 5 * 1024 * 1024;
 static EMPTY_PLAINTEXT: LazyLock<Key> =
@@ -140,24 +137,20 @@ impl Store {
                     .acquire()
                     .await
                     .map_err(|error| DomainError::Store(error.to_string()))?;
-                let size = tokio::fs::metadata(path)
-                    .await
-                    .map_err(|error| DomainError::Store(error.to_string()))?
-                    .len();
                 let prepared = media::prepare(path, key.kind == Kind::Reaction).await?;
                 drop(permit);
+                let size = prepared.meta.size;
                 let meta = Bytes::from(bcs::to_bytes(&prepared.meta)?);
-                let mut writes: Vec<
-                    Pin<Box<dyn Future<Output = Result<(), DomainError>> + Send + '_>>,
-                > = Vec::with_capacity(3);
-                writes.push(Box::pin(self.put_file(key, path, size)));
-                if let Some(thumbnail) = prepared.thumbnail {
-                    writes.push(Box::pin(
-                        self.put(Key::new(Kind::Thumb, key.hash), thumbnail),
-                    ));
-                }
-                writes.push(Box::pin(self.put(key.metadata(), meta)));
-                try_join_all(writes).await?;
+                tokio::try_join!(
+                    self.put_file(key, path, size),
+                    self.put(key.metadata(), meta),
+                    async {
+                        if let Some(thumbnail) = prepared.thumbnail {
+                            self.put(Key::new(Kind::Thumb, key.hash), thumbnail).await?;
+                        }
+                        Ok(())
+                    },
+                )?;
                 Ok(())
             }
             _ => self.put_small(key, read_file(path).await?).await,
@@ -239,6 +232,23 @@ impl Store {
             .await?
             .map(|bytes| bcs::from_bytes(&bytes).map_err(Into::into))
             .transpose()
+    }
+
+    pub(crate) async fn upload_exists(&self, key: Key) -> Result<bool, DomainError> {
+        if !matches!(key.kind, Kind::Media | Kind::Reaction) {
+            return self.exists(key).await;
+        }
+        let Some(meta) = self.metadata(key).await? else {
+            return Ok(false);
+        };
+        if !matches!(meta.kind, MediaKind::Image { .. } | MediaKind::Video { .. }) {
+            return self.exists(key).await;
+        }
+        let (original, thumbnail) = tokio::try_join!(
+            self.exists(key),
+            self.exists(Key::new(Kind::Thumb, key.hash))
+        )?;
+        Ok(original && thumbnail)
     }
 
     pub async fn exists(&self, key: Key) -> Result<bool, DomainError> {

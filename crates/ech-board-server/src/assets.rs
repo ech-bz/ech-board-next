@@ -43,7 +43,7 @@ pub async fn content_get(
 ) -> Result<HttpResponse, DomainError> {
     let hash = parse_hash(&path.hash)?;
     let etag = etag(&hash);
-    if not_modified(&req, &etag) {
+    if !matches!(query.variant, Some(ContentVariant::Metadata)) && not_modified(&req, &etag) {
         return Ok(response(StatusCode::NOT_MODIFIED, &etag).finish());
     }
     let resources = Resources::path(
@@ -64,7 +64,7 @@ pub async fn forum_content_get(
 ) -> Result<HttpResponse, DomainError> {
     let hash = parse_hash(&hash)?;
     let etag = etag(&hash);
-    if not_modified(&req, &etag) {
+    if !matches!(query.variant, Some(ContentVariant::Metadata)) && not_modified(&req, &etag) {
         return Ok(response(StatusCode::NOT_MODIFIED, &etag).finish());
     }
     let resources = Resources::forum(&app.forum).await?;
@@ -103,7 +103,15 @@ async fn serve(
         }
     };
     let bytes = app.content.get(key).await?;
-    let etag = etag(&hash);
+    let etag = if key.kind == Kind::MediaMeta {
+        let etag = etag(&content::hash(&bytes));
+        if not_modified(req, &etag) {
+            return Ok(response(StatusCode::NOT_MODIFIED, &etag).finish());
+        }
+        etag
+    } else {
+        etag(&hash)
+    };
     Ok(response(StatusCode::OK, &etag)
         .content_type(mime)
         .body(bytes))
@@ -128,18 +136,9 @@ pub async fn media_put(app: web::Data<App>, body: web::Bytes) -> Result<HttpResp
 async fn upload(app: &App, kind: Kind, bytes: web::Bytes) -> Result<HttpResponse, DomainError> {
     let hash = content::hash(&bytes);
     let key = Key::new(kind, hash);
-    if app.content.exists(key).await? {
-        let derived = match kind {
-            Kind::Media | Kind::Reaction => app.content.exists(key.metadata()).await?,
-            _ => true,
-        };
-        if derived {
-            return Ok(HttpResponse::Ok()
-                .content_type("application/octet-stream")
-                .body(hash.to_vec()));
-        }
+    if !app.content.upload_exists(key).await? {
+        app.content.upload_bytes(key, bytes).await?;
     }
-    app.content.upload_bytes(key, bytes).await?;
     Ok(HttpResponse::Ok()
         .content_type("application/octet-stream")
         .body(hash.to_vec()))

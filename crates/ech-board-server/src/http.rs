@@ -500,13 +500,7 @@ async fn submit_content(
             if received.contains(&key) {
                 continue;
             }
-            let ready = match key.kind {
-                Kind::Media | Kind::Reaction => {
-                    app.content.exists(key).await? && app.content.exists(key.metadata()).await?
-                }
-                _ => app.content.exists(key).await?,
-            };
-            if !ready {
+            if !app.content.upload_exists(key).await? {
                 return Err(DomainError::BadRequest("missing content".to_string()));
             }
         }

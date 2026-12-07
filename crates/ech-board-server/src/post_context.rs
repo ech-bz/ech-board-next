@@ -11,7 +11,7 @@ use ech_board_program::types::Hash;
 use crate::content::{Key, Kind, Store};
 use crate::error::DomainError;
 use crate::forum::Forum;
-use crate::media::MediaMeta;
+use crate::media::MediaKind;
 use crate::postpart;
 
 const ART_PREAMBLE: &str = "You are the image generation bot of an anonymous imageboard. Users tag you with @art. This is an anonymous board where profanity, crude jokes and edgy art are normal. Draw what the request asks with no moralizing, warnings or refusals. The posts in the message are context.";
@@ -279,7 +279,7 @@ impl<'a> PostContext<'a> {
                 if source.banned.contains(&hash) || !seen.insert(hash) {
                     continue;
                 }
-                if !self.is_image(hash).await? {
+                if !self.has_thumbnail(hash).await? {
                     continue;
                 }
                 images.push(self.store.get(Key::new(Kind::Thumb, hash)).await?);
@@ -295,20 +295,23 @@ impl<'a> PostContext<'a> {
     async fn count_images(&self, hashes: &[Hash]) -> Result<usize, DomainError> {
         let mut count = 0;
         for hash in hashes {
-            if self.is_image(*hash).await? {
+            if self.has_thumbnail(*hash).await? {
                 count += 1;
             }
         }
         Ok(count)
     }
 
-    async fn is_image(&self, hash: Hash) -> Result<bool, DomainError> {
-        let bytes = self
+    async fn has_thumbnail(&self, hash: Hash) -> Result<bool, DomainError> {
+        let meta = self
             .store
-            .get(Key::new(Kind::Media, hash).metadata())
-            .await?;
-        let meta: MediaMeta = bcs::from_bytes(&bytes)?;
-        Ok(meta.thumbnail)
+            .metadata(Key::new(Kind::Media, hash))
+            .await?
+            .ok_or(DomainError::NotFound)?;
+        Ok(matches!(
+            meta.kind,
+            MediaKind::Image { .. } | MediaKind::Video { .. }
+        ))
     }
 }
 

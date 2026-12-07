@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Output;
 use std::time::Duration;
@@ -11,11 +12,27 @@ use crate::error::DomainError;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaMeta {
     pub mime: String,
-    pub width: u32,
-    pub height: u32,
-    pub duration_ms: Option<u64>,
     pub size: u64,
-    pub thumbnail: bool,
+    pub kind: MediaKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MediaKind {
+    Image {
+        width: u32,
+        height: u32,
+    },
+    Video {
+        width: u32,
+        height: u32,
+        duration_ms: Option<u64>,
+    },
+    Audio {
+        duration_ms: Option<u64>,
+        title: Option<String>,
+        artist: Option<String>,
+    },
+    Pdf,
 }
 
 pub struct PreparedMedia {
@@ -35,12 +52,64 @@ struct ProbeStream {
     width: Option<u32>,
     height: Option<u32>,
     duration: Option<String>,
+    #[serde(default)]
+    tags: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
 struct ProbeFormat {
     duration: Option<String>,
     format_name: Option<String>,
+    #[serde(default)]
+    tags: BTreeMap<String, String>,
+}
+
+impl Probe {
+    fn audio_tag(&self, name: &str) -> Option<String> {
+        std::iter::once(&self.format.tags)
+            .chain(
+                self.streams
+                    .iter()
+                    .filter(|stream| stream.codec_type.as_deref() == Some("audio"))
+                    .map(|stream| &stream.tags),
+            )
+            .find_map(|tags| {
+                let (_, value) = tags
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+                let text: String = value
+                    .trim()
+                    .chars()
+                    .take(512)
+                    .map(|ch| if ch.is_control() { ' ' } else { ch })
+                    .collect();
+                let text = text.trim();
+                (!text.is_empty()).then(|| text.to_owned())
+            })
+    }
+
+    fn duration_ms(&self) -> Option<u64> {
+        self.format
+            .duration
+            .iter()
+            .chain(
+                self.streams
+                    .iter()
+                    .filter_map(|stream| stream.duration.as_ref()),
+            )
+            .filter_map(|value| value.parse::<f64>().ok())
+            .find(|value| value.is_finite() && *value >= 0.0)
+            .map(|value| (value * 1000.0).round() as u64)
+    }
+
+    fn dimensions(&self) -> Result<(u32, u32), DomainError> {
+        self.streams
+            .iter()
+            .find(|stream| stream.codec_type.as_deref() == Some("video"))
+            .and_then(|stream| stream.width.zip(stream.height))
+            .filter(|&(width, height)| width > 0 && height > 0)
+            .ok_or_else(|| DomainError::BadRequest("media dimensions are missing".into()))
+    }
 }
 
 pub async fn prepare(path: &Path, reaction: bool) -> Result<PreparedMedia, DomainError> {
@@ -52,57 +121,43 @@ pub async fn prepare(path: &Path, reaction: bool) -> Result<PreparedMedia, Domai
         .await
         .map_err(|error| DomainError::Store(error.to_string()))?
         .len();
-    let mut meta = MediaMeta {
-        mime: mime.into(),
-        width: 0,
-        height: 0,
-        duration_ms: None,
-        size,
-        thumbnail: false,
+    let prepared = |kind, thumbnail| PreparedMedia {
+        meta: MediaMeta {
+            mime: mime.into(),
+            size,
+            kind,
+        },
+        thumbnail,
     };
     if mime == "application/pdf" {
-        return Ok(PreparedMedia {
-            meta,
-            thumbnail: None,
-        });
+        return Ok(prepared(MediaKind::Pdf, None));
     }
-    let probe = probe(path).await?;
+
+    let audio = mime.starts_with("audio/");
+    let probe = probe(path, audio).await?;
     let format = demuxer(&probe)?;
-    let visual = probe
-        .streams
-        .iter()
-        .find(|stream| stream.codec_type.as_deref() == Some("video"));
-    if let Some(stream) = visual {
-        meta.width = stream.width.unwrap_or(0);
-        meta.height = stream.height.unwrap_or(0);
+    if audio {
+        return Ok(prepared(
+            MediaKind::Audio {
+                duration_ms: probe.duration_ms(),
+                title: probe.audio_tag("title"),
+                artist: probe.audio_tag("artist"),
+            },
+            None,
+        ));
     }
-    if mime.starts_with("audio/") || mime.starts_with("video/") {
-        meta.duration_ms = probe
-            .format
-            .duration
-            .as_deref()
-            .or_else(|| {
-                probe
-                    .streams
-                    .iter()
-                    .find_map(|stream| stream.duration.as_deref())
-            })
-            .and_then(|value| value.parse::<f64>().ok())
-            .filter(|value| value.is_finite() && *value >= 0.0)
-            .map(|value| (value * 1000.0).round() as u64);
-    }
-    let thumbnail = if mime.starts_with("image/") || mime.starts_with("video/") {
-        if meta.width == 0 || meta.height == 0 {
-            return Err(DomainError::BadRequest(
-                "media dimensions are missing".into(),
-            ));
+
+    let (width, height) = probe.dimensions()?;
+    let kind = if mime.starts_with("video/") {
+        MediaKind::Video {
+            width,
+            height,
+            duration_ms: probe.duration_ms(),
         }
-        Some(thumbnail(path, format).await?)
     } else {
-        None
+        MediaKind::Image { width, height }
     };
-    meta.thumbnail = thumbnail.is_some();
-    Ok(PreparedMedia { meta, thumbnail })
+    Ok(prepared(kind, Some(thumbnail(path, format).await?)))
 }
 
 async fn head(path: &Path) -> Result<Vec<u8>, DomainError> {
@@ -126,16 +181,14 @@ async fn head(path: &Path) -> Result<Vec<u8>, DomainError> {
     Ok(buf)
 }
 
-async fn probe(path: &Path) -> Result<Probe, DomainError> {
+async fn probe(path: &Path, audio: bool) -> Result<Probe, DomainError> {
+    let entries = if audio {
+        "stream=codec_type,width,height,duration:format=duration,format_name:stream_tags=title,artist:format_tags=title,artist"
+    } else {
+        "stream=codec_type,width,height,duration:format=duration,format_name"
+    };
     let output = run(Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "stream=codec_type,width,height,duration:format=duration,format_name",
-            "-of",
-            "json",
-        ])
+        .args(["-v", "error", "-show_entries", entries, "-of", "json"])
         .arg(path))
     .await?;
     serde_json::from_slice(&output.stdout)
