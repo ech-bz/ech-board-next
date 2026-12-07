@@ -18,7 +18,9 @@ import type { PostRetentionPolicy } from './retention'
 import type { createThreadPostUpdates } from './threadPosts'
 
 function postContentKeys(post: Post | undefined): Set<string> {
-  return new Set([post?.textHash, post?.nameHash].flatMap((hash) => hash ? [toHex(hash)] : []))
+  const keys = new Set([post?.textHash, post?.nameHash, post?.poll?.titleHash].flatMap((hash) => hash ? [toHex(hash)] : []))
+  for (const choice of post?.poll?.choices ?? []) keys.add(toHex(choice.hash))
+  return keys
 }
 
 export function createEntityUpdates(model: ForumState, write: SetStoreFunction<ForumState>, lifecycle: EntityLifecycle, retention: PostRetentionPolicy, threadPosts: ReturnType<typeof createThreadPostUpdates>) {

@@ -1,4 +1,5 @@
 import type { PostPart } from '../content/postPart'
+import type { PollDraft } from '../rules/poll'
 import type { RoleKind } from '../rules/roles'
 
 export type ComposerMode = 'reply' | 'thread'
@@ -15,10 +16,11 @@ export interface ComposerDraft {
   withFlag: boolean
   stripExifOn: boolean
   selfAdmin: boolean
+  poll: PollDraft | null
 }
 
 export function emptyDraft(mode: ComposerMode): ComposerDraft {
-  return { revision: 0, editing: null, text: '', subject: '', name: '', sendAsKind: 'anonymous', optionsOpen: mode === 'thread', files: [], withFlag: false, stripExifOn: true, selfAdmin: false }
+  return { revision: 0, editing: null, text: '', subject: '', name: '', sendAsKind: 'anonymous', optionsOpen: mode === 'thread', files: [], withFlag: false, stripExifOn: true, selfAdmin: false, poll: null }
 }
 
 export type ComposerChanges = Partial<Omit<ComposerDraft, 'revision' | 'editing'>>

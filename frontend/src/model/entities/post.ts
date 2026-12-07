@@ -6,6 +6,14 @@ import type { Identity } from './identity'
 import type { MediaInfo } from './media'
 import type { PostReference } from './postReference'
 import type { ReactionInfo } from './reaction'
+import type { VoteStatus } from '../state/operations'
+
+export interface Poll {
+  readonly titleHash: Uint8Array
+  readonly multiple: boolean
+  readonly minPosts: number
+  readonly choices: readonly Counter[]
+}
 
 export interface Post extends Entity {
   readonly number: number
@@ -24,8 +32,10 @@ export interface Post extends Entity {
   readonly deleted: boolean
   readonly bannedMedia: Uint8Array[]
   readonly edited: boolean
-  readonly multipleVotes: boolean
-  readonly votes: Counter[]
+  readonly poll: Poll | null
+  readonly pollTitle: string | null
+  readonly pollChoices: readonly { hash: string; text: string | null; count: bigint }[]
+  readonly voteStatus: VoteStatus | undefined
   readonly reactionCounts: Counter[]
   readonly moderatorNoteHash: Uint8Array | null
   readonly txid: Uint8Array

@@ -13,8 +13,11 @@ import { matchingPostHideRule } from '../rules/postHiding'
 import { postRole } from '../rules/roles'
 import { forumKey, numberKey, referenceKey, scopeModerators } from '../selectors/forum'
 import type { ForumState } from '../state/forum'
+import { resourceKey } from '../state/resources'
 
 const EMPTY_PARTS: Post['parts'] = []
+const EMPTY_CHOICES: Post['pollChoices'] = []
+const textDecoder = new TextDecoder()
 
 export function postFields(model: ForumState, root: string, id: string) {
   const localScope = model.scopes[root]
@@ -72,6 +75,17 @@ export function postFields(model: ForumState, root: string, id: string) {
     },
     refsRevision: () => model.references[referenceKey(root, numberKey(post().board, post().number))]?.revision ?? 0,
     media: () => postMedia(post(), scope()),
+    pollTitle: () => {
+      const hash = post().poll?.titleHash
+      const bytes = hash ? scope().contents[toHex(hash)] : null
+      return bytes ? textDecoder.decode(bytes) || null : null
+    },
+    pollChoices: () => post().poll?.choices.map((choice) => {
+      const hash = toHex(choice.hash)
+      const bytes = scope().contents[hash]
+      return { hash, text: bytes ? textDecoder.decode(bytes) : null, count: choice.count }
+    }) ?? EMPTY_CHOICES,
+    voteStatus: () => model.operations.votes[resourceKey(root, id)],
     reactions: () => {
       const available = new Set((board()?.reactions ?? []).map(toHex))
       const selected = post().myReaction

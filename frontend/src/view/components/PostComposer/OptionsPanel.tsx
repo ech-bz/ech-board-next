@@ -1,9 +1,14 @@
 import { cva } from 'class-variance-authority'
-import { createUniqueId, For, Show } from 'solid-js'
+import { createSignal, createUniqueId, For, Show } from 'solid-js'
+import { Portal } from 'solid-js/web'
+import type { PollDraft } from '../../../model/rules/poll'
 import type { RoleKind, RoleOption } from '../../../model/rules/roles'
 import { useI18n } from '../../i18n'
+import { PollIcon } from '../../icons/PollIcon'
+import { Button } from '../Button'
 import { Field } from '../Field'
 import { BbToolbar } from './BbToolbar'
+import { PollEditorModal } from './PollEditorModal'
 
 const optionsPanelVariants = cva('flex flex-col gap-1.5 rounded-lg bg-glass2 p-2 glass')
 const optionsRowVariants = cva('flex flex-wrap items-center gap-1.5')
@@ -27,19 +32,45 @@ export interface OptionsPanelProps {
   onStripExifChange: (v: boolean) => void
   selfAdmin: boolean
   onSelfAdminChange: (v: boolean) => void
+  poll: PollDraft | null
+  onPollChange: (poll: PollDraft | null) => void
   onInsertTag: (tag: string) => void
 }
 
 export function OptionsPanel(props: OptionsPanelProps) {
   const { t } = useI18n()
   const tripcodeListId = createUniqueId()
+  const [pollOpen, setPollOpen] = createSignal(false)
+  const applyPoll = (poll: PollDraft | null) => {
+    props.onPollChange(poll)
+    setPollOpen(false)
+  }
   return (
     <div class={optionsPanelVariants()}>
       <Show when={!props.isEdit}>
         <div class={optionsRowVariants()}>
-          <Field as="select" grow="min-w-0" value="">
-            <option value="">{t('postForm.noHat')}</option>
-          </Field>
+          <Button
+            intent="neutral"
+            class="h-[calc(1lh+var(--spacing)*4)] max-w-[min(50%,16rem)] shrink-0 py-0! font-normal"
+            classList={{ 'px-[calc(0.5lh-var(--spacing))]!': props.poll !== null }}
+            aria-haspopup="dialog"
+            onClick={() => setPollOpen(true)}
+          >
+            <Show when={props.poll} fallback={t('poll.title')}>
+              {(poll) => (
+                <>
+                  <span class="inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-panel3">
+                    <PollIcon width={16} height={16} aria-hidden="true" />
+                  </span>
+                  <span class="min-w-0 truncate">
+                    <Show when={poll().title.trim()} fallback={t('poll.title')}>
+                      {(title) => <><span class="sr-only">{t('poll.title')} </span>{title()}</>}
+                    </Show>
+                  </span>
+                </>
+              )}
+            </Show>
+          </Button>
           <Field as="input" grow="min-w-0" list={tripcodeListId} value={props.name} onInput={(e) => props.onNameChange(e.currentTarget.value)} placeholder={t('postForm.name')} />
           <datalist id={tripcodeListId}>
             <For each={props.tripcodes}>{(value) => <option value={value} />}</For>
@@ -73,6 +104,11 @@ export function OptionsPanel(props: OptionsPanelProps) {
             </label>
           </Show>
         </div>
+        <Show when={pollOpen()}>
+          <Portal>
+            <PollEditorModal poll={props.poll} onApply={applyPoll} onClose={() => setPollOpen(false)} />
+          </Portal>
+        </Show>
       </Show>
       <BbToolbar onInsertTag={props.onInsertTag} />
     </div>

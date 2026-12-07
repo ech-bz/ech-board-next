@@ -45,6 +45,12 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
       else write('operations', 'reacting', produce((values) => { delete values[key] }))
       break
     }
+    case 'vote.setStatus': {
+      const { key, status } = operation.value
+      if (status) write('operations', 'votes', key, status)
+      else write('operations', 'votes', produce((values) => { delete values[key] }))
+      break
+    }
     case 'bans.set': write('resources', 'bans', operation.value.key, reconcile(operation.value.value)); break
     case 'postBans.set': {
       const { root, id, scopes } = operation.value

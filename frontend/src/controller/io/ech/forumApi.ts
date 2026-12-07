@@ -1,9 +1,11 @@
 import type { ContentPath } from '../../../model/content/url'
 import { bcs } from '@mysten/bcs'
 
+import type { Poll } from '../../../model/entities/post'
 import type { SessionState } from '../../../model/state/session'
 import { Identity, randomTweak } from '../crypto/identity'
-import type { BoardPageEntity, PostPageEntity, ThreadPageEntity, UserEntity, UserRequests } from './protocol/entities'
+import { PostCreateV2Arguments, ThreadCreateV2Arguments } from './protocol/arguments'
+import type { BoardPageEntity, PollSchema, PostPageEntity, ThreadPageEntity, UserEntity, UserRequests } from './protocol/entities'
 import type { BoardCursor } from '../../../model/entities/board'
 import { EntityId } from './protocol/entityId'
 import { EsidSchema, type Esid, type Media, type Resources, type Tx, type UserPart } from './protocol/transactions'
@@ -24,6 +26,12 @@ const optionalHash = (value: string | null): Uint8Array | null =>
   value === null ? null : relay.unhex(clean(value))
 const hashBytes = (value: string): Uint8Array => relay.unhex(clean(value))
 const esidBytes = (value: string): Esid => EsidField.parse(relay.unhex(clean(value)))
+const encodePoll = (poll: Poll): typeof PollSchema.$inferInput => ({
+  title_hash: poll.titleHash,
+  choices: poll.choices.map(({ hash, count }) => [hash, count]),
+  multiple: poll.multiple,
+  min_posts: poll.minPosts,
+})
 
 const call = (
   functionName: string,
@@ -172,41 +180,24 @@ export const Calls = {
       ),
   },
   thread: {
-    create: (
+    create_v2: (
       id: string,
       topic: string | null,
       textHash: string | null,
       media: string[],
       name: string | null,
-      votes: string[],
-      multi: boolean,
+      poll: Poll | null,
       selfAdmin: boolean,
     ) =>
-      call(
-        'thread.create',
-        withId(
-          id,
-          tuple(
-            bcs.option(Hash),
-            bcs.option(Hash),
-            hashList,
-            bcs.option(Hash),
-            hashList,
-            bcs.bool(),
-            bcs.bool(),
-          )
-            .serialize([
-              optionalHash(topic),
-              optionalHash(textHash),
-              media.map(hashBytes),
-              optionalHash(name),
-              votes.map(hashBytes),
-              multi,
-              selfAdmin,
-            ])
-            .toBytes(),
-        ),
-      ),
+      call('thread.create_v2', ThreadCreateV2Arguments.serialize({
+        board: hashBytes(id),
+        topic_hash: optionalHash(topic),
+        text_hash: optionalHash(textHash),
+        media_hashes: media.map(hashBytes),
+        name_hash: optionalHash(name),
+        poll: poll === null ? null : encodePoll(poll),
+        self_admin: selfAdmin,
+      }).toBytes()),
     set_closed: (id: string, value: boolean) =>
       call('thread.set_closed', withId(id, tuple(bcs.bool()).serialize([value]).toBytes())),
     set_pinned: (id: string, value: boolean) =>
@@ -273,33 +264,22 @@ export const Calls = {
       ),
   },
   post: {
-    create: (
+    create_v2: (
       id: string,
       threadId: string,
       textHash: string | null,
       media: string[],
       name: string | null,
-      votes: string[],
-      multi: boolean,
+      poll: Poll | null,
     ) =>
-      call(
-        'post.create',
-        withId(
-          id,
-          withId(
-            threadId,
-            tuple(bcs.option(Hash), hashList, bcs.option(Hash), hashList, bcs.bool())
-              .serialize([
-                optionalHash(textHash),
-                media.map(hashBytes),
-                optionalHash(name),
-                votes.map(hashBytes),
-                multi,
-              ])
-              .toBytes(),
-          ),
-        ),
-      ),
+      call('post.create_v2', PostCreateV2Arguments.serialize({
+        board: hashBytes(id),
+        thread: hashBytes(threadId),
+        text_hash: optionalHash(textHash),
+        media_hashes: media.map(hashBytes),
+        name_hash: optionalHash(name),
+        poll: poll === null ? null : encodePoll(poll),
+      }).toBytes()),
     get: (id: string) => call('post.get', withId(id, new Uint8Array())),
     set_text: (id: string, value: string | null) =>
       call(

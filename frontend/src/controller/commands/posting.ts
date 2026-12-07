@@ -1,3 +1,4 @@
+import { pollDraftError } from '../../model/rules/poll'
 import type { OperationsState } from '../../model/state/operations'
 import type { Commit } from '../commit'
 import type { PostFormState, PostSubmitCtx } from './submitPost'
@@ -19,7 +20,7 @@ export function createPostSubmit(operations: OperationsState, commit: Commit, on
   }
 
   const createThread = async (ctx: PostSubmitCtx, form: PostFormState, subject: string) => {
-    if (operations.posting || !form.files.length && !form.text.trim()) return null
+    if (operations.posting || pollDraftError(form.poll) || !form.files.length && !form.text.trim()) return null
     const current = new AbortController()
     controller = current
     setCreating(true)
@@ -41,7 +42,7 @@ export function createPostSubmit(operations: OperationsState, commit: Commit, on
     ctx: PostSubmitCtx & { threadId: string; threadNumber: number },
     form: PostFormState,
   ) => {
-    if (operations.posting || !form.files.length && !form.text.trim()) return null
+    if (operations.posting || pollDraftError(form.poll) || !form.files.length && !form.text.trim()) return null
     const current = new AbortController()
     controller = current
     setCreating(true)

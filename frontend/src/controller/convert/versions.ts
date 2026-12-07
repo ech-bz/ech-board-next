@@ -1,12 +1,20 @@
+import { blake2b } from '@noble/hashes/blake2'
 import type { BoardEntity, ForumEntity, PostEntity, ThreadEntity, UserEntity } from '../io/ech/protocol/entities'
+
+const EMPTY_TITLE_HASH = blake2b(new Uint8Array(), { dkLen: 32 })
 
 export function postValue(entity: PostEntity) {
   switch (entity.value.$kind) {
-    case 'V1': return { ...entity.value.V1, art: null, ai: null }
-    case 'V2': return { ...entity.value.V2, ai: null }
-    case 'V3': return entity.value.V3
+    case 'V1': return { ...entity.value.V1, art: null, ai: null, poll: legacyPoll(entity.value.V1) }
+    case 'V2': return { ...entity.value.V2, ai: null, poll: legacyPoll(entity.value.V2) }
+    case 'V3': return { ...entity.value.V3, poll: legacyPoll(entity.value.V3) }
+    case 'V4': return entity.value.V4
     default: throw new Error('Unsupported post version')
   }
+}
+
+function legacyPoll<T>(value: { multi_vote: boolean; votes: T[] }) {
+  return value.votes.length ? { title_hash: EMPTY_TITLE_HASH, multiple: value.multi_vote, min_posts: 0, choices: value.votes } : null
 }
 
 export function threadValue(entity: ThreadEntity) {

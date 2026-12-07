@@ -1,3 +1,4 @@
+import { describeError } from '../../model/errors'
 import type { Post } from '../../model/entities/post'
 import { forumKey } from '../../model/selectors/forum'
 import { resourceKey } from '../../model/state/resources'
@@ -7,6 +8,7 @@ import { Calls } from '../io/ech/forumApi'
 import { EntityId } from '../io/ech/protocol/entityId'
 
 import type { ForumState } from '../../model/state/forum'
+import type { VoteStatus } from '../../model/state/operations'
 import type { ForumGateway } from '../forumGateway'
 import type { Receive } from '../ingestion/receive'
 
@@ -26,6 +28,32 @@ export function createPostCommands(model: ForumState, commit: Commit, gateway: F
     addContent(hash: string, bytes: Uint8Array, root = model.page.forumId) {
       const scope = root ? model.scopes[forumKey(root)] : null
       if (scope) receive({ scope: { forumId: scope.root, relayUrl: scope.relayUrl }, contents: [[hash, bytes]] })
+    },
+    async vote(postId: string, forumId: string, choices: string[]) {
+      const root = forumKey(forumId)
+      const scope = model.scopes[root]
+      const post = scope?.entities.posts[postId]
+      if (!post?.poll || post.hidden || post.locallyHidden || post.voteStatus || !choices.length) return
+      const key = resourceKey(root, postId)
+      const setStatus = (status: VoteStatus | null) => commit({ type: 'vote.setStatus', value: { key, status } })
+      setStatus('pending')
+      try {
+        const api = await connect(scope.relayUrl)
+        if (model.scopes[root] !== scope || !scope.entities.posts[postId]) {
+          setStatus(null)
+          return
+        }
+        await api.append(Calls.post.vote(postId, choices))
+        setStatus('voted')
+      } catch (error) {
+        const detail = describeError(error)
+        if (typeof detail !== 'string' && detail.code === 'AlreadyVoted') {
+          setStatus('voted')
+          return
+        }
+        setStatus(null)
+        throw error
+      }
     },
     async reactToPost(record: Post, context: { forumId: string; relayUrl: string }, reaction: string) {
       const id = record.id

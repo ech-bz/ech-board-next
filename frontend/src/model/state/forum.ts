@@ -109,7 +109,7 @@ export function initialForumState(): ForumState {
     relays: {},
     preferences: initialPreferences(),
     drafts: { reply: emptyDraft('reply'), thread: emptyDraft('thread') },
-    operations: { posting: false, uploadProgress: null, moderating: false, reacting: {}, selectionProgress: null },
+    operations: { posting: false, uploadProgress: null, moderating: false, reacting: {}, votes: {}, selectionProgress: null },
     resources: { bans: {}, history: {}, snapshots: {}, secrets: {}, reactions: {} },
     notifications: [],
     navigation: { defaultForumId: null, route: null, lastContentRoute: null, context: null, forums: [], forumErrors: {}, collapsedForums: [], loading: true, refreshing: false, reconnecting: false, error: null, collapsed: false, ready: false },

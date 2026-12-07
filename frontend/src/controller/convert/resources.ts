@@ -15,7 +15,10 @@ export function requiredResources(changes: EntityUpdate) {
     content(post.name_hash, owner)
     content(post.mod_note_hash, owner)
     content(post.ai, owner)
-    for (const [hash] of post.votes) content(hash, owner)
+    if (post.poll) {
+      content(post.poll.title_hash, owner)
+      for (const [hash] of post.poll.choices) content(hash, owner)
+    }
     for (const hash of post.media_hashes) attachmentHashes.set(toHex(hash), owner)
     if (post.art) attachmentHashes.set(toHex(post.art), owner)
   }

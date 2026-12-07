@@ -1,5 +1,6 @@
 import { cva } from 'class-variance-authority'
 import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from 'solid-js'
+import { pollDraftError } from '../../../model/rules/poll'
 import { type RoleKind } from '../../../model/rules/roles'
 import { useForumController, useForumModel, useForumQueries } from '../../bindings/forum'
 import { useComposerBridge } from '../../composerBridge'
@@ -89,7 +90,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
   const canSend = () =>
     isEdit()
       ? !model.operations.moderating && text().trim().length > 0
-      : !model.operations.posting && (files().length > 0 || text().trim().length > 0)
+      : !model.operations.posting && !pollDraftError(draft().poll) && (files().length > 0 || text().trim().length > 0)
 
   const addFiles = (incoming: FileList | File[]) => {
     const arr = Array.from(incoming).filter((file) => isAllowedMedia(file.type))
@@ -291,6 +292,8 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
             onWithFlagChange={setWithFlag}
             stripExifOn={stripExifOn()}
             onStripExifChange={setStripExifOn}
+            poll={draft().poll}
+            onPollChange={(poll) => store.updateComposerDraft(mode(), { poll })}
             onInsertTag={insertTag}
           />
         </Show>

@@ -95,6 +95,19 @@ const PostV3Schema = struct('PostV3', {
   ai: bcs.option(Hash),
 })
 
+export const PollSchema = struct('Poll', {
+  title_hash: Hash,
+  multiple: bcs.bool(),
+  min_posts: bcs.u64(),
+  choices: bcs.vector(bcs.tuple([Hash, bcs.u64()])),
+})
+
+const { multi_vote, votes, ...postV4Fields } = PostV3Schema.fields
+const PostV4Schema = struct('PostV4', {
+  ...postV4Fields,
+  poll: bcs.option(PollSchema),
+})
+
 export const ThreadKeySchema = struct('ThreadKey', {
   number: bcs.u64(),
   board: bcs.string(),
@@ -163,7 +176,7 @@ const HistoryLog = struct('BigLog<[u8; 32]>', {
 const entity = <K, V>(key: BcsType<K, any, any>, value: BcsType<V, any, any>) =>
   struct('Entity', { history: HistoryLog, genesis: Hash, key, value })
 
-export const PostEntitySchema = entity(PostKeySchema, enumeration('Post', { V1: PostV1Schema, V2: PostV2Schema, V3: PostV3Schema }))
+export const PostEntitySchema = entity(PostKeySchema, enumeration('Post', { V1: PostV1Schema, V2: PostV2Schema, V3: PostV3Schema, V4: PostV4Schema }))
 export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', { V1: ThreadV1Schema, V2: ThreadV2Schema, V3: ThreadV3Schema, V4: ThreadV4Schema }))
 export const BoardEntitySchema = entity(BoardKeySchema, enumeration('Board', { V1: BoardV1Schema }))
 export const ForumEntitySchema = entity(ForumKeySchema, enumeration('Forum', { V1: ForumV1Schema }))

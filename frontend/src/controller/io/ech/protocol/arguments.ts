@@ -1,9 +1,25 @@
 import { bcs, type BcsType } from '@mysten/bcs'
-import { BoardCursorSchema } from './entities'
+import { BoardCursorSchema, PollSchema } from './entities'
 import { EsidSchema, Hash } from './transactions'
 
 const hashes = bcs.vector(Hash)
 const optionalHash = bcs.option(Hash)
+const postFields = { text_hash: optionalHash, media_hashes: hashes, name_hash: optionalHash }
+
+export const PostCreateV2Arguments = bcs.struct('Arguments', {
+  board: Hash,
+  thread: Hash,
+  ...postFields,
+  poll: bcs.option(PollSchema),
+})
+
+export const ThreadCreateV2Arguments = bcs.struct('Arguments', {
+  board: Hash,
+  topic_hash: optionalHash,
+  ...postFields,
+  poll: bcs.option(PollSchema),
+  self_admin: bcs.bool(),
+})
 
 export const ArgumentSchemas: Record<string, BcsType<any, any>> = {
   'forum.create': bcs.struct('Arguments', {}),
@@ -27,13 +43,12 @@ export const ArgumentSchemas: Record<string, BcsType<any, any>> = {
   'thread.create': bcs.struct('Arguments', {
     board: Hash,
     topic_hash: optionalHash,
-    text_hash: optionalHash,
-    media_hashes: hashes,
-    name_hash: optionalHash,
+    ...postFields,
     vote_keys: hashes,
     multi_vote: bcs.bool(),
     self_admin: bcs.bool(),
   }),
+  'thread.create_v2': ThreadCreateV2Arguments,
   'thread.meta': bcs.struct('Arguments', { thread: Hash }),
   'thread.page': bcs.struct('Arguments', { thread: Hash, after: bcs.u64() }),
   'thread.set_closed': bcs.struct('Arguments', { thread: Hash, value: bcs.bool() }),
@@ -47,12 +62,11 @@ export const ArgumentSchemas: Record<string, BcsType<any, any>> = {
   'post.create': bcs.struct('Arguments', {
     board: Hash,
     thread: Hash,
-    text_hash: optionalHash,
-    media_hashes: hashes,
-    name_hash: optionalHash,
+    ...postFields,
     vote_keys: hashes,
     multi_vote: bcs.bool(),
   }),
+  'post.create_v2': PostCreateV2Arguments,
   'post.get': bcs.struct('Arguments', { post: Hash }),
   'post.set_text': bcs.struct('Arguments', { post: Hash, text_hash: optionalHash }),
   'post.set_deleted': bcs.struct('Arguments', { post: Hash, deleted: bcs.bool() }),

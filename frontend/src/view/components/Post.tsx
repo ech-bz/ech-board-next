@@ -25,6 +25,7 @@ import { IncrementalList } from './IncrementalList'
 import { PostContent, renderHighlightedText } from './PostContent'
 import { PostMedia } from './PostMedia'
 import { PostMenu } from './PostMenu'
+import { PostPoll } from './PostPoll'
 import { PostRefLink } from './preview/PostRefLink'
 import { ReactionPicker } from './ReactionPicker'
 
@@ -154,7 +155,7 @@ function PostCard(props: PostBodyProps) {
     e.preventDefault()
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
-  const hasBody = () => props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
+  const hasBody = () => props.post.poll !== null || props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
 
   const react = async (hex: string) => {
     const rec = props.post
@@ -309,6 +310,9 @@ function PostCard(props: PostBodyProps) {
               {renderText(text().expand)}
             </button>
           </div>
+        </Show>
+        <Show when={props.post.poll}>
+          <PostPoll post={props.post} forumId={props.ctx.forumId} />
         </Show>
         <Show when={text().counts.value}>
           <div class={'mt-5 text-secondary italic'}>{renderText(text().counts)}</div>
