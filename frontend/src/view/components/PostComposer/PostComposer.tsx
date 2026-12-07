@@ -12,6 +12,7 @@ import { ChevronUpIcon } from '../../icons/ChevronUpIcon'
 import { ClipIcon } from '../../icons/ClipIcon'
 import { SendIcon } from '../../icons/SendIcon'
 import { XIcon } from '../../icons/XIcon'
+import { preserveComposerFocus } from '../../interactions/preserveComposerFocus'
 import { useNav } from '../../nav'
 import { IconButton } from '../IconButton'
 import { FilePreview } from './FilePreview'
@@ -348,6 +349,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
             size="lg"
             variant="glass"
             disabled={!canSend()}
+            onPointerDown={preserveComposerFocus}
             onClick={submit}
             title={isEdit() ? t('mod.save') : t('postForm.submit')}
           >

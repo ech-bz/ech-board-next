@@ -3,6 +3,7 @@ import { Show } from 'solid-js'
 import { useI18n } from '../i18n'
 import { ArrowDownIcon } from '../icons/ArrowDownIcon'
 import { ArrowUpIcon } from '../icons/ArrowUpIcon'
+import { preserveComposerFocus } from '../interactions/preserveComposerFocus'
 import { IconButton } from './IconButton'
 
 const upBtnVariants = cva('absolute right-3 top-full z-50')
@@ -12,7 +13,7 @@ const unreadBadgeVariants = cva('absolute -right-1.5 -top-1.5 flex h-badge min-w
 export function ThreadNavUp(props: { onClick: () => void }) {
   const { t } = useI18n()
   return (
-    <IconButton size="lg" variant="glass" class={upBtnVariants()} aria-label={t('thread.up')} onClick={props.onClick}>
+    <IconButton size="lg" variant="glass" class={upBtnVariants()} aria-label={t('thread.up')} onPointerDown={preserveComposerFocus} onClick={props.onClick}>
       <ArrowUpIcon width={20} height={20} />
     </IconButton>
   )
@@ -21,7 +22,7 @@ export function ThreadNavUp(props: { onClick: () => void }) {
 export function ThreadNavDown(props: { unread: number; onClick: () => void }) {
   const { t } = useI18n()
   return (
-    <IconButton size="lg" variant="glass" class={downBtnVariants()} aria-label={t('thread.down')} onClick={props.onClick}>
+    <IconButton size="lg" variant="glass" class={downBtnVariants()} aria-label={t('thread.down')} onPointerDown={preserveComposerFocus} onClick={props.onClick}>
       <ArrowDownIcon width={20} height={20} />
       <Show when={props.unread > 0}>
         <span class={unreadBadgeVariants()}>{props.unread}</span>
