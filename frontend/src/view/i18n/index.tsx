@@ -82,6 +82,8 @@ export function I18nProvider(props: { children: JSX.Element }) {
   const t = (key: MessageKey, vars?: Record<string, string | number>) => translate(key, vars, lang())
   const postTextLocale = createMemo<PostTextLocale>(() => {
     const language = lang()
+    const number = new Intl.NumberFormat(language)
+    const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 })
     return {
       anonymous: translate('post.anon', undefined, language),
       deleted: translate('post.deleted', undefined, language),
@@ -94,6 +96,16 @@ export function I18nProvider(props: { children: JSX.Element }) {
       postcount: (n, threads) => translate('post.postcount', { n, threads }, language),
       expand: (n) => translate('post.expand', { n }, language),
       collapse: translate('post.collapse', undefined, language),
+      poll: {
+        title: translate('poll.title', undefined, language),
+        choice: (n) => translate('poll.choice', { n }, language),
+        percent: percent.format,
+        count: number.format,
+        minimumRequired: (n) => translate('poll.minimumRequired', { n: number.format(n) }, language),
+        totalVotes: (n) => translate('poll.totalVotes', { n: number.format(n) }, language),
+        vote: translate('poll.vote', undefined, language),
+        voted: translate('poll.voted', undefined, language),
+      },
     }
   })
 

@@ -15,6 +15,16 @@ export interface PostTextLocale {
   postcount: (posts: string, threads: string) => string
   expand: (lines: number) => string
   collapse: string
+  poll: {
+    title: string
+    choice: (index: number) => string
+    percent: (share: number) => string
+    count: (count: bigint) => string
+    minimumRequired: (posts: number) => string
+    totalVotes: (votes: bigint) => string
+    vote: string
+    voted: string
+  }
 }
 
 export interface PostTextSpan {
@@ -90,11 +100,24 @@ export function postText(post: Post, locale: PostTextLocale, expanded: boolean, 
   const ai = add(context && shown && post.aiText ? partsToPlainText(post.aiParts, true, context) : '')
   const lines = shown ? post.lineCount : 0
   const expand = add(lines > 15 ? (expanded ? locale.collapse : locale.expand(lines)) : '', '\n')
+  const poll = shown && !post.hidden ? post.poll : null
+  const pollText = poll ? {
+    title: add(post.pollTitle ?? locale.poll.title, '\n'),
+    choices: post.pollChoices.map((choice, index) => ({
+      label: add(choice.text ?? locale.poll.choice(index + 1), '\n'),
+      percent: add(locale.poll.percent(choice.share)),
+      count: add(locale.poll.count(choice.count)),
+    })),
+    minimum: add(poll.minPosts > 0 ? locale.poll.minimumRequired(poll.minPosts) : '', '\n'),
+    total: add(locale.poll.totalVotes(post.pollTotalVotes), '\n'),
+    vote: add(post.voteStatus !== 'voted' ? locale.poll.vote : '', '\n'),
+    voted: add(post.voteStatus === 'voted' && !post.myVote.length ? locale.poll.voted : '', '\n'),
+  } : null
   const counts = add(shown && post.postcount !== null ? locale.postcount(post.postcount.toString(), post.threadcount?.toString() ?? '') : '', '\n')
   const banned = add(shown && post.bannedScopes.length ? locale.banned : '', '\n')
   const reactions = shown ? post.reactions.map((reaction) => add(String(reaction.count))) : []
   const refs = shown ? post.refs.map((ref) => add(`>>${ref.number}`)) : []
-  return { plain, role, name, trip, time, number, status, media, body, aiLabel, ai, expand, counts, banned, reactions, refs }
+  return { plain, role, name, trip, time, number, status, media, body, aiLabel, ai, expand, poll: pollText, counts, banned, reactions, refs }
 }
 
 export type PostText = ReturnType<typeof postText>

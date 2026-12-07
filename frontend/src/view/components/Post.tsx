@@ -311,8 +311,8 @@ function PostCard(props: PostBodyProps) {
             </button>
           </div>
         </Show>
-        <Show when={props.post.poll}>
-          <PostPoll post={props.post} forumId={props.ctx.forumId} />
+        <Show when={text().poll}>
+          {(poll) => <PostPoll post={props.post} forumId={props.ctx.forumId} text={poll()} renderText={renderText} />}
         </Show>
         <Show when={text().counts.value}>
           <div class={'mt-5 text-secondary italic'}>{renderText(text().counts)}</div>
