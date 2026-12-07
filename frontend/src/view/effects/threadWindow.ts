@@ -53,6 +53,7 @@ export function createThreadWindow(
   positionOf: (id: string) => number,
   scroller: Accessor<HTMLElement | undefined>,
   column: Accessor<HTMLElement | undefined>,
+  canPinBottom: () => boolean,
 ) {
   const [layout, setLayout] = createSignal({ ids: emptyIds, top: 0, bottom: 0 })
   const measured = new Map<string, number>()
@@ -152,7 +153,7 @@ export function createThreadWindow(
     const node = scroller()
     if (!node || pendingScroll !== null) return
     const y = node.scrollTop
-    const pinBottom = to < heights.length && atBottom(node, y)
+    const pinBottom = canPinBottom() && to < heights.length && atBottom(node, y)
     publish(y)
     applyScroll(pinBottom && to === heights.length)
   }
@@ -191,7 +192,7 @@ export function createThreadWindow(
     if (!changed) return
     const edgeBeforeResize = node.scrollHeight - node.clientHeight - growth
     const wasAtBottom = growth > 0 && edgeBeforeResize > 0 && y > 0 && y >= edgeBeforeResize - 0.5
-    const pinBottom = to === heights.length && (wasAtBottom || atBottom(node, y))
+    const pinBottom = canPinBottom() && to === heights.length && (wasAtBottom || atBottom(node, y))
     const compensation = previous - heights.before(anchor.index)
     const nextEnd = heights.before(successor)
     const anchorLeavesViewport = previousEnd - anchor.gap > anchor.offset

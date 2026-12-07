@@ -102,6 +102,7 @@ function ThreadBody(props: {
     },
     scroller,
     postColumn,
+    scroll.canAnchor,
   )
   const search = createThreadSearch((id) => {
     const post = read.get(id)
