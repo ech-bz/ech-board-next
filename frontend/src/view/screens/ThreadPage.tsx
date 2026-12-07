@@ -26,7 +26,7 @@ import { threadModItems } from '../threadModItems'
 const screenVariants = cva('thread-viewport grid min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]')
 const scrollVariants = cva('min-h-0 min-w-0 overflow-y-auto overscroll-y-contain focus:outline-hidden [overflow-anchor:none]')
 const menuTriggerVariants = cva('ml-auto px-1 py-2 hover:bg-hover')
-const listVariants = cva('pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] min-[900px]:pl-4 min-[900px]:pr-3.5')
+const listVariants = cva('relative min-h-full pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] min-[900px]:pl-4 min-[900px]:pr-3.5')
 const markerVariants = cva('mb-3 w-full border-t-2 border-dashed border-accent will-change-transform', {
   variants: { first: { true: 'mt-3', false: 'mt-1' } },
 })
@@ -170,6 +170,7 @@ function ThreadBody(props: {
             )}
           </IncrementalList>
           <div aria-hidden="true" style={{ height: `${postWindow.layout().bottom}px` }} />
+          <div data-thread-overlays="" class="pointer-events-none absolute inset-0 overflow-clip" />
         </div>
       </div>
       <PostComposer

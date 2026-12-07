@@ -3,6 +3,7 @@ import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 
 import type { Accessor } from 'solid-js'
 import { useForumQueries } from '../../bindings/forum'
+import { overlayPosition } from '../../effects/threadOverlay'
 import { PostBody } from '../Post'
 import type { PostTooltipTarget } from './usePostTooltip'
 
@@ -11,6 +12,7 @@ export interface Entry {
   anchor: Accessor<HTMLElement>
   setAnchor: (el: HTMLElement) => void
   target: PostTooltipTarget
+  threadOverlay?: HTMLElement
 }
 
 const tooltipLayerVariants = cva('absolute z-tooltip w-max max-w-full transition-opacity duration-[150ms]', {
@@ -24,6 +26,7 @@ const tooltipLayerVariants = cva('absolute z-tooltip w-max max-w-full transition
     },
     closing: {
       true: 'pointer-events-none',
+      false: 'pointer-events-auto',
     },
   },
 })
@@ -95,7 +98,7 @@ export function TooltipLayer(props: {
     const above = ar.top - outerHeight
     const top = below + outerHeight <= bottomLimit || above < topLimit ? below : above
     const left = Math.max(wallLeft, Math.min(ar.left + TOOLTIP_OFFSET_X, wallRight - width - overhang))
-    setPos({ left: left + window.scrollX, top: top + window.scrollY })
+    setPos(overlayPosition(props.entry.threadOverlay?.getBoundingClientRect(), left, top))
     fadeIn()
   }
 

@@ -1,8 +1,8 @@
-import { cva } from 'class-variance-authority'
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { toHex } from '../../model/content/hex'
 import { reactionUrl } from '../../model/content/reactions'
+import { observeOverlayAnchor, overlayPosition, threadOverlayFor } from '../effects/threadOverlay'
 import { useI18n } from '../i18n'
 
 
@@ -16,9 +16,7 @@ export function ReactionPicker(props: {
 }) {
   const { t } = useI18n()
   const [open, setOpen] = createSignal(false)
-  const [pos, setPos] = createSignal<{ top: number; right: number } | null>(null)
   let button: HTMLButtonElement | undefined
-  let panel: HTMLDivElement | undefined
   let closeTimer: number | null = null
   const canHover = !window.matchMedia('(pointer: coarse)').matches
 
@@ -29,9 +27,14 @@ export function ReactionPicker(props: {
     }
   }
 
+  const closePicker = () => {
+    clearCloseTimer()
+    setOpen(false)
+  }
+
   const scheduleClose = () => {
-    if (closeTimer != null) window.clearTimeout(closeTimer)
-    closeTimer = window.setTimeout(() => setOpen(false), 150)
+    clearCloseTimer()
+    closeTimer = window.setTimeout(closePicker, 150)
   }
 
   const openPicker = () => {
@@ -53,29 +56,27 @@ export function ReactionPicker(props: {
             aria-expanded={open()}
             style={{ '--glyph': `url("${glyph()}")` }}
             onMouseEnter={canHover ? openPicker : undefined}
-            onMouseLeave={canHover ? scheduleClose : undefined}
             onClick={(e) => {
               e.stopPropagation()
-              if (open()) {
-                clearCloseTimer()
-                setOpen(false)
-              } else {
-                openPicker()
-              }
+              if (open()) closePicker()
+              else openPicker()
             }}
           />
           <Show when={open()}>{(_opened) => {
+            const mount = button && threadOverlayFor(button)
+            const [panel, setPanel] = createSignal<HTMLDivElement>()
+            const [pos, setPos] = createSignal<ReturnType<typeof overlayPosition>>()
+
             createEffect(() => {
               if (!open()) return
               const onDown = (e: MouseEvent | TouchEvent) => {
                 const target = e.target as Node
-                if (button?.contains(target) || panel?.contains(target)) return
-                clearCloseTimer()
-                setOpen(false)
+                if (button?.contains(target) || panel()?.contains(target)) return
+                closePicker()
               }
               const onMove = (e: PointerEvent) => {
                 const target = e.target as Node | null
-                if (target && (button?.contains(target) || panel?.contains(target))) {
+                if (target && (button?.contains(target) || panel()?.contains(target))) {
                   clearCloseTimer()
                   return
                 }
@@ -83,36 +84,43 @@ export function ReactionPicker(props: {
               }
               document.addEventListener('mousedown', onDown)
               document.addEventListener('touchstart', onDown)
-              if (canHover) document.addEventListener('pointermove', onMove, { passive: true })
+              if (canHover) {
+                document.addEventListener('pointermove', onMove, { passive: true })
+                document.documentElement.addEventListener('pointerleave', scheduleClose)
+              }
+              if (mount && button) observeOverlayAnchor(button, closePicker)
               onCleanup(() => {
                 document.removeEventListener('mousedown', onDown)
                 document.removeEventListener('touchstart', onDown)
                 document.removeEventListener('pointermove', onMove)
+                document.documentElement.removeEventListener('pointerleave', scheduleClose)
               })
             })
 
             createEffect(() => {
-              if (!open() || !panel || !button) return
+              const el = panel()
+              if (!open() || !el || !button) return
               const rect = button.getBoundingClientRect()
               const header = document.querySelector('[data-page-header]')
               const limit = header ? header.getBoundingClientRect().bottom : 0
-              const height = panel.offsetHeight
-              const width = Math.min(panel.offsetWidth || 228, 228)
+              const height = el.offsetHeight
+              const width = Math.min(el.offsetWidth || 228, 228)
               const above = rect.top - height >= limit
               const top = Math.max(8, Math.min(above ? rect.top - height : rect.bottom, Math.max(8, window.innerHeight - height - 8)))
-              const right = Math.max(8, Math.min(window.innerWidth - 8 - width, window.innerWidth - rect.right))
-              setPos({ top: top + window.scrollY, right: right + window.scrollX })
+              const origin = mount?.getBoundingClientRect()
+              const leftLimit = Math.max(0, origin?.left ?? 0) + 8
+              const rightLimit = Math.min(window.innerWidth, origin?.right ?? window.innerWidth) - 8
+              const left = Math.max(leftLimit, Math.min(rect.right - width, rightLimit - width))
+              setPos(overlayPosition(origin, left, top))
             })
 
             return (
-              <Portal>
+              <Portal mount={mount}>
                 <div
-                  ref={panel}
-                  class={'absolute grid w-fit max-w-picker max-h-picker grid-cols-5 overflow-y-auto rounded-lg glass bg-glass2 p-2'}
-                  style={pos() ? { top: `${pos()!.top}px`, right: `${pos()!.right}px`, 'z-index': 1100 } : { visibility: 'hidden' }}
+                  ref={setPanel}
+                  class={'pointer-events-auto absolute grid w-fit max-w-picker max-h-picker grid-cols-5 overflow-y-auto rounded-lg glass bg-glass2 p-2'}
+                  style={pos() ? { top: `${pos()!.top}px`, left: `${pos()!.left}px`, 'z-index': 1100 } : { visibility: 'hidden' }}
                   role="menu"
-                  onMouseEnter={canHover ? clearCloseTimer : undefined}
-                  onMouseLeave={canHover ? scheduleClose : undefined}
                 >
                   <For each={props.reactions}>
                     {(hash) => {
@@ -125,8 +133,7 @@ export function ReactionPicker(props: {
                           disabled={props.busy}
                           onClick={(e) => {
                             e.stopPropagation()
-                            clearCloseTimer()
-                            setOpen(false)
+                            closePicker()
                             props.onPick(hex)
                           }}
                         >

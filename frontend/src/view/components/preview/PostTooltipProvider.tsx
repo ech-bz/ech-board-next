@@ -1,6 +1,7 @@
-import { createEffect, createSignal, For, onCleanup, Show, untrack, type JSX } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack, type JSX } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { useForumController, useForumModel } from '../../bindings/forum'
+import { observeOverlayAnchor, threadOverlayFor } from '../../effects/threadOverlay'
 import { TooltipLayer, type Entry } from './TooltipLayer'
 import { Ctx, type Api, type PostTooltipTarget } from './usePostTooltip'
 
@@ -13,7 +14,9 @@ export function PostTooltipProvider(props: {
   const controller = useForumController()
   const model = useForumModel()
   const [entries, setEntries] = createSignal<Entry[]>([])
+  const threadOverlay = () => entries()[0]?.threadOverlay
   const [fading, setFading] = createSignal<ReadonlySet<number>>(new Set())
+  const firstOpen = createMemo(() => entries().find((entry) => !fading().has(entry.id)))
   let current: Entry[] = []
   let closeTimer: number | null = null
   let lastMove: PointerEvent | null = null
@@ -102,6 +105,7 @@ export function PostTooltipProvider(props: {
       anchor: anchorSignal,
       setAnchor: setAnchorSignal,
       target,
+      threadOverlay: threadOverlayFor(anchor),
     }
     if (nested) {
       update([...current, entry])
@@ -179,27 +183,30 @@ export function PostTooltipProvider(props: {
     lastMove = e
     keepUnder(e, false)
   }
-  const onScroll = (e: Event) => {
-    if (current.length && e.target instanceof Element && e.target.matches('[data-thread-scroll]')) closeAll()
-  }
+
+  createEffect(() => {
+    const entry = firstOpen()
+    if (!entry?.threadOverlay) return
+    observeOverlayAnchor(entry.anchor(), () => {
+      if (current[0] === entry) closeAll()
+    })
+  })
 
   document.addEventListener('pointermove', onMove, true)
   document.addEventListener('pointerdown', onDown, true)
-  document.addEventListener('scroll', onScroll, true)
   onCleanup(() => {
     clearClose()
     controller.releasePreviews(entries().map((entry) => entry.id))
     for (const timer of fadeTimers) window.clearTimeout(timer)
     document.removeEventListener('pointermove', onMove, true)
     document.removeEventListener('pointerdown', onDown, true)
-    document.removeEventListener('scroll', onScroll, true)
   })
 
   return (
     <Ctx.Provider value={api}>
       {props.children}
       <Show when={entries().length > 0}>
-        <Portal>
+        <Portal mount={threadOverlay()}>
           <For each={entries()}>
             {(entry) => (
               <TooltipLayer
