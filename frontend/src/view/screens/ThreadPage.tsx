@@ -90,7 +90,7 @@ function ThreadBody(props: {
     },
     () => postWindow.update(),
   )
-  const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport)
+  const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport, (readCount) => postWindow.lastReadPost(readCount))
   const marker = () => posts()[unread.markerIndex() ?? -1]
   const postWindow = createThreadWindow(
     posts,

@@ -23,17 +23,17 @@ export function observeUnread(
 ): { state: UnreadState; marker: 'hide' | 'keep' | 'cancel' } {
   const { total, reloadSequence, visible, atBottom } = observation
   const saved = previous.position
-  const position = saved?.forumId === thread.forumId && saved.threadId === thread.threadId ? saved : null
-  const state = { ...previous, position, total, reloadSequence, readCount: readCount(ids, posts, position) }
+  let position = saved?.forumId === thread.forumId && saved.threadId === thread.threadId ? saved : null
   const initial = source === 'posts' && total > 0 && !position
-  const reachedBottom = source === 'viewport' && visible && atBottom
-  if (source === 'viewport' && visible) state.atBottom = atBottom
-  if (initial || reachedBottom) {
-    const last = posts[ids[total - 1]]
-    if (last && last.number > (state.position?.postNumber ?? -1)) state.position = { ...thread, postNumber: last.number }
-    state.readCount = total
-    return { state, marker: reachedBottom ? 'hide' : 'keep' }
+  const canRead = source === 'viewport' && visible
+  const lastId = initial || canRead && atBottom ? ids[total - 1] : canRead ? observation.lastReadId : null
+  const last = lastId ? posts[lastId] : undefined
+  if (last && last.threadId === thread.threadId && last.number > (position?.postNumber ?? -1)) {
+    position = { ...thread, postNumber: last.number }
   }
+  const state = { ...previous, position, total, reloadSequence, readCount: readCount(ids, posts, position) }
+  if (canRead) state.atBottom = atBottom
+  if (canRead && state.readCount === total && state.markerIndex !== null) return { state, marker: 'hide' }
   const wasFollowing = previous.total > 0 && previous.atBottom && visible && reloadSequence === previous.reloadSequence
   if (source === 'posts' && state.readCount < total && (!wasFollowing || state.markerIndex !== null)) {
     return { state: { ...state, markerIndex: state.readCount }, marker: 'cancel' }

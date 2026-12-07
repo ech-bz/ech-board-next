@@ -3,23 +3,31 @@ import { unreadCount, type UnreadObservation } from '../../model/state/unread'
 import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
 import type { ViewportObservation } from './threadScroll'
 
-export function createThreadUnread(total: Accessor<number>, reloadSeq: Accessor<number>, viewport: Accessor<ViewportObservation>) {
+export function createThreadUnread(
+  total: Accessor<number>,
+  reloadSeq: Accessor<number>,
+  viewport: Accessor<ViewportObservation>,
+  lastReadPost: (readCount: number) => string | null,
+) {
   const model = useForumModel()
   const read = useForumQueries()
   const controller = useForumController()
   const observed = createMemo((): UnreadObservation => {
     const { y, edge, visible, total, reloadSequence } = viewport()
-    return { total, reloadSequence, visible, atBottom: y >= edge - 1 }
+    const atBottom = y >= edge - 1
+    const readCount = untrack(() => model.unread.readCount)
+    const lastReadId = visible && !atBottom && readCount < total ? untrack(() => lastReadPost(readCount)) : null
+    return { total, reloadSequence, visible, atBottom, lastReadId }
   }, undefined, {
     equals: (a, b) => a.total === b.total && a.reloadSequence === b.reloadSequence
-      && a.visible === b.visible && a.atBottom === b.atBottom,
+      && a.visible === b.visible && a.atBottom === b.atBottom && a.lastReadId === b.lastReadId,
   })
   controller.beginUnread(reloadSeq())
   createEffect(() => {
     const count = total()
     const reloadSequence = reloadSeq()
     read.threadPosts()?.revision
-    untrack(() => controller.observeUnread({ total: count, reloadSequence, visible: document.visibilityState === 'visible', atBottom: false }, 'posts'))
+    untrack(() => controller.observeUnread({ total: count, reloadSequence, visible: document.visibilityState === 'visible', atBottom: false, lastReadId: null }, 'posts'))
   })
   createEffect(() => {
     const observation = observed()

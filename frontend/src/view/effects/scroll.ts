@@ -13,7 +13,7 @@ export function scrollToPost(postNum: number) {
   el.scrollIntoView({ block: 'start' })
 }
 
-function threadVisibleBounds(scroller: HTMLElement) {
+export function threadVisibleBounds(scroller: HTMLElement) {
   const bounds = scroller.getBoundingClientRect()
   const style = getComputedStyle(scroller)
   return {

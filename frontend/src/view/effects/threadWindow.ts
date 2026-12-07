@@ -1,4 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from 'solid-js'
+import { threadVisibleBounds } from './scroll'
 
 const estimatedHeight = 160
 const emptyIds: readonly string[] = []
@@ -228,6 +229,24 @@ export function createThreadWindow(
   return {
     layout,
     update,
+    lastReadPost(readCount: number) {
+      const node = scroller()
+      if (!node) return null
+      const { top, bottom } = threadVisibleBounds(node)
+      let index = readCount - 1
+      let id: string | null = null
+      for (const [row, post] of observed) {
+        const next = position(post.id)
+        if (next <= index) continue
+        const card = row.lastElementChild
+        if (card?.tagName !== 'ARTICLE') continue
+        const end = card.getBoundingClientRect().bottom
+        if (end <= top || end > bottom + 1) continue
+        index = next
+        id = post.id
+      }
+      return id
+    },
     measureRow(element: HTMLElement) {
       if (recordHeight(element, element.getBoundingClientRect().height)) update()
     },

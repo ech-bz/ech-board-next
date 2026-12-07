@@ -18,6 +18,7 @@ export interface UnreadObservation {
   reloadSequence: number
   visible: boolean
   atBottom: boolean
+  lastReadId: string | null
 }
 
 export function emptyUnread(reloadSequence = 0, position: ThreadReadPosition | null = null): UnreadState {
