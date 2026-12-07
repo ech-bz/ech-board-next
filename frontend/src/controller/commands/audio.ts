@@ -15,11 +15,11 @@ export function createAudioCommands(model: ForumState, read: ForumQueries, commi
 
   return {
     playAudio,
-    playNextAudio() {
+    playAdjacentAudio(direction: -1 | 1) {
       const audio = model.audio
-      if (!audio?.playing) return false
-      const next = read.nextAudioTrack()
-      return !!next && playAudio(audio.forumId, next)
+      if (!audio) return false
+      const track = read.adjacentAudioTrack(direction)
+      return !!track && playAudio(audio.forumId, track)
     },
     setAudioPlaying(playing: boolean) {
       if (model.audio && model.audio.playing !== playing) commit({ type: 'audio.patch', value: { playing } })

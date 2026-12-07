@@ -38,6 +38,10 @@ export function createQueries(model: ForumState) {
     const media = model.preferences.showDeleted ? list.media : list.visibleMedia
     return media.filter((reference) => scope.attachments[reference.hash]?.kind.type === 'audio' && audioMedia(root, reference))
   }
+  const activeAudioPlaylist = () => {
+    const audio = model.audio
+    return audio ? audioPlaylist(audio.forumId, audio.threadId) : []
+  }
   const postId = (board: string, number: number, root: string) => model.scopes[forumKey(root)]?.postIds[numberKey(board, number)]
   const containsPost = (root: string, threadId: string, id: string) => {
     const scope = model.scopes[forumKey(root)]
@@ -178,13 +182,15 @@ export function createQueries(model: ForumState) {
       return audio ? audioMedia(audio.forumId, audio) : undefined
     },
     audioPlaylist,
-    nextAudioTrack() {
+    audioHasAdjacentTracks: () => activeAudioPlaylist().length > 1,
+    adjacentAudioTrack(direction: -1 | 1) {
       const current = model.audio
       if (!current) return undefined
-      const tracks = audioPlaylist(current.forumId, current.threadId)
+      const tracks = activeAudioPlaylist()
       if (tracks.length === 0) return undefined
       const index = tracks.findIndex((track) => track.postId === current.postId && track.hash === current.hash)
-      return tracks[(index + 1) % tracks.length]
+      if (index < 0) return direction === 1 ? tracks[0] : tracks[tracks.length - 1]
+      return tracks[(index + direction + tracks.length) % tracks.length]
     },
     forumModeratorsOf(forumId: string) {
       const scope = model.scopes[forumKey(forumId)]

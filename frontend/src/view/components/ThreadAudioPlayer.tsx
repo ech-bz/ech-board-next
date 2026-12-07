@@ -2,6 +2,7 @@ import { cva } from 'class-variance-authority'
 import { createContext, createEffect, createMemo, createSignal, on, Show, useContext, type Accessor, type JSX } from 'solid-js'
 import { mediaText } from '../../model/content/postText'
 import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
+import { observeAudioMediaSession } from '../effects/audioMediaSession'
 import { observeAudioPlayback } from '../effects/audioPlayback'
 import { useI18n } from '../i18n'
 import { PauseIcon } from '../icons/PauseIcon'
@@ -24,6 +25,7 @@ const AudioProgressContext = createContext<{
 }>()
 
 export function AudioPlayerProvider(props: { children: JSX.Element }) {
+  const { postTextLocale } = useI18n()
   const model = useForumModel()
   const controller = useForumController()
   const read = useForumQueries()
@@ -32,6 +34,12 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
   const [canSeek, setCanSeek] = createSignal(false)
   const source = createMemo(() => read.audioTrack()?.fullUrl)
   const playing = createMemo(() => !!model.audio?.playing && !read.galleryInterruptsAudio())
+  const mediaSessionMetadata = createMemo(() => {
+    const track = read.audioTrack()
+    if (!track || read.galleryInterruptsAudio()) return undefined
+    const { audioTitle, audioArtist } = mediaText(track, postTextLocale().audio)
+    return { title: audioTitle, artist: audioArtist, artwork: track.thumbUrl ? [{ src: track.thumbUrl }] : [] }
+  })
   const stop = () => controller.setAudioPlaying(false)
   const updateProgress = (audio: HTMLAudioElement) => {
     const { currentTime, duration } = audio
@@ -49,7 +57,8 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
     audio.currentTime = audio.duration * position
     updateProgress(audio)
   }
-  observeAudioPlayback(element, source, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, stop, controller.playNextAudio)
+  observeAudioPlayback(element, source, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, stop, () => playing() && controller.playAdjacentAudio(1))
+  observeAudioMediaSession(element, mediaSessionMetadata, playing, read.audioHasAdjacentTracks, controller.setAudioPlaying, controller.playAdjacentAudio)
 
   createEffect(on(source, resetProgress))
   createEffect(() => {
