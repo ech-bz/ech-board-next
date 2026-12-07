@@ -46,16 +46,19 @@ function formatDuration(ms: number) {
 }
 
 export function mediaText(media: MediaInfo) {
-  const document = media.mime === 'application/pdf'
-  const audio = media.mime.startsWith('audio/')
-  const duration = media.durationMs === null ? '' : formatDuration(media.durationMs)
-  const mime = MIME_LABELS[media.mime] ?? media.mime.slice(media.mime.indexOf('/') + 1).toUpperCase()
+  const kind = media.meta?.kind
+  const mime = media.meta?.mime ?? ''
+  const format = MIME_LABELS[mime] ?? mime.slice(mime.indexOf('/') + 1).toUpperCase()
+  const ms = kind?.type === 'audio' || kind?.type === 'video' ? kind.durationMs : null
+  const duration = ms === null ? '' : formatDuration(ms)
   return {
-    pdf: document ? 'PDF' : '',
-    duration: (audio || media.mime.startsWith('video/')) ? duration : '',
+    pdf: kind?.type === 'pdf' ? 'PDF' : '',
+    duration,
+    audioTitle: kind?.type === 'audio' ? kind.title ?? '' : '',
+    audioArtist: kind?.type === 'audio' ? kind.artist ?? '' : '',
     art: media.art ? 'AI' : '',
-    format: mime + (audio || document ? '' : ` ${media.width}x${media.height}`),
-    size: formatSize(media.size) + (duration ? ` ${duration}` : ''),
+    format: format + (kind?.type === 'image' || kind?.type === 'video' ? ` ${kind.width}x${kind.height}` : ''),
+    size: formatSize(media.meta?.size ?? 0) + (duration ? ` ${duration}` : ''),
   }
 }
 
@@ -85,10 +88,12 @@ export function postText(post: Post, locale: PostTextLocale, expanded: boolean, 
     : post.hideRuleName ? `${locale.hidden} (${post.hideRuleName})` : locale.hidden)
   const media = shown ? post.media.map((item) => {
     const labels = mediaText(item)
-    const available = !item.banned && !item.missing
+    const available = !item.banned && item.meta
     return {
       pdf: add(available ? labels.pdf : '', '\n'),
       duration: add(available ? labels.duration : ''),
+      audioTitle: add(available ? labels.audioTitle : ''),
+      audioArtist: add(available ? labels.audioArtist : ''),
       art: add(available ? labels.art : ''),
       unban: add(post.canUnbanMedia && item.banned ? '↺' : ''),
       format: add(available ? labels.format : ''),

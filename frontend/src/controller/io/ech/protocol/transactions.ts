@@ -1,4 +1,7 @@
 import { bcs, type BcsType } from '@mysten/bcs'
+import type { Media, MediaKind } from '../../../../model/entities/media'
+
+export type { Media } from '../../../../model/entities/media'
 
 export const Hash = bcs.bytes(32)
 const hashList = bcs.vector(Hash)
@@ -57,13 +60,38 @@ export const SignedSchema = bcs.struct('Signed', {
   decryptions: bcs.vector(EsidSchema),
 })
 
-export const MediaMetaSchema = bcs.struct('MediaMeta', {
-  mime: bcs.string(),
+const dimensions = {
   width: bcs.u32(),
   height: bcs.u32(),
-  duration_ms: bcs.option(bcs.u64()),
-  size: bcs.u64(),
-  thumbnail: bcs.bool(),
+}
+const duration = bcs.option(bcs.u64()).transform({
+  output: (value) => value === null ? null : Number(value),
+})
+
+const MediaKindSchema = bcs.enum('MediaKind', {
+  Image: bcs.struct('Image', dimensions),
+  Video: bcs.struct('Video', { ...dimensions, durationMs: duration }),
+  Audio: bcs.struct('Audio', {
+    durationMs: duration,
+    title: bcs.option(bcs.string()),
+    artist: bcs.option(bcs.string()),
+  }),
+  Pdf: null,
+}).transform({
+  output: (value): MediaKind => {
+    switch (value.$kind) {
+      case 'Image': return { type: 'image', ...value.Image }
+      case 'Video': return { type: 'video', ...value.Video }
+      case 'Audio': return { type: 'audio', ...value.Audio }
+      case 'Pdf': return { type: 'pdf' }
+    }
+  },
+})
+
+export const MediaMetaSchema = bcs.struct('MediaMeta', {
+  mime: bcs.string(),
+  size: bcs.u64().transform({ output: Number }),
+  kind: MediaKindSchema,
 })
 
 export const ServerPartSchema = bcs.struct('ServerPart', {
@@ -101,7 +129,6 @@ export type Proof = typeof ProofSchema.$inferType
 export type Statement = typeof StatementSchema.$inferType
 export type UserPart = typeof UserPartSchema.$inferType
 export type Signed = typeof SignedSchema.$inferType
-export type Media = typeof MediaMetaSchema.$inferType
 export type HistoryEntry = typeof HistoryEntrySchema.$inferType
 export type Resources<T> = {
   view: T

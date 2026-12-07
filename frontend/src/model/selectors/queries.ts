@@ -127,7 +127,7 @@ export function createQueries(model: ForumState) {
       if (!selected) return empty
       const scope = model.scopes[selected.forumId]
       const post = scope?.entities.posts[selected.postId]
-      if (!scope || !post || post.locallyHidden || !post.media.some((item) => item.hash === selected.hash && !item.banned && !item.missing)) return empty
+      if (!scope || !post || post.locallyHidden || !post.media.some((item) => item.hash === selected.hash && !item.banned && item.meta)) return empty
       const showDeleted = model.preferences.showDeleted
       if (selected.forumId === model.page.forumId && model.page.mode === 'thread' && post.threadId === model.page.threadId) {
         const list = scope.threadPosts[post.threadId]
@@ -152,7 +152,7 @@ export function createQueries(model: ForumState) {
       if (!selected || !reference) return undefined
       const post = model.scopes[selected.forumId]?.entities.posts[reference.postId]
       if (post?.locallyHidden) return undefined
-      return post?.media.find((item) => item.hash === reference.hash && !item.banned && !item.missing)
+      return post?.media.find((item) => item.hash === reference.hash && !item.banned && item.meta)
     },
     forumModeratorsOf(forumId: string) {
       const scope = model.scopes[forumKey(forumId)]

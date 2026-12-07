@@ -1,25 +1,23 @@
+export type MediaKind =
+  | { type: 'image'; width: number; height: number }
+  | { type: 'video'; width: number; height: number; durationMs: number | null }
+  | { type: 'audio'; durationMs: number | null; title: string | null; artist: string | null }
+  | { type: 'pdf' }
+
 export interface Media {
   mime: string
-  width: number
-  height: number
-  duration_ms: string | null
-  size: string
-  thumbnail: boolean
+  size: number
+  kind: MediaKind
 }
 
 export interface MediaInfo {
-  thumbUrl: string
+  thumbUrl: string | undefined
   fullUrl: string
-  width: number
-  height: number
-  mime: string
-  size: number
-  durationMs: number | null
+  meta: Media | null
   postId: string
   threadId: string
   hash: string
   banned: boolean
-  missing: boolean
   art: boolean
 }
 

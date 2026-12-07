@@ -95,8 +95,8 @@ function CatalogThread(props: CatalogProps & { id: string }) {
   const image = () => {
     if (hidden()) return undefined
     const items = op()?.media
-    const media = items?.find((item) => item.banned || !item.missing && item.mime.startsWith('image/'))
-      ?? items?.find((item) => !item.missing && item.mime.startsWith('video/'))
+    const media = items?.find((item) => item.banned || item.meta?.kind.type === 'image')
+      ?? items?.find((item) => item.meta?.kind.type === 'video')
     return media?.banned ? '/static/banned_media.png' : media?.thumbUrl
   }
   const text = () => {

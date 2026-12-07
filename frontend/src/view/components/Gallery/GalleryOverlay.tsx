@@ -409,7 +409,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   const flyBack = () => {
     const el = activeMedia
     const item = props.media(props.items[cur()])
-    const target = (item ? findMediaRect(item.thumbUrl) : null) ?? props.sourceRect
+    const target = (item?.thumbUrl ? findMediaRect(item.thumbUrl) : null) ?? props.sourceRect
     if (!el || !target) {
       props.onClose()
       return
@@ -728,8 +728,8 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
 
   const currentItem = () => props.media(props.items[cur()])
   const isPlayable = () => {
-    const item = currentItem()
-    return !!item && (item.mime.startsWith('video/') || item.mime.startsWith('audio/'))
+    const kind = currentItem()?.meta?.kind.type
+    return kind === 'video' || kind === 'audio'
   }
   const displayTime = () => scrubT() ?? vtime()
 
@@ -761,13 +761,13 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                   <div class={gallerySlideVariants()}>
                     <Show when={Math.abs(i() - cur()) <= 1}>
                       <Show
-                        when={m().mime.startsWith('audio/')}
+                        when={m().meta?.kind.type === 'audio'}
                         fallback={
                           <Show
-                            when={m().mime.startsWith('video/')}
+                            when={m().meta?.kind.type === 'video'}
                             fallback={
                               <Show
-                                when={m().mime === 'application/pdf'}
+                                when={m().meta?.kind.type === 'pdf'}
                                 fallback={
                                   <img
                                     ref={(el) => {
@@ -933,10 +933,10 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                     onClick={() => select(i())}
                   >
                     <Show
-                      when={m().mime.startsWith('audio/')}
+                      when={m().meta?.kind.type === 'audio'}
                       fallback={
                         <Show
-                          when={m().mime === 'application/pdf'}
+                          when={m().meta?.kind.type === 'pdf'}
                           fallback={<img class={galleryThumbImgVariants()} src={m().thumbUrl} alt="" draggable={false} />}
                         >
                           <span class={galleryThumbPdfVariants()}>PDF</span>
@@ -947,7 +947,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                         <MusicIcon />
                       </span>
                     </Show>
-                    <Show when={m().mime.startsWith('video/')}>
+                    <Show when={m().meta?.kind.type === 'video'}>
                       <span class={galleryThumbPlayVariants()}>
                         <PlayIcon />
                       </span>

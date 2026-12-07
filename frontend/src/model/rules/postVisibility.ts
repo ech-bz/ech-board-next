@@ -5,6 +5,6 @@ export function postContribution(post: Post) {
     ready: post.locallyVisible,
     counted: !post.deleted,
     visible: post.locallyVisible && !post.deleted,
-    media: post.locallyHidden ? [] : post.media.filter((item) => !item.banned && !item.missing).map(({ hash }) => ({ postId: post.id, hash })),
+    media: post.locallyHidden ? [] : post.media.filter((item) => !item.banned && item.meta).map(({ hash }) => ({ postId: post.id, hash })),
   }
 }

@@ -11,21 +11,16 @@ export function postMedia(post: Post, scope: ForumScope): MediaInfo[] {
   const hashes = post.art ? [post.art, ...post.mediaHashes] : post.mediaHashes
   return hashes.map((hash) => {
     const hex = toHex(hash)
-    const meta = scope.attachments[hex]
-    const isBanned = banned.has(hex)
+    const meta = scope.attachments[hex] ?? null
+    const kind = meta?.kind.type
     return {
-      thumbUrl: contentUrl(scope.relayUrl, path, hex, 'thumbnail'),
+      thumbUrl: kind === 'image' || kind === 'video' ? contentUrl(scope.relayUrl, path, hex, 'thumbnail') : undefined,
       fullUrl: contentUrl(scope.relayUrl, path, hex),
-      width: meta?.width ?? 0,
-      height: meta?.height ?? 0,
-      mime: meta?.mime ?? 'application/octet-stream',
-      size: Number(meta?.size ?? 0),
-      durationMs: meta?.duration_ms != null ? Number(meta.duration_ms) : null,
+      meta,
       postId: post.id,
       threadId: post.threadId,
       hash: hex,
-      banned: isBanned,
-      missing: !meta,
+      banned: banned.has(hex),
       art: hex === art,
     }
   })
