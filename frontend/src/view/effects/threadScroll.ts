@@ -62,13 +62,14 @@ export function createThreadScroll(
     const visible = document.visibilityState === 'visible'
     const grew = lastEdge !== null && edge > lastEdge
     const previous = viewport()
+    const wasAtBottom = previous.edge > 0 && previous.y >= previous.edge - 0.5
     lastEdge = edge
     setViewport({ y, edge, visible })
     if (!visible) return
     if (!intent) {
       if (isAtEnd(y, edge)) following = true
       else if (y < previous.y - 0.5) following = false
-      if (following && grew && previous.visible && isAtEnd(previous.y, previous.edge)) {
+      if (following && grew && previous.visible && wasAtBottom) {
         intent = { target: 'bottom', animated: false }
       }
     }
