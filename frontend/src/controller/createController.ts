@@ -88,7 +88,7 @@ export function createController() {
       submitPostEdit: composer.submitPostEdit,
       copyText: writeClipboard,
       selection: createSelectionCommands(model, read, moderation, write),
-      ...createUnreadCommands(model, write),
+      ...createUnreadCommands(model, read, write),
       ...createUserCommands(gateway),
       loadBans: inspection.loadBans,
       transaction: inspection.transaction,

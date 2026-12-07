@@ -1,4 +1,11 @@
+export interface ThreadReadPosition {
+  forumId: string
+  threadId: string
+  postNumber: number
+}
+
 export interface UnreadState {
+  position: ThreadReadPosition | null
   total: number
   readCount: number
   markerIndex: number | null
@@ -13,8 +20,8 @@ export interface UnreadObservation {
   atBottom: boolean
 }
 
-export function emptyUnread(reloadSequence = 0): UnreadState {
-  return { total: 0, readCount: 0, markerIndex: null, atBottom: false, reloadSequence }
+export function emptyUnread(reloadSequence = 0, position: ThreadReadPosition | null = null): UnreadState {
+  return { position, total: 0, readCount: 0, markerIndex: null, atBottom: false, reloadSequence }
 }
 
 export function unreadCount(state: UnreadState): number {

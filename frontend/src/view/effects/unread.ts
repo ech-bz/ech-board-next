@@ -1,31 +1,32 @@
 import { createEffect, createMemo, onCleanup, untrack, type Accessor } from 'solid-js'
-import { unreadCount } from '../../model/state/unread'
-import { useForumController, useForumModel } from '../bindings/forum'
+import { unreadCount, type UnreadObservation } from '../../model/state/unread'
+import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
 import type { ViewportObservation } from './threadScroll'
 
 export function createThreadUnread(total: Accessor<number>, reloadSeq: Accessor<number>, viewport: Accessor<ViewportObservation>) {
   const model = useForumModel()
+  const read = useForumQueries()
   const controller = useForumController()
-  const atBottom = createMemo(() => {
-    const { y, edge } = viewport()
-    return y >= edge - 0.5
+  const observed = createMemo((): UnreadObservation => {
+    const { y, edge, visible, total, reloadSequence } = viewport()
+    return { total, reloadSequence, visible, atBottom: y >= edge - 1 }
+  }, undefined, {
+    equals: (a, b) => a.total === b.total && a.reloadSequence === b.reloadSequence
+      && a.visible === b.visible && a.atBottom === b.atBottom,
   })
-  const visible = createMemo(() => viewport().visible)
-  const observe = (source: 'posts' | 'viewport') => {
-    const count = total()
-    const reloadSequence = reloadSeq()
-    controller.observeUnread({ total: count, reloadSequence, visible: document.visibilityState === 'visible', atBottom: atBottom() }, source)
-  }
   controller.beginUnread(reloadSeq())
   createEffect(() => {
-    total()
-    reloadSeq()
-    untrack(() => observe('posts'))
+    const count = total()
+    const reloadSequence = reloadSeq()
+    read.threadPosts()?.revision
+    untrack(() => controller.observeUnread({ total: count, reloadSequence, visible: document.visibilityState === 'visible', atBottom: false }, 'posts'))
   })
   createEffect(() => {
-    atBottom()
-    visible()
-    untrack(() => observe('viewport'))
+    const observation = observed()
+    untrack(() => {
+      if (observation.total !== total() || observation.reloadSequence !== reloadSeq()) return
+      controller.observeUnread({ ...observation, visible: observation.visible && document.visibilityState === 'visible' }, 'viewport')
+    })
   })
   onCleanup(controller.endUnread)
   return { markerIndex: () => model.unread.markerIndex, unreadCount: () => unreadCount(model.unread) }

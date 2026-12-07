@@ -5,6 +5,8 @@ export interface ViewportObservation {
   y: number
   edge: number
   visible: boolean
+  total: number
+  reloadSequence: number
 }
 
 type ScrollIntent = { target: 'top' | 'bottom'; animated: boolean } | { target: 'post'; number: number; search: boolean }
@@ -20,7 +22,7 @@ export function createThreadScroll(
   scrollToPost: (number: number, search: boolean) => void,
   onViewportChange: () => void,
 ) {
-  const [viewport, setViewport] = createSignal<ViewportObservation>({ y: 0, edge: 0, visible: document.visibilityState === 'visible' })
+  const [viewport, setViewport] = createSignal<ViewportObservation>({ y: 0, edge: 0, visible: false, total: 0, reloadSequence: revision() })
   let frame = 0
   let intent: ScrollIntent | null = null
   let following = false
@@ -64,7 +66,7 @@ export function createThreadScroll(
     const previous = viewport()
     const wasAtBottom = previous.edge > 0 && previous.y >= previous.edge - 0.5
     lastEdge = edge
-    setViewport({ y, edge, visible })
+    setViewport({ y, edge, visible, total: previousTotal, reloadSequence: previousRevision })
     if (!visible) return
     if (!intent) {
       if (isAtEnd(y, edge)) following = true
@@ -109,7 +111,11 @@ export function createThreadScroll(
     }
   }
   const visibility = () => {
-    if (document.visibilityState !== 'visible') lastEdge = null
+    if (document.visibilityState !== 'visible') {
+      lastEdge = null
+      if (intent?.target === 'bottom') stopFollowing()
+      else following = false
+    }
     schedule()
   }
   createEffect(() => {
