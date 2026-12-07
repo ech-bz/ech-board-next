@@ -8,29 +8,25 @@ export function observeThreadViewport(
   onContentResize: () => void,
 ) {
   const screen = scroller.parentElement
+  const page = screen?.parentElement
   const header = screen?.querySelector(':scope > [data-page-header]')
   const composer = screen?.querySelector<HTMLElement>(':scope > [data-composer]')
-  if (!screen || !header || !composer) return
+  if (!screen || !page || !header || !composer) return
 
-  const viewport = window.visualViewport
+  const nativeKeyboard = document.querySelector('meta[name="viewport"][content*="interactive-widget=resizes-visual"]')
+  const viewport = nativeKeyboard ? null : window.visualViewport
   const listeners = new AbortController()
   const { signal } = listeners
-  const managesKeyboardLayers = window.matchMedia('(display-mode: standalone)').matches && CSS.supports('-webkit-touch-callout', 'none')
+  const standalone = window.matchMedia('(display-mode: standalone)').matches
+  const managesKeyboardLayers = standalone && CSS.supports('-webkit-touch-callout', 'none')
   const keyboardLayers = new Set<HTMLElement>()
+  const textInput = 'textarea, input[type="text"], input:not([type])'
   let height = 0
   let headerHeight = 0
-  let visibleHeight = 0
-  let heightBeforeKeyboard = 0
+  let composerHeight = 0
+  let edge = 0
   let lastScrollTop = scroller.scrollTop
-  let scrolling = false
-  let paused = false
 
-  const resumeScroll = () => {
-    if (!paused) return
-    paused = false
-    scroller.style.removeProperty('overflow-y')
-  }
-  const clearComposerOffset = () => composer.style.removeProperty('--thread-height-before-keyboard')
   const restorePostLayers = () => {
     for (const post of keyboardLayers) post.removeAttribute('data-keyboard-layer-off')
     keyboardLayers.clear()
@@ -59,110 +55,85 @@ export function observeThreadViewport(
       keyboardLayers.add(post)
     }
   }
+  const clearViewportLimit = () => {
+    screen.style.removeProperty('height')
+    screen.removeAttribute('data-visual-viewport')
+  }
+  const syncViewport = () => {
+    const active = document.activeElement
+    if (viewport?.scale !== 1 || !active?.matches(textInput) || !composer.contains(active)) {
+      clearViewportLimit()
+      return
+    }
+    const bottom = viewport.pageTop + viewport.height
+    const layoutHeight = standalone ? document.documentElement.clientHeight : page.clientHeight
+    if (bottom >= layoutHeight - 1) {
+      clearViewportLimit()
+      return
+    }
+    screen.style.height = `${bottom}px`
+    screen.setAttribute('data-visual-viewport', '')
+  }
   const resize = () => {
-    const focused = composer.contains(document.activeElement)
-    const layoutHeight = document.documentElement.clientHeight
-    const pageOffset = window.scrollY
-    const usesVisualHeight = viewport && focused
-      && viewport.height + Math.max(0, pageOffset, viewport.offsetTop) < layoutHeight - 1
-    screen.toggleAttribute('data-visual-viewport', Boolean(usesVisualHeight))
-    if (usesVisualHeight) screen.style.setProperty('--thread-viewport-height', `${viewport.height}px`)
-    else screen.style.removeProperty('--thread-viewport-height')
-
     const nextHeight = scroller.clientHeight
-    const delta = height ? height - nextHeight : 0
-    if (delta > 0) heightBeforeKeyboard = focused ? heightBeforeKeyboard || height : 0
-    const keepAnchor = heightBeforeKeyboard > 0
-    if (nextHeight >= heightBeforeKeyboard) {
-      heightBeforeKeyboard = 0
-      clearComposerOffset()
-    }
-
-    const y = scroller.scrollTop
-    const clamped = delta < 0 && y >= scroller.scrollHeight - nextHeight - 0.5
-    screen.toggleAttribute('data-keyboard-open', heightBeforeKeyboard > 0)
-    if (!focused && !heightBeforeKeyboard) restorePostLayers()
     const nextHeaderHeight = header.getBoundingClientRect().height
-    const composerHeight = composer.getBoundingClientRect().height
-    const nextVisibleHeight = nextHeight - composerHeight
-    const insetsChanged = nextHeaderHeight !== headerHeight || nextVisibleHeight !== visibleHeight
-    const pinBottom = !delta && insetsChanged && y > 0 && y >= scroller.scrollHeight - nextHeight - 0.5
-    screen.style.setProperty('--thread-header-height', `${nextHeaderHeight}px`)
-    screen.style.setProperty('--thread-composer-height', `${composerHeight}px`)
-
-    if ((pinBottom || delta && keepAnchor) && canAnchor()) {
-      const previousY = clamped ? Math.max(lastScrollTop, y) : y
-      const edge = scroller.scrollHeight - nextHeight
-      const target = Math.max(0, pinBottom ? edge : Math.min(edge, previousY + visibleHeight - nextVisibleHeight))
-      if (Math.abs(target - scroller.scrollTop) > 0.5) scroller.scrollTop = target
+    const nextComposerHeight = composer.getBoundingClientRect().height
+    const insetsChanged = nextHeaderHeight !== headerHeight || nextComposerHeight !== composerHeight
+    if (insetsChanged) {
+      screen.style.setProperty('--thread-header-height', `${nextHeaderHeight}px`)
+      screen.style.setProperty('--thread-composer-height', `${nextComposerHeight}px`)
     }
-    if (delta) resumeScroll()
+    const nextEdge = scroller.scrollHeight - nextHeight
+    const wasAtBottom = lastScrollTop > 0 && lastScrollTop >= edge - 0.5
+    if (wasAtBottom && (nextHeight !== height || insetsChanged) && canAnchor()) {
+      scroller.scrollTop = nextEdge
+    }
     height = nextHeight
     headerHeight = nextHeaderHeight
-    visibleHeight = nextVisibleHeight
+    composerHeight = nextComposerHeight
+    edge = nextEdge
     lastScrollTop = scroller.scrollTop
-    if (viewport && focused && pageOffset > 0 && heightBeforeKeyboard > layoutHeight
-      && Math.abs(viewport.height + pageOffset - layoutHeight) <= 1
-      && document.documentElement.scrollHeight <= layoutHeight) {
-      window.scrollTo({ top: 0, behavior: 'instant' })
-    }
     onChange()
   }
   const onScroll = () => {
-    scrolling = true
     if (scroller.clientHeight === height) lastScrollTop = scroller.scrollTop
     onChange()
   }
-  const onScrollEnd = () => {
-    scrolling = false
-    resumeScroll()
-  }
   const onComposerFocus = (event: FocusEvent) => {
-    clearComposerOffset()
-    if (event.target instanceof HTMLElement && event.target.matches('textarea, input[type="text"], input:not([type])')) {
+    if (event.target instanceof HTMLElement && event.target.matches(textInput)) {
       suspendNearbyPostLayers()
     }
   }
   const onComposerBlur = (event: FocusEvent) => {
-    if (event.relatedTarget instanceof Node && composer.contains(event.relatedTarget)) return
-    if (!heightBeforeKeyboard) {
-      restorePostLayers()
-      return
-    }
-    suspendNearbyPostLayers()
-    composer.style.setProperty('--thread-height-before-keyboard', `${heightBeforeKeyboard}px`)
-    if (!scrolling) return
-    paused = true
-    scroller.style.overflowY = 'hidden'
+    const next = event.relatedTarget
+    if (next instanceof HTMLElement && next.matches(textInput) && composer.contains(next)) return
+    clearViewportLimit()
+    restorePostLayers()
   }
 
   const observer = new ResizeObserver((entries) => {
     if (entries.some(({ target }) => target !== column)) resize()
-    else onContentResize()
+    else {
+      edge = scroller.scrollHeight - height
+      onContentResize()
+    }
   })
   observer.observe(scroller)
   if (column) observer.observe(column)
   observer.observe(header, { box: 'border-box' })
   observer.observe(composer, { box: 'border-box' })
   scroller.addEventListener('scroll', onScroll, { signal })
-  scroller.addEventListener('scrollend', onScrollEnd, { signal })
-  scroller.addEventListener('pointerdown', resumeScroll, { signal })
-  document.addEventListener('focusin', resumeScroll, { signal })
   composer.addEventListener('focusin', onComposerFocus, { signal })
   composer.addEventListener('focusout', onComposerBlur, { signal })
-  viewport?.addEventListener('resize', resize, { signal })
-  window.addEventListener('resize', resize, { signal })
+  viewport?.addEventListener('resize', syncViewport, { signal })
+  syncViewport()
   resize()
 
   onCleanup(() => {
     listeners.abort()
     observer.disconnect()
-    resumeScroll()
-    clearComposerOffset()
     restorePostLayers()
-    screen.removeAttribute('data-visual-viewport')
-    screen.removeAttribute('data-keyboard-open')
-    screen.style.removeProperty('--thread-viewport-height')
+    clearViewportLimit()
     screen.style.removeProperty('--thread-header-height')
     screen.style.removeProperty('--thread-composer-height')
   })

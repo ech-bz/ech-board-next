@@ -12,6 +12,10 @@
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <script>
       (function () {
+        if (CSS.supports('-webkit-touch-callout', 'none')) {
+          var viewport = document.querySelector('meta[name="viewport"]');
+          viewport.content = viewport.content.replace('resizes-content', 'resizes-visual');
+        }
         try {
           var theme = localStorage.getItem('ech-board-theme') === 'light' ? 'light' : 'dark';
           document.documentElement.setAttribute('data-theme', theme);

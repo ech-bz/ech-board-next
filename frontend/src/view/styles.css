@@ -245,10 +245,6 @@ body:has(.thread-viewport) {
   html:has(.thread-viewport) {
     height: 100dvh;
   }
-
-  html:has(.thread-viewport > [data-composer] :is(textarea, input[type="text"], input:not([type])):focus) {
-    height: 100%;
-  }
 }
 
 #root:has(.thread-viewport),
@@ -260,7 +256,7 @@ main:has(> .thread-viewport) {
 
 .thread-viewport {
   position: relative;
-  height: var(--thread-viewport-height, 100%);
+  height: 100%;
 }
 
 .thread-viewport > [data-page-header] {
@@ -271,26 +267,23 @@ main:has(> .thread-viewport) {
 
 .thread-viewport > [data-composer] {
   position: absolute;
-  inset: auto 0 min(0px, calc(100% - min(100dvh, var(--thread-height-before-keyboard, 0px))));
-  max-height: calc(var(--thread-viewport-height, 100%) - var(--thread-header-height, 0px));
+  inset: auto 0 0;
+  max-height: calc(100% - var(--thread-header-height, 0px));
   min-height: 0;
 }
 
 @media (display-mode: standalone) {
-  html:has(.thread-viewport:not([data-visual-viewport])) {
-    min-height: 100lvh;
-  }
-
-  .thread-viewport[data-keyboard-open] > [data-composer] {
+  .thread-viewport:has(> [data-composer] :is(textarea, input[type="text"], input:not([type])):focus) > [data-composer] {
     padding-bottom: 16px;
   }
 
   @supports (-webkit-touch-callout: none) {
+    html:has(.thread-viewport:not([data-visual-viewport])) {
+      min-height: 100lvh;
+    }
+
     .thread-viewport .glass-fade,
-    .thread-viewport:is(
-      [data-keyboard-open],
-      :has(> [data-composer] :is(textarea, input[type="text"], input:not([type])):focus)
-    ) > [data-thread-scroll] [data-keyboard-layer-off] {
+    .thread-viewport > [data-thread-scroll] [data-keyboard-layer-off] {
       will-change: auto;
     }
   }
