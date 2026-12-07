@@ -328,6 +328,23 @@ impl Post {
             .collect())
     }
 
+    pub(crate) fn my_votes(keys: Vec<PostKey>) -> Result<BTreeMap<Hash, Vec<Hash>>> {
+        let sid = Context::author_sid()?;
+        let posts = Entity::<Post>::load_many(&keys)?;
+        let posts: Vec<_> = posts
+            .iter()
+            .flatten()
+            .filter(|post| !post.deleted && post.poll.is_some())
+            .collect();
+        let entries: Vec<_> = posts.iter().map(|post| (&post.voted, &sid)).collect();
+        let votes = BigMap::get_batch(entries.as_slice())?;
+        Ok(posts
+            .into_iter()
+            .zip(votes)
+            .filter_map(|(post, vote)| vote.map(|choices| (post.id(), choices)))
+            .collect())
+    }
+
     pub(crate) fn set_media(post: &mut Entity<Post>, hashes: Vec<Hash>, ban: bool) -> Result<()> {
         let forum = Forum::current()?;
         let board = Board::open(post.key.board.clone())?;

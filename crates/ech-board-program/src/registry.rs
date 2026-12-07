@@ -62,6 +62,7 @@ pub fn registry() -> Functions<ForumError> {
     functions.add("post.set_text", Post::set_text);
     functions.add("post.set_deleted", Post::set_deleted);
     functions.add("post.vote", Post::vote);
+    functions.add("post.my_votes", Post::my_votes);
     functions.add("post.react", Post::react);
     functions.add("post.ban_media", Post::ban_media);
     functions.add("post.unban_media", Post::unban_media);
