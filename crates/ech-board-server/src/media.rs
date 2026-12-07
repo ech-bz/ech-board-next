@@ -48,12 +48,19 @@ struct Probe {
 
 #[derive(Deserialize)]
 struct ProbeStream {
+    index: Option<u32>,
     codec_type: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
     duration: Option<String>,
+    disposition: Option<ProbeDisposition>,
     #[serde(default)]
     tags: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct ProbeDisposition {
+    attached_pic: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +72,19 @@ struct ProbeFormat {
 }
 
 impl Probe {
+    fn audio_cover(&self) -> Option<u32> {
+        self.streams
+            .iter()
+            .filter(|stream| stream.disposition.as_ref().and_then(|d| d.attached_pic) == Some(1))
+            .min_by_key(|stream| {
+                !stream
+                    .tags
+                    .get("comment")
+                    .is_some_and(|comment| comment.eq_ignore_ascii_case("Cover (front)"))
+            })
+            .and_then(|stream| stream.index)
+    }
+
     fn audio_tag(&self, name: &str) -> Option<String> {
         std::iter::once(&self.format.tags)
             .chain(
@@ -137,13 +157,21 @@ pub async fn prepare(path: &Path, reaction: bool) -> Result<PreparedMedia, Domai
     let probe = probe(path, audio).await?;
     let format = demuxer(&probe)?;
     if audio {
+        let cover = if let Some(stream) = probe.audio_cover() {
+            thumbnail(path, format, Some(stream))
+                .await
+                .inspect_err(|error| tracing::warn!(%error, "audio cover thumbnail failed"))
+                .ok()
+        } else {
+            None
+        };
         return Ok(prepared(
             MediaKind::Audio {
                 duration_ms: probe.duration_ms(),
                 title: probe.audio_tag("title"),
                 artist: probe.audio_tag("artist"),
             },
-            None,
+            cover,
         ));
     }
 
@@ -157,7 +185,7 @@ pub async fn prepare(path: &Path, reaction: bool) -> Result<PreparedMedia, Domai
     } else {
         MediaKind::Image { width, height }
     };
-    Ok(prepared(kind, Some(thumbnail(path, format).await?)))
+    Ok(prepared(kind, Some(thumbnail(path, format, None).await?)))
 }
 
 async fn head(path: &Path) -> Result<Vec<u8>, DomainError> {
@@ -183,7 +211,7 @@ async fn head(path: &Path) -> Result<Vec<u8>, DomainError> {
 
 async fn probe(path: &Path, audio: bool) -> Result<Probe, DomainError> {
     let entries = if audio {
-        "stream=codec_type,width,height,duration:format=duration,format_name:stream_tags=title,artist:format_tags=title,artist"
+        "stream=index,codec_type,width,height,duration:stream_disposition=attached_pic:format=duration,format_name:stream_tags=title,artist,comment:format_tags=title,artist"
     } else {
         "stream=codec_type,width,height,duration:format=duration,format_name"
     };
@@ -195,26 +223,30 @@ async fn probe(path: &Path, audio: bool) -> Result<Probe, DomainError> {
         .map_err(|error| DomainError::BadRequest(format!("media metadata: {error}")))
 }
 
-async fn thumbnail(path: &Path, format: &str) -> Result<Bytes, DomainError> {
-    let output = run(Command::new("ffmpeg")
+async fn thumbnail(path: &Path, format: &str, stream: Option<u32>) -> Result<Bytes, DomainError> {
+    let mut command = Command::new("ffmpeg");
+    command
         .args([
             "-nostdin", "-v", "error", "-threads", "1", "-f", format, "-i",
         ])
-        .arg(path)
-        .args([
-            "-vf",
-            "scale=w='min(220,iw)':h='min(220,ih)':force_original_aspect_ratio=decrease",
-            "-frames:v",
-            "1",
-            "-an",
-            "-f",
-            "image2pipe",
-            "-vcodec",
-            "mjpeg",
-            "-threads",
-            "1",
-            "pipe:1",
-        ]))
+        .arg(path);
+    if let Some(stream) = stream {
+        command.arg("-map").arg(format!("0:{stream}"));
+    }
+    let output = run(command.args([
+        "-vf",
+        "scale=w='min(220,iw)':h='min(220,ih)':force_original_aspect_ratio=decrease",
+        "-frames:v",
+        "1",
+        "-an",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-threads",
+        "1",
+        "pipe:1",
+    ]))
     .await?;
     if output.stdout.is_empty() {
         return Err(DomainError::BadRequest("empty thumbnail".into()));
