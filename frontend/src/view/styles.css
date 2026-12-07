@@ -102,18 +102,6 @@
 @utility w-tooltip { width: 120px; }
 @utility max-h-debug { max-height: 40vh; }
 @utility max-w-post { max-width: min(var(--post-max-w), 100%); }
-@utility bg-forum-pattern {
-  &::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-color: var(--color-chip);
-    mask: url('./appearances/forum-background.svg') repeat;
-    opacity: 0.4;
-  }
-}
 @utility glass {
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   backdrop-filter: blur(24px) saturate(150%);
@@ -142,6 +130,17 @@
   --post-max-w: 1000px;
   --post-bg: var(--color-panel1);
   background: var(--color-bg);
+}
+
+:root::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--color-chip);
+  mask: url('./appearances/forum-background.svg') repeat;
+  opacity: 0.25;
 }
 
 html:has(dialog[data-board-catalog][open]) {

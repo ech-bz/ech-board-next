@@ -17,8 +17,8 @@ import { SquarePenIcon } from '../icons/SquarePenIcon'
 import { useMobileTabs } from '../interactions/mobileNav'
 import { useNav } from '../nav'
 
-const pageVariants = cva('flex min-h-screen min-w-0 flex-col bg-forum-pattern')
-const screenVariants = cva('flex min-h-dvh flex-col bg-forum-pattern')
+const pageVariants = cva('flex min-h-screen min-w-0 flex-col')
+const screenVariants = cva('flex min-h-dvh flex-col')
 const headerIconBtnVariants = cva('px-1 py-2 hover:bg-hover')
 const boardMenuTriggerVariants = cva('px-1 py-2 hover:bg-hover')
 const listVariants = cva('px-6 pb-12 pt-4')
