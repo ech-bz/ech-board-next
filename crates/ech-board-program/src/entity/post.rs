@@ -245,7 +245,7 @@ impl Post {
         if let Some(poll) = &poll {
             poll.validate_for_creation()?;
         }
-        if text_hash.is_none() && media_hashes.is_empty() {
+        if text_hash.is_none() && media_hashes.is_empty() && poll.is_none() {
             return Err(ForumError::EmptyPost);
         }
         let bump = thread.live_posts()? < board.bump_limit as u64 && !thread.pinned;
@@ -411,7 +411,11 @@ impl Post {
         }
         post.text_hash = text_hash;
         post.edited = true;
-        if post.text_hash.is_none() && post.media_hashes.is_empty() && !post.deleted {
+        if !post.deleted
+            && post.text_hash.is_none()
+            && post.media_hashes.is_empty()
+            && post.poll.is_none()
+        {
             Self::set_deleted(post, true)?;
         } else {
             post.save()?;
@@ -424,7 +428,7 @@ impl Post {
         let board = Board::open(post.key.board.clone())?;
         let mut thread = Thread::open(post.key.board.clone(), post.thread)?;
         Thread::check_bans(&thread)?;
-        let empty = post.text_hash.is_none() && post.media_hashes.is_empty();
+        let empty = post.text_hash.is_none() && post.media_hashes.is_empty() && post.poll.is_none();
         if Self::permissions(post, &forum, &board, &thread)? < Permissions::UserSelfMod
             && !(deleted && empty)
         {
