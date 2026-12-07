@@ -23,7 +23,7 @@ import { PostSelectionProvider } from '../postSelection/PostSelectionProvider'
 import { ThreadSelectionMenu } from '../postSelection/ThreadSelectionMenu'
 import { threadModItems } from '../threadModItems'
 
-const screenVariants = cva('thread-viewport grid min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]')
+const screenVariants = cva('thread-viewport grid min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-forum-pattern')
 const scrollVariants = cva('min-h-0 min-w-0 overflow-y-auto overscroll-y-contain focus:outline-hidden [overflow-anchor:none]')
 const menuTriggerVariants = cva('ml-auto px-1 py-2 hover:bg-hover')
 const listVariants = cva('relative min-h-full pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] min-[900px]:pl-4 min-[900px]:pr-3.5')
