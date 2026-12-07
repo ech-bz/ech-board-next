@@ -376,6 +376,8 @@ export const en: Dict = {
   'settings.buildTime': 'Built at',
   'settings.mirrors': 'Mirrors',
   'settings.refresh': 'Refresh',
+  'media.audioUntitled': 'Untitled',
+  'media.audioUnknownArtist': 'Unknown',
   'media.searchImage': 'Search image',
   'media.searchGoogle': 'Search in Google',
   'media.searchYandex': 'Search in Yandex',

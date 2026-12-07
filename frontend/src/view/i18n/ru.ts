@@ -374,6 +374,8 @@ export const ru = {
   'settings.buildTime': 'Собрано',
   'settings.mirrors': 'Зеркала',
   'settings.refresh': 'Обновить',
+  'media.audioUntitled': 'Без названия',
+  'media.audioUnknownArtist': 'Неизвестен',
   'media.searchImage': 'Поиск по картинке',
   'media.searchGoogle': 'Поиск в Google',
   'media.searchYandex': 'Поиск в Yandex',

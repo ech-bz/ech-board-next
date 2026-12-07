@@ -15,6 +15,10 @@ export interface PostTextLocale {
   postcount: (posts: string, threads: string) => string
   expand: (lines: number) => string
   collapse: string
+  audio: {
+    untitled: string
+    unknownArtist: string
+  }
   poll: {
     title: string
     choice: (index: number) => string
@@ -45,7 +49,7 @@ function formatDuration(ms: number) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-export function mediaText(media: MediaInfo) {
+export function mediaText(media: MediaInfo, audio: PostTextLocale['audio']) {
   const kind = media.meta?.kind
   const mime = media.meta?.mime ?? ''
   const format = MIME_LABELS[mime] ?? mime.slice(mime.indexOf('/') + 1).toUpperCase()
@@ -54,8 +58,8 @@ export function mediaText(media: MediaInfo) {
   return {
     pdf: kind?.type === 'pdf' ? 'PDF' : '',
     duration,
-    audioTitle: kind?.type === 'audio' ? kind.title ?? '' : '',
-    audioArtist: kind?.type === 'audio' ? kind.artist ?? '' : '',
+    audioTitle: kind?.type === 'audio' ? kind.title || audio.untitled : '',
+    audioArtist: kind?.type === 'audio' ? kind.artist || audio.unknownArtist : '',
     art: media.art ? 'AI' : '',
     format: format + (kind?.type === 'image' || kind?.type === 'video' ? ` ${kind.width}x${kind.height}` : ''),
     size: formatSize(media.meta?.size ?? 0) + (duration ? ` ${duration}` : ''),
@@ -87,7 +91,7 @@ export function postText(post: Post, locale: PostTextLocale, expanded: boolean, 
     ? post.hidden ? locale.deleted : post.relNum?.toString() ?? ''
     : post.hideRuleName ? `${locale.hidden} (${post.hideRuleName})` : locale.hidden)
   const media = shown ? post.media.map((item) => {
-    const labels = mediaText(item)
+    const labels = mediaText(item, locale.audio)
     const available = !item.banned && item.meta
     return {
       pdf: add(available ? labels.pdf : '', '\n'),

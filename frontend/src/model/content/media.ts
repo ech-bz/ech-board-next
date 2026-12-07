@@ -14,7 +14,7 @@ export function postMedia(post: Post, scope: ForumScope): MediaInfo[] {
     const meta = scope.attachments[hex] ?? null
     const kind = meta?.kind.type
     return {
-      thumbUrl: kind === 'image' || kind === 'video' ? contentUrl(scope.relayUrl, path, hex, 'thumbnail') : undefined,
+      thumbUrl: kind === 'image' || kind === 'video' || kind === 'audio' ? contentUrl(scope.relayUrl, path, hex, 'thumbnail') : undefined,
       fullUrl: contentUrl(scope.relayUrl, path, hex),
       meta,
       postId: post.id,

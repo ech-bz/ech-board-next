@@ -34,9 +34,12 @@ const mediaBadgeVariants = cva('pointer-events-none absolute right-1.25 top-1.25
 const mediaModBtnVariants = cva('absolute left-0 top-0 z-control flex size-4 cursor-pointer items-center justify-center bg-shade opacity-70 text-scrim-fg hover:opacity-100')
 const mediaInfoVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-shade px-2 py-1.5 text-xs leading-snug opacity-100 transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [&:has(mark[data-search-active])]:opacity-100 text-scrim-fg')
 const mediaAudioThumbVariants = cva('absolute inset-0 flex items-center justify-center bg-shade text-scrim-fg')
-const mediaAudioInfoVariants = cva('flex min-w-0 flex-col items-center gap-1 px-2 text-center')
-const mediaAudioTitleVariants = cva('w-full truncate text-xs leading-tight')
-const mediaAudioArtistVariants = cva('w-full truncate text-xs leading-tight opacity-75')
+const mediaAudioBackdropVariants = cva('pointer-events-none absolute inset-0 flex items-center justify-center opacity-20')
+const mediaAudioCoverVariants = cva('size-full object-contain')
+const mediaAudioIconVariants = cva('size-26 max-[899px]:size-18')
+const mediaAudioInfoVariants = cva('relative flex w-full min-w-0 flex-col items-center gap-1 px-2 py-2 text-center')
+const mediaAudioTitleVariants = cva('w-full truncate text-xl leading-tight max-[899px]:text-lg')
+const mediaAudioArtistVariants = cva('w-full truncate text-lg leading-tight opacity-75 max-[899px]:text-md')
 const mediaPdfLabelVariants = cva('text-base font-bold tracking-wide')
 const mediaSearchVariants = cva('absolute right-0 top-0 z-control flex')
 
@@ -50,11 +53,11 @@ export function MediaBox(props: {
   const { t } = useI18n()
   const actions = useEntityActions()
   const [failedThumbnail, setFailedThumbnail] = createSignal<string>()
-  const unavailable = () => props.m.banned || !props.m.meta
-    || props.m.thumbUrl !== undefined && failedThumbnail() === props.m.thumbUrl
   const kind = () => props.m.meta?.kind
   const isVideo = () => kind()?.type === 'video'
   const isAudio = () => kind()?.type === 'audio'
+  const thumbnailFailed = () => props.m.thumbUrl !== undefined && failedThumbnail() === props.m.thumbUrl
+  const unavailable = () => props.m.banned || !props.m.meta || !isAudio() && thumbnailFailed()
   const isDocument = () => kind()?.type === 'pdf'
   const isGif = () => props.m.meta?.mime === 'image/gif'
   const isImage = () => kind()?.type === 'image'
@@ -104,19 +107,36 @@ export function MediaBox(props: {
           fallback={
             <div class={mediaAudioThumbVariants()}>
               <Show when={isDocument()} fallback={
-                <div class={mediaAudioInfoVariants()}>
-                  <MusicIcon width={40} height={40} />
-                  <Show when={props.text?.audioTitle.value}>
-                    <span class={mediaAudioTitleVariants()} title={props.text?.audioTitle.value}>
-                      {props.renderText(props.text?.audioTitle)}
-                    </span>
-                  </Show>
-                  <Show when={props.text?.audioArtist.value}>
-                    <span class={mediaAudioArtistVariants()} title={props.text?.audioArtist.value}>
-                      {props.renderText(props.text?.audioArtist)}
-                    </span>
-                  </Show>
-                </div>
+                <>
+                  <div class={mediaAudioBackdropVariants()} aria-hidden="true">
+                    <Show
+                      when={props.m.thumbUrl && !thumbnailFailed()}
+                      fallback={<MusicIcon class={mediaAudioIconVariants()} />}
+                    >
+                      <img
+                        class={mediaAudioCoverVariants()}
+                        src={props.m.thumbUrl}
+                        alt=""
+                        onError={() => setFailedThumbnail(props.m.thumbUrl)}
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                      />
+                    </Show>
+                  </div>
+                  <div class={mediaAudioInfoVariants()}>
+                    <Show when={props.text?.audioTitle.value}>
+                      <span class={mediaAudioTitleVariants()} title={props.text?.audioTitle.value}>
+                        {props.renderText(props.text?.audioTitle)}
+                      </span>
+                    </Show>
+                    <Show when={props.text?.audioArtist.value}>
+                      <span class={mediaAudioArtistVariants()} title={props.text?.audioArtist.value}>
+                        {props.renderText(props.text?.audioArtist)}
+                      </span>
+                    </Show>
+                  </div>
+                </>
               }>
                 <span class={mediaPdfLabelVariants()}>{props.renderText(props.text?.pdf)}</span>
               </Show>

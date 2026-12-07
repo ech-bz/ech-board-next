@@ -96,6 +96,10 @@ export function I18nProvider(props: { children: JSX.Element }) {
       postcount: (n, threads) => translate('post.postcount', { n, threads }, language),
       expand: (n) => translate('post.expand', { n }, language),
       collapse: translate('post.collapse', undefined, language),
+      audio: {
+        untitled: translate('media.audioUntitled', undefined, language),
+        unknownArtist: translate('media.audioUnknownArtist', undefined, language),
+      },
       poll: {
         title: translate('poll.title', undefined, language),
         choice: (n) => translate('poll.choice', { n }, language),
