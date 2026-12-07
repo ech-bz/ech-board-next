@@ -91,7 +91,6 @@ function ThreadBody(props: {
     () => postWindow.update(),
   )
   const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport, (readCount) => postWindow.lastReadPost(readCount))
-  const marker = () => posts()[unread.markerIndex() ?? -1]
   const postWindow = createThreadWindow(
     posts,
     () => list()?.revision ?? 0,
@@ -104,6 +103,7 @@ function ThreadBody(props: {
     postColumn,
     scroll.canAnchor,
   )
+  const marker = createMemo(() => postWindow.layout().markerId)
   const search = createThreadSearch((id) => {
     const post = read.get(id)
     if (post) scroll.post(post.number, true)
@@ -148,7 +148,7 @@ function ThreadBody(props: {
             {(id) => (
               <div class="flow-root" ref={(node) => postWindow.observe(id(), node)}>
                 <Show when={marker() === id()}>
-                  <div class={markerVariants({ first: unread.markerIndex() === 0 })} />
+                  <div class={markerVariants({ first: postWindow.layout().firstMarker })} />
                 </Show>
                 <Post
                   id={id()}

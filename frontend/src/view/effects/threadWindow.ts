@@ -56,7 +56,7 @@ export function createThreadWindow(
   column: Accessor<HTMLElement | undefined>,
   canPinBottom: () => boolean,
 ) {
-  const [layout, setLayout] = createSignal({ ids: emptyIds, top: 0, bottom: 0 })
+  const [layout, setLayout] = createSignal({ ids: emptyIds, top: 0, bottom: 0, markerId: null as string | null, firstMarker: false })
   const measured = new Map<string, number>()
   const observed = new Map<Element, ObservedPost>()
   let source = emptyIds
@@ -73,6 +73,7 @@ export function createThreadWindow(
     const index = positionOf(id)
     return index >= 0 && source[index] === id ? index : -1
   }
+  const postTop = (index: number) => heights.before(index) + (index === marker ? markerHeight(index) : 0)
 
   const viewportOffset = (node: HTMLElement) => {
     const content = column()
@@ -130,10 +131,13 @@ export function createThreadWindow(
       ids: replace || start !== from || end !== to ? source.slice(start, end) : rendered.ids,
       top: heights.before(start) + origin,
       bottom: total - heights.before(end),
+      markerId: marker === null ? null : source[marker],
+      firstMarker: marker === 0,
     }
     from = start
     to = end
-    if (next.ids !== rendered.ids || next.top !== rendered.top || next.bottom !== rendered.bottom) {
+    if (next.ids !== rendered.ids || next.top !== rendered.top || next.bottom !== rendered.bottom
+      || next.markerId !== rendered.markerId || next.firstMarker !== rendered.firstMarker) {
       rendered = next
       setLayout(next)
     }
@@ -210,7 +214,7 @@ export function createThreadWindow(
     const nextMarkerIndex = nextMarker !== null && nextMarker >= 0 && nextMarker < length ? nextMarker : null
     const oldIndex = node && (replace || oldMarker !== nextMarkerIndex) ? anchorAt(node, y).index : -1
     const oldId = rendered.ids[oldIndex - from]
-    const oldTop = oldId ? heights.before(oldIndex) : 0
+    const oldTop = oldId ? postTop(oldIndex) : 0
     source = next
     revisionSeen = nextRevision
     marker = nextMarkerIndex
@@ -219,7 +223,7 @@ export function createThreadWindow(
     for (let index = heights.length; index < length; index++) heights.append(measured.get(next[index]) ?? estimatedHeight)
     if (marker !== null && (replace || marker !== oldMarker)) heights.change(marker, markerHeight(marker))
     const newIndex = oldId ? position(oldId) : -1
-    if (newIndex >= 0) origin += oldTop - heights.before(newIndex)
+    if (newIndex >= 0) origin += oldTop - postTop(newIndex)
     if (!length) origin = 0
     publish(y, replace)
     if (pendingScroll !== null) queueMicrotask(applyScroll)
@@ -269,7 +273,7 @@ export function createThreadWindow(
       const total = heights.before(heights.length)
       const bottomPadding = Number.parseFloat(style.paddingBottom) || 0
       const edge = Math.max(0, total + padding + bottomPadding - node.clientHeight)
-      const top = heights.before(index) + padding - inset - 4 + (index === marker ? markerHeight(index) : 0)
+      const top = postTop(index) + padding - inset - 4
       origin = 0
       publish(Math.max(0, Math.min(top, edge)), false, true)
       applyScroll()
