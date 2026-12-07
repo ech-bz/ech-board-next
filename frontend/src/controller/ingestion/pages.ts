@@ -44,7 +44,7 @@ function bans(posts: readonly PostEntity[], values: Map<BanScope, Uint8Array[]>)
 }
 
 export function threadChanges(data: ThreadViewData): EntityUpdate {
-  return { ...resources(data), myReactions: myReactions(data.posts, data.myReactions), bans: bans(data.posts, data.bans), boards: [...data.boards, data.board], threads: [data.thread], posts: data.posts, retention: 'loaded', loadedThread: data.threadId }
+  return { ...resources(data), myReactions: myReactions(data.posts, data.myReactions), myVotes: data.myVotes, bans: bans(data.posts, data.bans), boards: [...data.boards, data.board], threads: [data.thread], posts: data.posts, retention: 'loaded', loadedThread: data.threadId }
 }
 
 export function boardChanges(data: BoardViewData, append = false): EntityUpdate {
@@ -52,6 +52,7 @@ export function boardChanges(data: BoardViewData, append = false): EntityUpdate 
   return {
     ...resources(data),
     myReactions: myReactions(posts, data.myReactions),
+    myVotes: data.myVotes,
     bans: bans(posts, data.bans),
     boards: [...data.boards, data.board],
     threads: data.threads.map((page) => page.thread),
@@ -63,7 +64,7 @@ export function boardChanges(data: BoardViewData, append = false): EntityUpdate 
 
 export function postChanges(data: PostViewData): EntityUpdate {
   const posts = data.op && data.op.key.number !== data.post.key.number ? [data.post, data.op] : [data.post]
-  return { ...resources(data), myReactions: myReactions(posts, data.myReactions), bans: bans(posts, data.bans), boards: [...data.boards, data.board], threads: [data.thread], posts }
+  return { ...resources(data), myReactions: myReactions(posts, data.myReactions), myVotes: data.myVotes, bans: bans(posts, data.bans), boards: [...data.boards, data.board], threads: [data.thread], posts }
 }
 
 export function pageReplacement(model: ForumState, page: ForumState['page']): Operation[] {

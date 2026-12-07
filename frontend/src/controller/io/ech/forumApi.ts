@@ -4,8 +4,8 @@ import { bcs } from '@mysten/bcs'
 import type { Poll } from '../../../model/entities/post'
 import type { SessionState } from '../../../model/state/session'
 import { Identity, randomTweak } from '../crypto/identity'
-import { PostCreateV2Arguments, ThreadCreateV2Arguments } from './protocol/arguments'
-import type { BoardPageEntity, PollSchema, PostPageEntity, ThreadPageEntity, UserEntity, UserRequests } from './protocol/entities'
+import { ArgumentSchemas, PostCreateV2Arguments, ThreadCreateV2Arguments } from './protocol/arguments'
+import { MyVotesSchema, type BoardPageEntity, type PollSchema, type PostKeySchema, type PostPageEntity, type ThreadPageEntity, type UserEntity, type UserRequests } from './protocol/entities'
 import type { BoardCursor } from '../../../model/entities/board'
 import { EntityId } from './protocol/entityId'
 import { EsidSchema, type Esid, type Media, type Resources, type Tx, type UserPart } from './protocol/transactions'
@@ -389,6 +389,15 @@ export class ForumApi {
   async transactions(txids: string[]): Promise<Map<string, Tx>> {
     if (!txids.length) return new Map()
     return relay.readTransactions(this.relay, txids.map(hashBytes))
+  }
+
+  async myVotes(keys: readonly (typeof PostKeySchema.$inferInput)[]) {
+    const args = ArgumentSchemas['post.my_votes'].serialize({ posts: keys }).toBytes()
+    const [bytes] = await relay.query(this.relay, this.identity, [{
+      request: relay.call(this.relay, 'post.my_votes', args),
+      access: this.access(),
+    }])
+    return MyVotesSchema.parse(bytes)
   }
 
   async loadContent(hash: string | Uint8Array, path: ContentPath): Promise<Uint8Array | null> {

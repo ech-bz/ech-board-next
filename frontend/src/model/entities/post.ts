@@ -34,7 +34,9 @@ export interface Post extends Entity {
   readonly edited: boolean
   readonly poll: Poll | null
   readonly pollTitle: string | null
-  readonly pollChoices: readonly { hash: string; text: string | null; count: bigint }[]
+  readonly pollChoices: readonly { hash: string; text: string | null; count: bigint; share: number }[]
+  readonly pollTotalVotes: bigint
+  readonly myVote: readonly string[]
   readonly voteStatus: VoteStatus | undefined
   readonly reactionCounts: Counter[]
   readonly moderatorNoteHash: Uint8Array | null

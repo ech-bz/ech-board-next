@@ -3,7 +3,7 @@ import type { Failure } from '../../model/errors'
 import type { BanListState, HistoryState, SnapshotState } from '../../model/state/inspection'
 import type { BanScope } from '../../model/rules/permissions'
 import type { SecretState } from '../../model/state/resources'
-import type { VoteStatus } from '../../model/state/operations'
+import type { VoteOperation } from '../../model/state/operations'
 import type { EntityUpdate } from './entities.types'
 
 interface OperationValues {
@@ -14,7 +14,7 @@ interface OperationValues {
   'dialogs.patch': Partial<ForumState['dialogs']>
   'selection.set': ForumState['selection']
   'reaction.setBusy': { key: string; busy: boolean }
-  'vote.setStatus': { key: string; status: VoteStatus | null }
+  'vote.setStatus': { key: string; status: VoteOperation | null }
   'gallery.set': ForumState['gallery']
   'unread.set': ForumState['unread']
   'session.set': ForumState['session']

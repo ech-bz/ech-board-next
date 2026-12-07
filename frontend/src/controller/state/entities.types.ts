@@ -9,6 +9,7 @@ export interface EntityUpdate {
   txid?: string
   transactions?: ReadonlyMap<string, Tx>
   myReactions?: ReadonlyArray<readonly [string, ReactionSelection]>
+  myVotes?: ReadonlyMap<string, readonly string[]>
   bans?: ReadonlyArray<readonly [string, BanScope]>
   scope: { forumId: string; relayUrl: string }
   posts?: readonly PostEntity[]

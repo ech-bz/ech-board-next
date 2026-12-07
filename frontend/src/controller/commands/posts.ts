@@ -35,7 +35,9 @@ export function createPostCommands(model: ForumState, commit: Commit, gateway: F
       const post = scope?.entities.posts[postId]
       if (!post?.poll || post.hidden || post.locallyHidden || post.voteStatus || !choices.length) return
       const key = resourceKey(root, postId)
-      const setStatus = (status: VoteStatus | null) => commit({ type: 'vote.setStatus', value: { key, status } })
+      const setStatus = (status: VoteStatus | null, confirmed: readonly string[] = []) => commit({
+        type: 'vote.setStatus', value: { key, status: status ? { status, choices: confirmed } : null },
+      })
       setStatus('pending')
       try {
         const api = await connect(scope.relayUrl)
@@ -44,7 +46,7 @@ export function createPostCommands(model: ForumState, commit: Commit, gateway: F
           return
         }
         await api.append(Calls.post.vote(postId, choices))
-        setStatus('voted')
+        setStatus('voted', choices)
       } catch (error) {
         const detail = describeError(error)
         if (typeof detail !== 'string' && detail.code === 'AlreadyVoted') {

@@ -3,6 +3,7 @@ import type { BoardCursor } from '../model/entities/board'
 import type { BanScope } from '../model/rules/permissions'
 import type { Commit } from './commit'
 import { postValue, threadValue, userValue } from './convert/versions'
+import { readMyVotes } from './ingestion/myVotes'
 import { ForumApi } from './io/ech/forumApi'
 import type { BanMapValue, BoardEntity, ForumEntity, PostEntity, PostPageEntity, ThreadEntity, ThreadPreviewEntity, Tx } from './io/ech/protocol/entities'
 import { EntityId } from './io/ech/protocol/entityId'
@@ -25,6 +26,7 @@ export interface ForumViewData {
 export interface PostCtx extends ForumViewData {
   board: BoardEntity
   myReactions: PostPageEntity['my_reactions']
+  myVotes: ReadonlyMap<string, readonly string[]>
   bans: Map<BanScope, Uint8Array[]>
 }
 
@@ -137,6 +139,7 @@ export function createForumGateway(model: ForumState, commit: Commit) {
       threadId: EntityId.thread(board, number),
       thread,
       myReactions: new Map(pages.flatMap((page) => [...page.view.my_reactions])),
+      myVotes: await readMyVotes(api, posts),
       bans: mergeBans(pages.map((page) => toBans(page.view.bans))),
       posts,
       contentMap: new Map([...context.contentMap, ...content.contentMap]),
@@ -155,6 +158,7 @@ export function createForumGateway(model: ForumState, commit: Commit) {
       boardId: EntityId.board(slug),
       threads: response.view.threads,
       myReactions: response.view.my_reactions,
+      myVotes: await readMyVotes(api, response.view.threads.flatMap((thread) => [...thread.posts.values()])),
       bans: toBans(response.view.bans),
       next: response.view.next,
       contentMap: new Map([...context.contentMap, ...content.contentMap]),
@@ -184,6 +188,7 @@ export function createForumGateway(model: ForumState, commit: Commit) {
       post,
       op: opPage.view.post,
       myReactions: new Map([...postPage.view.my_reactions, ...opPage.view.my_reactions]),
+      myVotes: await readMyVotes(api, opPage === postPage ? [post] : [post, opPage.view.post]),
       bans: mergeBans([toBans(postPage.view.bans), toBans(opPage.view.bans)]),
       contentMap: new Map([...context.contentMap, ...content.contentMap]),
       mediaMeta: new Map([...context.mediaMeta, ...content.mediaMeta]),

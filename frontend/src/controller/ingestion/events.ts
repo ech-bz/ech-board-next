@@ -13,6 +13,7 @@ import { EsidSchema, MediaMetaSchema, TxSchema } from '../io/ech/protocol/transa
 import type { EntityUpdate } from '../state/entities.types'
 import type { Operation } from '../state/operations'
 import type { BanScope } from '../../model/rules/permissions'
+import { readMyVotes } from './myVotes'
 
 const BAN_EVENTS: Record<string, { scope: BanScope; banned: boolean }> = {
   'forum.ban': { scope: 'forum', banned: true },
@@ -66,6 +67,11 @@ export async function eventChanges(model: ForumState, gateway: ForumGateway, rel
     }
   }
   const { contentHashes, attachmentHashes } = requiredResources(changes)
+  const myVotes = readMyVotes(api, (changes.posts ?? []).filter((post) => {
+    const id = EntityId.post(post.key.board, Number(post.key.number))
+    const previous = scope?.entities.posts[id]
+    return !scope?.myVotes[id] && (event.function === 'post.vote' || !previous || previous.deleted)
+  }))
   for (const hash of contents.keys()) if (!contentHashes.has(hash)) contents.delete(hash)
   for (const hash of attachments.keys()) if (!attachmentHashes.has(hash)) attachments.delete(hash)
   await Promise.allSettled([
@@ -79,6 +85,7 @@ export async function eventChanges(model: ForumState, gateway: ForumGateway, rel
     }),
   ])
   changes.contents = contents
+  changes.myVotes = await myVotes
   changes.attachments = attachments
   changes.retention = 'realtime'
   return changes

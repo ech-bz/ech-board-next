@@ -151,6 +151,8 @@ export const ru = {
   'poll.vote': 'Проголосовать',
   'poll.voted': 'Вы уже проголосовали',
   'poll.votes': 'Голосов: {n}',
+  'poll.totalVotes': 'Всего голосов: {n}',
+  'poll.myChoice': 'Ваш голос',
   'post.secret': 'приватный текст',
   'post.secretDecryptFailed': 'Не удалось расшифровать',
   'post.you': '(You)',

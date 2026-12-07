@@ -56,6 +56,7 @@ export interface ForumScope {
   boardPages: Record<string, { threadIds: string[]; next: BoardCursor | null }>
   loadedThreads: Record<string, boolean>
   myReactions: Record<string, ReactionSelection>
+  myVotes: Partial<Record<string, readonly string[]>>
   pendingReactions: Record<string, PendingReaction>
   postBans: Record<string, BanScope[]>
 }
@@ -144,6 +145,7 @@ export function initialForumScope(root: string, relayUrl: string): ForumScope {
     boardPages: {},
     loadedThreads: {},
     myReactions: {},
+    myVotes: {},
     pendingReactions: {},
     postBans: {},
   }

@@ -38,6 +38,8 @@ export const PostKeySchema = struct('PostKey', {
   board: bcs.string(),
 })
 
+export const MyVotesSchema = bcs.map(Hash, bcs.vector(Hash))
+
 const PostV1Schema = struct('PostV1', {
   thread: bcs.u64(),
   text_hash: bcs.option(Hash),

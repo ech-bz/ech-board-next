@@ -145,6 +145,11 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
         }))
       }
       for (const hash of attachmentHashes) for (const id of Object.keys(scope.attachmentPosts[hash] ?? {})) changed.add(id)
+      for (const [id, choices] of changes.myVotes ?? []) {
+        if (scope.entities.posts[id] && !scope.myVotes[id]) {
+          write('scopes', root, 'myVotes', id, choices)
+        }
+      }
       threadPosts.apply(root, additions, changed)
       updateReferences(root, affected)
       if (changes.feed) {
@@ -170,6 +175,7 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
       write('scopes', root, 'postIds', produce((values) => { delete values[numberKey(post.board, post.number)] }))
       write('scopes', root, 'entities', 'posts', produce((posts) => { delete posts[id] }))
       write('scopes', root, 'myReactions', produce((reactions) => { delete reactions[id] }))
+      write('scopes', root, 'myVotes', produce((votes) => { delete votes[id] }))
       write('scopes', root, 'pendingReactions', produce((reactions) => { delete reactions[id] }))
       write('scopes', root, 'postBans', produce((bans) => { delete bans[id] }))
       lifecycle.releasePost(root, id)

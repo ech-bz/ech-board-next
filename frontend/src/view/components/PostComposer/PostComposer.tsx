@@ -1,7 +1,7 @@
 import { cva } from 'class-variance-authority'
 import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from 'solid-js'
-import { pollDraftError } from '../../../model/rules/poll'
 import { type RoleKind } from '../../../model/rules/roles'
+import { canSubmitNewPost } from '../../../model/state/composer'
 import { useForumController, useForumModel, useForumQueries } from '../../bindings/forum'
 import { useComposerBridge } from '../../composerBridge'
 import { extendComposerBackground } from '../../effects/composerBackground'
@@ -90,7 +90,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
   const canSend = () =>
     isEdit()
       ? !model.operations.moderating && text().trim().length > 0
-      : !model.operations.posting && !pollDraftError(draft().poll) && (files().length > 0 || text().trim().length > 0)
+      : !model.operations.posting && canSubmitNewPost(draft())
 
   const addFiles = (incoming: FileList | File[]) => {
     const arr = Array.from(incoming).filter((file) => isAllowedMedia(file.type))

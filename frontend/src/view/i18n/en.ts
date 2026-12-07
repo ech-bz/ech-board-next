@@ -153,6 +153,8 @@ export const en: Dict = {
   'poll.vote': 'Vote',
   'poll.voted': 'You have already voted',
   'poll.votes': 'Votes: {n}',
+  'poll.totalVotes': 'Total votes: {n}',
+  'poll.myChoice': 'Your vote',
   'post.secret': 'private text',
   'post.secretDecryptFailed': 'Failed to decrypt',
   'post.you': '(You)',

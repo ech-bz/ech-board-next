@@ -1,5 +1,5 @@
 import { bcs, type BcsType } from '@mysten/bcs'
-import { BoardCursorSchema, PollSchema } from './entities'
+import { BoardCursorSchema, PollSchema, PostKeySchema } from './entities'
 import { EsidSchema, Hash } from './transactions'
 
 const hashes = bcs.vector(Hash)
@@ -71,6 +71,7 @@ export const ArgumentSchemas: Record<string, BcsType<any, any>> = {
   'post.set_text': bcs.struct('Arguments', { post: Hash, text_hash: optionalHash }),
   'post.set_deleted': bcs.struct('Arguments', { post: Hash, deleted: bcs.bool() }),
   'post.vote': bcs.struct('Arguments', { post: Hash, choices: hashes }),
+  'post.my_votes': bcs.struct('Arguments', { posts: bcs.vector(PostKeySchema) }),
   'post.react': bcs.struct('Arguments', { post: Hash, old: optionalHash, reaction: Hash }),
   'post.ban_media': bcs.struct('Arguments', { post: Hash, hashes }),
   'post.unban_media': bcs.struct('Arguments', { post: Hash, hashes }),

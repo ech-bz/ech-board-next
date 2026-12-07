@@ -35,6 +35,7 @@ export function pageSnapshot(updates: EntityUpdate[], page: ForumState['page']):
     }
   }
   const postIds = new Set(posts.map((post) => EntityId.post(post.key.board, Number(post.key.number))))
+  const myVotes = new Map(updates.flatMap((update) => [...update.myVotes ?? []]).filter(([id]) => postIds.has(id)))
   const bans: NonNullable<EntityUpdate['bans']>[number][] = []
   const seen = new Set<string>()
   for (const update of updates) {
@@ -53,6 +54,7 @@ export function pageSnapshot(updates: EntityUpdate[], page: ForumState['page']):
     threads,
     posts,
     myReactions: [...myReactions].filter(([id]) => postIds.has(id)),
+    myVotes,
     bans,
     contents: new Map(updates.flatMap((update) => [...update.contents ?? []])),
     attachments: new Map(updates.flatMap((update) => [...update.attachments ?? []])),

@@ -17,6 +17,7 @@ import { resourceKey } from '../state/resources'
 
 const EMPTY_PARTS: Post['parts'] = []
 const EMPTY_CHOICES: Post['pollChoices'] = []
+const EMPTY_VOTE: Post['myVote'] = []
 const textDecoder = new TextDecoder()
 
 export function postFields(model: ForumState, root: string, id: string) {
@@ -26,6 +27,7 @@ export function postFields(model: ForumState, root: string, id: string) {
   const thread = () => scope().entities.threads[post().threadId]
   const boardId = () => scope().boardIds[post().board]
   const board = () => scope().entities.boards[boardId()]
+  const voteOperation = () => model.operations.votes[resourceKey(root, id)]
   const roles = () => thread()?.roles ?? board()?.roles ?? []
   const allowed = (action: PostAction) => canPostAction(action, roles().map((role) => role.kind), scope().permissionDeadlines[id] !== undefined)
   const forumHost = (forum: string) => {
@@ -80,12 +82,19 @@ export function postFields(model: ForumState, root: string, id: string) {
       const bytes = hash ? scope().contents[toHex(hash)] : null
       return bytes ? textDecoder.decode(bytes) || null : null
     },
-    pollChoices: () => post().poll?.choices.map((choice) => {
-      const hash = toHex(choice.hash)
-      const bytes = scope().contents[hash]
-      return { hash, text: bytes ? textDecoder.decode(bytes) : null, count: choice.count }
-    }) ?? EMPTY_CHOICES,
-    voteStatus: () => model.operations.votes[resourceKey(root, id)],
+    pollChoices: () => {
+      const current = post()
+      const total = Number(current.pollTotalVotes)
+      return current.poll?.choices.map((choice) => {
+        const hash = toHex(choice.hash)
+        const bytes = scope().contents[hash]
+        const share = total ? Number(choice.count) / total : 0
+        return { hash, text: bytes ? textDecoder.decode(bytes) : null, count: choice.count, share }
+      }) ?? EMPTY_CHOICES
+    },
+    pollTotalVotes: () => post().poll?.choices.reduce((total, choice) => total + choice.count, 0n) ?? 0n,
+    myVote: () => scope().myVotes[id] ?? voteOperation()?.choices ?? EMPTY_VOTE,
+    voteStatus: () => voteOperation()?.status ?? (post().myVote.length ? 'voted' : undefined),
     reactions: () => {
       const available = new Set((board()?.reactions ?? []).map(toHex))
       const selected = post().myReaction
