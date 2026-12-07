@@ -1,5 +1,6 @@
 pub mod board;
 pub mod forum;
+pub mod poll;
 pub mod post;
 pub mod thread;
 pub mod user;
@@ -29,7 +30,8 @@ pub(crate) fn transactions(txids: Vec<Txid>) -> Result<Vec<(Hash, Tx)>> {
 
 pub use board::{Board, BoardCursor, BoardKey, BoardPage, BoardV1};
 pub use forum::{Forum, ForumKey, ForumPage, ForumV1};
-pub use post::{Post, PostKey, PostPage, PostV1, PostV2, PostV3};
+pub use poll::Poll;
+pub use post::{Post, PostKey, PostPage, PostV1, PostV2, PostV3, PostV4};
 pub use thread::{
     Thread, ThreadKey, ThreadMeta, ThreadPage, ThreadPreview, ThreadV1, ThreadV2, ThreadV3,
     ThreadV4,

@@ -95,6 +95,10 @@ pub enum ForumError {
     ArtForbidden,
     #[error("ai is forbidden")]
     AiForbidden,
+    #[error("voter has too few posts on the board")]
+    NotEnoughPostsToVote,
+    #[error("a new poll must start with zero votes")]
+    NonZeroInitialVotes,
 }
 
 pub type Result<T> = std::result::Result<T, ForumError>;

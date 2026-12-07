@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -8,9 +8,10 @@ use ech_db_guest::{Author, BigMap, Bind, Txid};
 use crate::component::bans::{BanScope, Bans};
 use crate::component::permissions::Permissions;
 use crate::context::{Context, ServerContext};
-use crate::entity::{transactions, Board, Forum, Page, Read, Thread, User, Write};
+use crate::entity::{transactions, Board, Forum, Page, Poll, Read, Thread, User, Write};
 use crate::error::{ForumError, Result};
 use crate::types::{Hash, Sid, EDIT_WINDOW_MS};
+use crate::Content;
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PostKey {
@@ -24,6 +25,7 @@ pub enum Post {
     V1(PostV1),
     V2(PostV2),
     V3(PostV3),
+    V4(PostV4),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -133,6 +135,54 @@ impl Upgrade<PostV3> for PostV2 {
     }
 }
 
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PostV4 {
+    pub thread: u64,
+    pub text_hash: Option<Hash>,
+    pub media_hashes: Vec<Hash>,
+    pub name_hash: Option<Hash>,
+    pub deleted: bool,
+    pub banned_media: Vec<Hash>,
+    pub edited: bool,
+    pub reactions: Vec<(Hash, u64)>,
+    pub voted: BigMap<Sid, Vec<Hash>>,
+    pub reacted: BigMap<Sid, Hash>,
+    pub mod_note_hash: Option<Hash>,
+    pub postcount: Option<u64>,
+    pub threadcount: Option<u64>,
+    pub art: Option<Hash>,
+    pub ai: Option<Hash>,
+    pub poll: Option<Poll>,
+}
+
+impl Upgrade<PostV4> for PostV3 {
+    fn upgrade(&self) -> std::result::Result<PostV4, EntityError> {
+        Ok(PostV4 {
+            thread: self.thread,
+            text_hash: self.text_hash,
+            media_hashes: self.media_hashes.clone(),
+            name_hash: self.name_hash,
+            deleted: self.deleted,
+            banned_media: self.banned_media.clone(),
+            edited: self.edited,
+            reactions: self.reactions.clone(),
+            voted: self.voted.clone(),
+            reacted: self.reacted.clone(),
+            mod_note_hash: self.mod_note_hash,
+            postcount: self.postcount,
+            threadcount: self.threadcount,
+            art: self.art,
+            ai: self.ai,
+            poll: (!self.votes.is_empty()).then(|| Poll {
+                title_hash: Content::hash(b""),
+                multiple: self.multi_vote,
+                min_posts: 0,
+                choices: self.votes.clone(),
+            }),
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct PostPage {
     pub post: Entity<Post>,
@@ -162,14 +212,13 @@ impl Post {
         Ok(Permissions::User)
     }
 
-    pub(crate) fn create(
+    pub(crate) fn create_v2(
         board: &mut Write<Board>,
         thread: &mut Write<Thread>,
         text_hash: Option<Hash>,
         media_hashes: Vec<Hash>,
         name_hash: Option<Hash>,
-        vote_keys: Vec<Hash>,
-        multi_vote: bool,
+        poll: Option<Poll>,
     ) -> Result<PostKey> {
         Thread::check_bans(thread)?;
         let forum = Forum::current()?;
@@ -193,11 +242,8 @@ impl Post {
         if media_hashes.len() > board.max_media as usize {
             return Err(ForumError::TooManyAttachments);
         }
-        if !vote_keys.is_empty() && !(2..=16).contains(&vote_keys.len()) {
-            return Err(ForumError::InvalidPollSize);
-        }
-        if vote_keys.iter().collect::<HashSet<_>>().len() != vote_keys.len() {
-            return Err(ForumError::DuplicatePollChoice);
+        if let Some(poll) = &poll {
+            poll.validate_for_creation()?;
         }
         if text_hash.is_none() && media_hashes.is_empty() {
             return Err(ForumError::EmptyPost);
@@ -227,7 +273,7 @@ impl Post {
                 board: board.key.slug.clone(),
                 number: post_number,
             },
-            Post::from(PostV3 {
+            Post::from(PostV4 {
                 thread: number,
                 text_hash,
                 media_hashes,
@@ -235,8 +281,6 @@ impl Post {
                 deleted: false,
                 banned_media: Vec::new(),
                 edited: false,
-                multi_vote,
-                votes: vote_keys.into_iter().map(|key| (key, 0)).collect(),
                 reactions: Vec::new(),
                 voted: BigMap::new(),
                 reacted: BigMap::new(),
@@ -245,6 +289,7 @@ impl Post {
                 threadcount: requests.postcount.then_some(totals.threads),
                 art: Context::art(),
                 ai: Context::ai(),
+                poll,
             }),
         )?;
         thread.post_count = thread
@@ -386,27 +431,14 @@ impl Post {
         let sid = Context::author_sid()?;
         let thread = Thread::open(post.key.board.clone(), post.thread)?;
         Thread::check_bans(&thread)?;
-        if post.deleted || post.votes.len() < 2 {
+        if post.deleted {
             return Err(ForumError::PollUnavailable);
         }
-        if choices.is_empty() || (!post.multi_vote && choices.len() != 1) {
-            return Err(ForumError::InvalidVoteCount);
-        }
-        if choices.iter().collect::<HashSet<_>>().len() != choices.len() {
-            return Err(ForumError::DuplicatePollChoice);
-        }
-        if post.voted.get(&sid)?.is_some() {
-            return Err(ForumError::AlreadyVoted);
-        }
-        for choice in &choices {
-            let entry = post
-                .votes
-                .iter_mut()
-                .find(|(hash, _)| hash == choice)
-                .ok_or(ForumError::InvalidPollChoice)?;
-            entry.1 = entry.1.checked_add(1).ok_or(ForumError::CounterOverflow)?;
-        }
-        post.voted.insert(&sid, &choices)?;
+        let value: &mut PostV4 = &mut post.value;
+        value.poll
+            .as_mut()
+            .ok_or(ForumError::PollUnavailable)?
+            .vote(&value.voted, sid, &thread.key.board, choices)?;
         post.save()?;
         Ok(())
     }

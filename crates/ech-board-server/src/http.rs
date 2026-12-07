@@ -312,12 +312,7 @@ async fn submit_core(
     for (index, signed) in signed.into_iter().enumerate() {
         let request = UserRequests::decode(&signed.user.ctx)
             .map_err(|_| DomainError::BadRequest("invalid user requests".to_string()))?;
-        if (request.art || request.ai)
-            && !matches!(
-                signed.user.call.function.as_str(),
-                "thread.create" | "post.create"
-            )
-        {
+        if (request.art || request.ai) && !postpart::creates_post(&signed.user.call.function) {
             return Err(DomainError::BadRequest(
                 "art is only allowed when creating a post".to_string(),
             ));
@@ -523,10 +518,7 @@ async fn submit_content(
     };
     let mut inputs = expected.iter().map(|_| None).collect::<Vec<_>>();
     for (index, entry) in expected.iter().enumerate() {
-        if !matches!(
-            users[index].call.function.as_str(),
-            "thread.create" | "post.create"
-        ) {
+        if !postpart::creates_post(&users[index].call.function) {
             continue;
         }
         let text = entry.keys.iter().find(|key| key.kind == Kind::Text);

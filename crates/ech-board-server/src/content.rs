@@ -5,6 +5,7 @@ pub use key::{Key, Kind};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::LazyLock;
 use std::time::Instant;
 
 use bytes::Bytes;
@@ -23,6 +24,8 @@ use crate::error::DomainError;
 use crate::media::{self, MediaMeta};
 
 const STREAM_THRESHOLD: u64 = 5 * 1024 * 1024;
+static EMPTY_PLAINTEXT: LazyLock<Key> =
+    LazyLock::new(|| Key::new(Kind::Plaintext, Content::hash(b"")));
 
 pub struct Store {
     backend: AmazonS3,
@@ -61,6 +64,9 @@ impl Store {
     }
 
     pub async fn put(&self, key: Key, bytes: Bytes) -> Result<(), DomainError> {
+        if bytes.is_empty() && key == *EMPTY_PLAINTEXT {
+            return Ok(());
+        }
         let storage_started = Instant::now();
         let result = self.backend.put(&key.path(), bytes.clone().into()).await;
         let storage_ms = storage_started.elapsed().as_secs_f64() * 1000.0;
@@ -198,6 +204,9 @@ impl Store {
     }
 
     pub async fn get(&self, key: Key) -> Result<Bytes, DomainError> {
+        if key == *EMPTY_PLAINTEXT {
+            return Ok(Bytes::new());
+        }
         let read = async {
             self.backend
                 .get(&key.path())
@@ -233,7 +242,7 @@ impl Store {
     }
 
     pub async fn exists(&self, key: Key) -> Result<bool, DomainError> {
-        if self.cache.contains_key(&key) {
+        if key == *EMPTY_PLAINTEXT || self.cache.contains_key(&key) {
             return Ok(true);
         }
         match self.backend.head(&key.path()).await {

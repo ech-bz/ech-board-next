@@ -40,7 +40,7 @@ pub fn registry() -> Functions<ForumError> {
     functions.add("board.set_reactions", Board::set_reactions);
     functions.add("board.set_pinned", Board::set_pinned);
 
-    functions.add("thread.create", Thread::create);
+    functions.add("thread.create_v2", Thread::create_v2);
     functions.add("thread.meta", Thread::meta);
     functions.add("thread.page", Thread::page);
     functions.add("thread.set_closed", Thread::set_closed);
@@ -57,7 +57,7 @@ pub fn registry() -> Functions<ForumError> {
     functions.add("thread.unban", Thread::unban);
     functions.add("thread.ban_list", Thread::ban_list);
 
-    functions.add("post.create", Post::create);
+    functions.add("post.create_v2", Post::create_v2);
     functions.add("post.get", Post::get);
     functions.add("post.set_text", Post::set_text);
     functions.add("post.set_deleted", Post::set_deleted);

@@ -1,15 +1,16 @@
+use ech_board_program::entity::Poll;
 use ech_board_program::types::Hash;
 use serde::Deserialize;
+
 type ThreadArgs = (
     Option<Hash>,
     Option<Hash>,
     Vec<Hash>,
     Option<Hash>,
-    Vec<Hash>,
-    bool,
+    Option<Poll>,
     bool,
 );
-type ThreadPostArgs = (Option<Hash>, Vec<Hash>, Option<Hash>, Vec<Hash>, bool);
+type PostArgs = (Option<Hash>, Vec<Hash>, Option<Hash>, Option<Poll>);
 
 #[allow(dead_code)]
 #[derive(Deserialize)]
@@ -77,25 +78,59 @@ pub fn expected(function: &str, args: &[u8]) -> Expected {
     decode_expected(function, args).unwrap_or_default()
 }
 
+struct PostContentArgs {
+    topic: Option<Hash>,
+    text: Option<Hash>,
+    media: Vec<Hash>,
+    name: Option<Hash>,
+    poll: Option<Poll>,
+}
+
+pub fn creates_post(function: &str) -> bool {
+    matches!(function, "post.create_v2" | "thread.create_v2")
+}
+
+fn post_content_args(function: &str, args: &[u8]) -> Option<Result<PostContentArgs, bcs::Error>> {
+    Some(match function {
+        "post.create_v2" => bcs::from_bytes::<PostArgs>(args.get(64..)?).map(
+            |(text, media, name, poll)| PostContentArgs {
+                topic: None,
+                text,
+                media,
+                name,
+                poll,
+            },
+        ),
+        "thread.create_v2" => bcs::from_bytes::<ThreadArgs>(args.get(32..)?).map(
+            |(topic, text, media, name, poll, _)| PostContentArgs {
+                topic,
+                text,
+                media,
+                name,
+                poll,
+            },
+        ),
+        _ => return None,
+    })
+}
+
 fn decode_expected(function: &str, args: &[u8]) -> Option<Expected> {
     use crate::content::Kind;
 
     let rest = args.get(32..)?;
     let mut expected = Expected::default();
+    if let Some(fields) = post_content_args(function, args) {
+        let fields = fields.ok()?;
+        expected.add(Kind::Text, fields.text);
+        expected.add(Kind::Plaintext, fields.topic.into_iter().chain(fields.name));
+        if let Some(poll) = fields.poll {
+            expected.add(Kind::Plaintext, [poll.title_hash]);
+            expected.add(Kind::Plaintext, poll.choices.into_iter().map(|(hash, _)| hash));
+        }
+        expected.add(Kind::Media, fields.media);
+        return Some(expected);
+    }
     match function {
-        "post.create" => {
-            let (text, media, name, votes, _): ThreadPostArgs =
-                bcs::from_bytes(args.get(64..)?).ok()?;
-            expected.add(Kind::Text, text);
-            expected.add(Kind::Plaintext, name.into_iter().chain(votes));
-            expected.add(Kind::Media, media);
-        }
-        "thread.create" => {
-            let (topic, text, media, name, votes, _, _): ThreadArgs = bcs::from_bytes(rest).ok()?;
-            expected.add(Kind::Text, text);
-            expected.add(Kind::Plaintext, topic.into_iter().chain(name).chain(votes));
-            expected.add(Kind::Media, media);
-        }
         "post.set_text" => {
             let (text,): (Option<Hash>,) = bcs::from_bytes(rest).ok()?;
             expected.add(Kind::Text, text);
@@ -258,17 +293,7 @@ fn collect_replies(parts: &[PostPart], replies: &mut Vec<Reply>) {
 }
 
 pub fn media_hashes(function: &str, args: &[u8]) -> Option<Result<Vec<Hash>, bcs::Error>> {
-    match function {
-        "post.create" => {
-            let rest = args.get(64..)?;
-            Some(bcs::from_bytes::<ThreadPostArgs>(rest).map(|value| value.1))
-        }
-        "thread.create" => {
-            let rest = args.get(32..)?;
-            Some(bcs::from_bytes::<ThreadArgs>(rest).map(|value| value.2))
-        }
-        _ => None,
-    }
+    post_content_args(function, args).map(|fields| fields.map(|fields| fields.media))
 }
 
 pub fn validate(bytes: &[u8]) -> bool {

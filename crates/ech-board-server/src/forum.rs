@@ -306,7 +306,7 @@ impl Forum {
         name: &str,
         flag: fn(&Entity<Thread>) -> bool,
     ) -> Result<bool, DomainError> {
-        if function != "post.create" {
+        if function != "post.create_v2" {
             return Ok(true);
         }
         let thread = args

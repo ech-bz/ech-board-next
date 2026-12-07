@@ -12,7 +12,7 @@ use crate::component::bans::{Ban, BanScope, Bans, BansGate};
 use crate::component::board_index::BoardOrderKey;
 use crate::component::permissions::Permissions;
 use crate::context::{Context, ServerContext};
-use crate::entity::{transactions, Board, Forum, Page, Post, PostKey, Read, User, Write};
+use crate::entity::{transactions, Board, Forum, Page, Poll, Post, PostKey, Read, User, Write};
 use crate::error::{ForumError, Result};
 use crate::types::{Esid, Hash, EDIT_WINDOW_MS};
 
@@ -213,14 +213,13 @@ impl Thread {
         Ok(Permissions::User)
     }
 
-    pub(crate) fn create(
+    pub(crate) fn create_v2(
         board: &mut Write<Board>,
         topic_hash: Option<Hash>,
         text_hash: Option<Hash>,
         media_hashes: Vec<Hash>,
         name_hash: Option<Hash>,
-        vote_keys: Vec<Hash>,
-        multi_vote: bool,
+        poll: Option<Poll>,
         self_admin: bool,
     ) -> Result<ThreadKey> {
         User::record_thread(board.key.slug.clone())?;
@@ -266,14 +265,13 @@ impl Thread {
         board
             .order
             .replace(None, BoardOrderKey::new(number, number))?;
-        Post::create(
+        Post::create_v2(
             board,
             &mut thread,
             text_hash,
             media_hashes,
             name_hash,
-            vote_keys,
-            multi_vote,
+            poll,
         )?;
         Ok(thread.key.clone())
     }
