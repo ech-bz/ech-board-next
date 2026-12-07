@@ -195,7 +195,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
     text()
     if (!el || pos == null) return
     pendingCaret = null
-    el.focus()
+    el.focus({ preventScroll: !isThread() })
     el.setSelectionRange(pos, pos)
     followEnd()
   })

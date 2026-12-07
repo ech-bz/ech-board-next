@@ -61,8 +61,10 @@ export function observeThreadViewport(
   }
   const resize = () => {
     const focused = composer.contains(document.activeElement)
+    const layoutHeight = document.documentElement.clientHeight
+    const pageOffset = window.scrollY
     const usesVisualHeight = viewport && focused
-      && viewport.height + Math.max(0, window.scrollY, viewport.offsetTop) < document.documentElement.clientHeight - 1
+      && viewport.height + Math.max(0, pageOffset, viewport.offsetTop) < layoutHeight - 1
     screen.toggleAttribute('data-visual-viewport', Boolean(usesVisualHeight))
     if (usesVisualHeight) screen.style.setProperty('--thread-viewport-height', `${viewport.height}px`)
     else screen.style.removeProperty('--thread-viewport-height')
@@ -99,6 +101,11 @@ export function observeThreadViewport(
     headerHeight = nextHeaderHeight
     visibleHeight = nextVisibleHeight
     lastScrollTop = scroller.scrollTop
+    if (viewport && focused && pageOffset > 0 && heightBeforeKeyboard > layoutHeight
+      && Math.abs(viewport.height + pageOffset - layoutHeight) <= 1
+      && document.documentElement.scrollHeight <= layoutHeight) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
     onChange()
   }
   const onScroll = () => {

@@ -241,6 +241,16 @@ body:has(.thread-viewport) {
   overflow: hidden;
 }
 
+@media (display-mode: browser) {
+  html:has(.thread-viewport) {
+    height: 100dvh;
+  }
+
+  html:has(.thread-viewport > [data-composer] :is(textarea, input[type="text"], input:not([type])):focus) {
+    height: 100%;
+  }
+}
+
 #root:has(.thread-viewport),
 #root > :has(.thread-viewport),
 main:has(> .thread-viewport) {
