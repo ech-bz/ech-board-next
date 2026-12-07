@@ -4,128 +4,191 @@ const postSelector = 'article[data-post]'
 const baseWidth = 440
 const baseSpawnDelay = 380
 const minSpawnDelay = 100
-const maxFlakes = 80
+const maxFlakes = 100
 const swayOffsets = [0, 0.7, 1, 0.7, 0, -0.7, -1, -0.7, 0]
+
+function createFlake() {
+  const element = document.createElement('span')
+  const size = 1.5 + Math.random() * 2.5
+  element.className = 'snowflake'
+  element.setAttribute('aria-hidden', 'true')
+  element.style.width = `${size}px`
+  element.style.height = `${size}px`
+  const effect = new KeyframeEffect(element, [], { iterations: Infinity, fill: 'both' })
+  return {
+    element,
+    effect,
+    animation: new Animation(effect, document.timeline),
+    size,
+    opacity: 0.36 + Math.random() * 0.44,
+    speed: 80 + Math.random() * 55,
+    sway: (30 + Math.random() * 22) * (Math.random() < 0.5 ? -1 : 1),
+    position: Math.random(),
+    linger: 7000 + Math.random() * 6000,
+  }
+}
+
+type Flake = ReturnType<typeof createFlake>
+
+function playFlake(flake: Flake, x: number, from: number, to: number, sway: number, linger = 0) {
+  const distance = to - from
+  const fallDuration = distance / flake.speed * 1000
+  const duration = fallDuration + linger
+  const landingOffset = fallDuration / duration
+  const amplitude = sway * Math.min(1, distance / 250)
+  const frames: Keyframe[] = swayOffsets.map((offset, index) => {
+    const progress = index / (swayOffsets.length - 1)
+    return {
+      offset: progress * landingOffset,
+      transform: `translate(${x + amplitude * offset}px, ${from + distance * progress}px)`,
+      opacity: flake.opacity,
+    }
+  })
+  if (linger) {
+    const transform = frames[frames.length - 1]!.transform
+    frames.push(
+      { offset: landingOffset + (1 - landingOffset) * 0.55, transform, opacity: flake.opacity },
+      { offset: 1, transform, opacity: 0 },
+    )
+  }
+  const previous = flake.effect.getTiming().duration
+  const time = flake.animation.currentTime
+  flake.effect.setKeyframes(frames)
+  flake.effect.updateTiming({ duration })
+  flake.animation.currentTime = typeof previous === 'number' && previous > 0 && typeof time === 'number'
+    ? (time % previous) / previous * duration
+    : Math.random() * duration
+  flake.animation.play()
+}
+
+function parkFlake({ element, animation }: Flake) {
+  animation.cancel()
+  element.remove()
+}
 
 export function observeSnowfall(layer: HTMLDivElement) {
   const page = layer.parentElement!
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const flakes = new Map<HTMLElement, Animation>()
+  const flakes: Flake[] = []
+  let previousLeft = 0
+  let previousWidth = 0
+  let previousHeight = 0
   let timer: number | undefined
 
-  const remove = (flake: HTMLElement) => {
-    const animation = flakes.get(flake)
-    if (animation) {
-      animation.onfinish = null
-      animation.cancel()
-    }
-    flakes.delete(flake)
-    flake.remove()
-  }
-
-  const animate = (flake: HTMLElement, frames: Keyframe[], duration: number, done: () => void) => {
-    flakes.get(flake)?.cancel()
-    const animation = flake.animate(frames, { duration, fill: 'forwards' })
-    flakes.set(flake, animation)
-    animation.onfinish = done
-    if (document.hidden) animation.pause()
-  }
-
-  const spawn = () => {
-    const { left, right } = page.getBoundingClientRect()
-    const width = Math.min(right, layer.clientWidth) - left
-    const delay = Math.max(minSpawnDelay, baseSpawnDelay * baseWidth / Math.max(baseWidth, width))
-    timer = window.setTimeout(spawn, delay)
-    if (flakes.size >= maxFlakes || width < 24) return
-    const height = layer.clientHeight
-    if (height < 80) return
-
-    const x = left + 10 + Math.random() * (width - 20)
-    const size = 1.5 + Math.random() * 2.5
-    const opacity = 0.36 + Math.random() * 0.44
-    const speed = 80 + Math.random() * 55
-    const sway = Math.min(30 + Math.random() * 22, x - left, left + width - x)
-    const direction = Math.random() < 0.5 ? -1 : 1
-    const bottom = height + 6
-    const hit = Math.random() < 0.6
-      ? document.elementFromPoint(x, height * (0.14 + Math.random() * 0.72))?.closest<HTMLElement>(postSelector)
-      : null
-    const post = hit && page.contains(hit) ? hit : null
-    const edge = post?.getBoundingClientRect()
-    const landingY = edge && edge.top > 16 && x > edge.left + 8 && x < edge.right - 8
-      ? edge.top - size / 2
-      : bottom
-    const flake = document.createElement('span')
-    flake.className = 'snowflake'
-    flake.setAttribute('aria-hidden', 'true')
-    flake.style.width = `${size}px`
-    flake.style.height = `${size}px`
-    flake.style.opacity = String(opacity)
-    layer.append(flake)
-
-    const fall = (from: number, to: number, done: () => void) => {
-      const distance = to - from
-      const amplitude = direction * sway * Math.min(1, distance / 250)
-      const frames = swayOffsets.map((offset, index) => {
-        const y = from + distance * index / (swayOffsets.length - 1)
-        return { transform: `translate(${x + amplitude * offset}px, ${y}px)` }
-      })
-      animate(flake, frames, distance / speed * 1000, done)
-    }
-
-    fall(-6, landingY, () => {
-      if (landingY === bottom) {
-        remove(flake)
-        return
-      }
-
-      const current = post?.isConnected ? post.getBoundingClientRect() : null
-      if (post && current && Math.abs(current.top - size / 2 - landingY) < 4
-        && x > current.left + 8 && x < current.right - 8
-        && document.elementFromPoint(x, current.top + 4)?.closest(postSelector) === post) {
-        post.append(flake)
-        flake.style.left = `${x - current.left - post.clientLeft}px`
-        flake.style.top = `${-size / 2 - post.clientTop}px`
-        animate(flake, [{ opacity }, { opacity, offset: 0.55 }, { opacity: 0 }], 7000 + Math.random() * 6000, () => remove(flake))
-      } else {
-        fall(landingY, bottom, () => remove(flake))
-      }
-    })
-  }
-
-  const stopSpawning = () => {
+  const arrange = () => {
     window.clearTimeout(timer)
     timer = undefined
-  }
+    if (motion.matches || document.hidden) return
 
-  const clear = () => {
-    stopSpawning()
-    for (const flake of flakes.keys()) remove(flake)
-  }
+    const area = layer.getBoundingClientRect()
+    const bounds = page.getBoundingClientRect()
+    const left = Math.max(area.left, bounds.left)
+    const right = Math.min(area.right, bounds.right)
+    const width = right - left
+    const height = area.height
+    const delay = Math.max(minSpawnDelay, baseSpawnDelay * baseWidth / Math.max(baseWidth, width))
+    const fallCount = width >= 24 && height >= 80
+      ? Math.min(maxFlakes, Math.round(height * 8 / delay))
+      : 0
+    const settleCount = fallCount ? Math.min(maxFlakes - fallCount, Math.round(3000 / delay)) : 0
+    const resized = left - area.left !== previousLeft || width !== previousWidth || height !== previousHeight
 
-  const update = () => {
-    if (motion.matches) {
-      clear()
-    } else if (document.hidden) {
-      stopSpawning()
-      for (const animation of flakes.values()) {
-        if (animation.playState === 'running') animation.pause()
+    const posts = new Map<HTMLElement, { x: number; width: number; top: number; inset: number }>()
+    if (settleCount) {
+      for (const post of page.querySelectorAll<HTMLElement>(postSelector)) {
+        const rect = post.getBoundingClientRect()
+        const start = Math.max(left, rect.left + 8)
+        const end = Math.min(right, rect.right - 8)
+        if (start >= end || rect.top < area.top + 16 || rect.top >= area.bottom - 16
+          || document.elementFromPoint((start + end) / 2, rect.top + 4)?.closest(postSelector) !== post) continue
+        posts.set(post, {
+          x: start - rect.left - post.clientLeft,
+          width: end - start,
+          top: rect.top - area.top,
+          inset: post.clientTop,
+        })
       }
-    } else if (timer === undefined) {
-      for (const animation of flakes.values()) {
-        if (animation.playState === 'paused') animation.play()
-      }
-      if (flakes.size === 0) spawn()
-      else timer = window.setTimeout(spawn, baseSpawnDelay)
+    }
+
+    previousLeft = left - area.left
+    previousWidth = width
+    previousHeight = height
+    for (let index = 0; index < fallCount; index++) {
+      const flake = flakes[index] ??= createFlake()
+      if (flake.element.parentElement === layer && !resized) continue
+      if (flake.element.parentElement !== layer) layer.append(flake.element)
+      const x = 10 + flake.position * (width - 20)
+      const sway = Math.sign(flake.sway) * Math.min(Math.abs(flake.sway), x, width - x)
+      playFlake(flake, previousLeft + x, -6, height + 6, sway)
+    }
+
+    const targets = [...posts.keys()]
+    const activeCount = fallCount + (targets.length ? settleCount : 0)
+    for (let index = fallCount; index < activeCount; index++) {
+      const flake = flakes[index] ??= createFlake()
+      const current = flake.element.parentElement
+      const post = current && posts.has(current)
+        ? current
+        : targets[Math.floor(Math.random() * targets.length)]!
+      if (post === current && !resized) continue
+      const target = posts.get(post)!
+      if (post !== current) post.append(flake.element)
+      const top = -flake.size / 2 - target.inset
+      playFlake(flake, target.x + flake.position * target.width, top - target.top - 6, top, flake.sway, flake.linger)
+    }
+    for (let index = activeCount; index < flakes.length; index++) {
+      const flake = flakes[index]!
+      if (flake.element.parentElement) parkFlake(flake)
     }
   }
 
+  const schedule = () => {
+    if (motion.matches || document.hidden) return
+    window.clearTimeout(timer)
+    timer = window.setTimeout(arrange, 160)
+  }
+
+  const onScroll = (event: Event) => {
+    if (event.target === document || event.target instanceof Node && page.contains(event.target)) schedule()
+  }
+
+  const resizeObserver = new ResizeObserver(schedule)
+  const postObserver = new MutationObserver((records) => {
+    if (records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some(
+      node => node instanceof Element && (node.matches(postSelector) || node.querySelector(postSelector)),
+    ))) schedule()
+  })
+
+  const update = () => {
+    if (motion.matches || document.hidden) {
+      window.clearTimeout(timer)
+      timer = undefined
+      for (const flake of flakes) {
+        if (motion.matches) parkFlake(flake)
+        else if (flake.animation.playState === 'running') flake.animation.pause()
+      }
+      return
+    }
+    arrange()
+    for (const { animation } of flakes) {
+      if (animation.playState === 'paused') animation.play()
+    }
+  }
+
+  resizeObserver.observe(layer)
+  resizeObserver.observe(page)
+  postObserver.observe(page, { childList: true, subtree: true })
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true })
   document.addEventListener('visibilitychange', update)
   motion.addEventListener('change', update)
   update()
   onCleanup(() => {
+    resizeObserver.disconnect()
+    postObserver.disconnect()
+    document.removeEventListener('scroll', onScroll, true)
     document.removeEventListener('visibilitychange', update)
     motion.removeEventListener('change', update)
-    clear()
+    window.clearTimeout(timer)
+    for (const flake of flakes) parkFlake(flake)
   })
 }
