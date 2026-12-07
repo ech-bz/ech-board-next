@@ -33,6 +33,8 @@ export interface Preferences {
   showSnow: boolean
   muted: boolean
   volume: number
+  audioMuted: boolean
+  audioVolume: number
   showGalleryThumbnails: boolean
   hiddenThreads: string[]
   hiddenPosts: Record<string, Record<string, boolean>>
@@ -40,4 +42,4 @@ export interface Preferences {
   tripcodes: string[]
 }
 
-export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', showDeleted: false, hideThreadsCompletely: false, expandFolds: false, showSnow: true, muted: true, volume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })
+export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', showDeleted: false, hideThreadsCompletely: false, expandFolds: false, showSnow: true, muted: true, volume: 1, audioMuted: false, audioVolume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })

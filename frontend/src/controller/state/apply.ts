@@ -16,6 +16,8 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
     case 'dialogs.patch': write('dialogs', operation.value); break
     case 'selection.set': write('selection', reconcile(operation.value)); break
     case 'gallery.set': write('gallery', reconcile(operation.value)); break
+    case 'audio.set': write('audio', reconcile(operation.value)); break
+    case 'audio.patch': if (model.audio) write('audio', operation.value); break
     case 'unread.set': write('unread', reconcile(operation.value)); break
     case 'session.set': write('session', reconcile(operation.value)); break
     case 'preferences.patch': write('preferences', operation.value); break

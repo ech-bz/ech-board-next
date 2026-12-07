@@ -14,5 +14,6 @@ export function retentionForPost(scope: ForumScope, post: Post, requested?: Post
 export function previewPostOwners(model: ForumState, root: string): Set<string> {
   const ids = new Set(Object.values(model.previews).filter((preview) => preview.forumId === root).flatMap((preview) => preview.dependencies))
   if (model.gallery?.forumId === root) ids.add(model.gallery.postId)
+  if (model.audio?.forumId === root) ids.add(model.audio.postId)
   return ids
 }

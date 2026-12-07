@@ -8,6 +8,7 @@ export function heldForumRoots(model: ForumState): Set<string> {
   hold(model.page.forumId)
   for (const forum of model.navigation.forums) hold(forum.forumId)
   hold(model.gallery?.forumId)
+  hold(model.audio?.forumId)
   for (const preview of Object.values(model.previews)) hold(preview.forumId)
   for (const draft of Object.values(model.drafts)) hold(draft.editing?.forumId)
   return roots

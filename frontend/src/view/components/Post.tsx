@@ -2,6 +2,7 @@ import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { PostText, PostTextSpan } from '../../model/content/postText'
+import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
 import { referenceKey } from '../../model/selectors/forum'
 import type { ThreadSearchMatch } from '../../model/selectors/queries'
@@ -19,6 +20,7 @@ import { useNav } from '../nav'
 import { usePostSelection } from '../postSelection/PostSelectionProvider'
 import { ROLE_STYLE } from '../roleStyles'
 import { useRoutes } from '../route'
+import type { SourceRect } from './Gallery/context'
 import { useGallery } from './Gallery/useGallery'
 import { useIsMobile } from './Gallery/useIsMobile'
 import { IncrementalList } from './IncrementalList'
@@ -112,7 +114,19 @@ function PostCard(props: PostBodyProps) {
   const nav = useNav()
   const { postTextLocale } = useI18n()
   const { reportError } = useErrors()
-  const { openMedia } = useGallery(() => props.ctx.forumId)
+  const { openMedia: openGalleryMedia } = useGallery(() => props.ctx.forumId)
+  const openMedia = (media: MediaInfo, rect?: SourceRect) => {
+    if (media.meta?.kind.type !== 'audio') {
+      openGalleryMedia(media, rect)
+      return
+    }
+    const forumId = props.ctx.forumId
+    const post = props.post
+    if (!store.playAudio(forumId, media)) return
+    if (model.page.forumId !== forumId || model.page.threadId !== post.threadId) {
+      nav.navigate({ page: 'thread', forumId, slug: post.board, threadNum: post.threadNumber, postNum: post.number })
+    }
+  }
   const selection = usePostSelection()
   const composer = useComposerBridge()
   const mobile = useIsMobile()

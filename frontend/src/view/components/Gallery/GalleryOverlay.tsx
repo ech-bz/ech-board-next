@@ -1,16 +1,17 @@
 import { cva } from 'class-variance-authority'
-import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, type JSX } from 'solid-js'
+import { mediaText } from '../../../model/content/postText'
 import type { MediaReference } from '../../../model/entities/media'
 import { useForumController, useForumModel } from '../../bindings/forum'
 import { followGalleryThumbnail } from '../../effects/galleryThumbScroll'
+import { useI18n } from '../../i18n'
 import { MusicIcon } from '../../icons/MusicIcon'
 import { PauseIcon } from '../../icons/PauseIcon'
 import { PlayIcon } from '../../icons/PlayIcon'
-import { VolumeIcon } from '../../icons/VolumeIcon'
-import { VolumeOffIcon } from '../../icons/VolumeOffIcon'
 import { Capsule } from '../Capsule'
 import { IconButton } from '../IconButton'
 import { IncrementalList } from '../IncrementalList'
+import { MediaVolume } from '../MediaVolume'
 import type { GalleryItem, SourceRect } from './context'
 import { useIsMobile } from './useIsMobile'
 
@@ -19,28 +20,17 @@ const galleryStageVariants = cva('pointer-events-auto min-h-0 flex-1 overflow-hi
 const galleryTrackVariants = cva('pointer-events-none flex h-full w-full gap-4 transition-transform duration-200')
 const gallerySlideVariants = cva('pointer-events-none flex h-full flex-[0_0_100%] items-center justify-center')
 const galleryMediaVariants = cva('pointer-events-auto max-h-full max-w-full touch-none select-none object-contain [transform-origin:center]')
+const galleryAudioAreaVariants = cva('flex size-full min-h-0 items-center justify-center px-6 pt-[env(safe-area-inset-top,0px)] pb-[calc(148px+env(safe-area-inset-bottom,0px))]')
+const galleryAudioCardVariants = cva('pointer-events-auto flex max-h-full w-full max-w-112 min-w-0 touch-none select-none flex-col items-center gap-4 text-center text-scrim-fg')
+const galleryAudioFrameVariants = cva('aspect-square min-h-0 w-55 max-w-full overflow-hidden rounded-lg bg-shade')
+const galleryAudioTitleVariants = cva('line-clamp-2 text-2xl font-semibold leading-tight [overflow-wrap:anywhere]')
+const galleryAudioArtistVariants = cva('mt-1 truncate text-lg opacity-75')
 const galleryBottomVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3')
 const galleryControlsVariants = cva('gap-3 px-4 opacity-0 transition-opacity duration-200')
 const galleryCtrlBtnVariants = cva('[&_svg]:size-4 [&_svg]:text-scrim-fg')
 const gallerySeekBarVariants = cva('relative h-1 w-seek flex-none cursor-pointer rounded-sm bg-track [touch-action:none] before:absolute before:-inset-x-2.5 before:-inset-y-2 before:content-[""]')
 const gallerySeekFillVariants = cva('absolute inset-y-0 left-0 rounded-sm bg-scrim-fg')
 const galleryTimeVariants = cva('flex-none whitespace-nowrap text-sm text-scrim-fg [font-variant-numeric:tabular-nums]')
-const galleryVolWrapVariants = cva('relative flex flex-none items-center', {
-  variants: {
-    open: {
-      true: 'before:absolute before:inset-x-0 before:bottom-full before:h-25 before:content-[""]',
-    },
-  },
-})
-const galleryVolBarVariants = cva('absolute bottom-[calc(100%+8px)] left-1/2 w-1 -translate-x-1/2 cursor-pointer rounded-sm bg-track opacity-0 transition-all duration-200 [touch-action:none]', {
-  variants: {
-    open: {
-      true: 'h-volbar opacity-100 before:absolute before:-inset-x-4 before:-top-2 before:bottom-0 before:content-[""]',
-      false: 'h-0',
-    },
-  },
-})
-const galleryVolFillVariants = cva('absolute inset-x-0 bottom-0 rounded-sm bg-scrim-fg')
 const galleryThumbsVariants = cva('flex w-full gap-2 overflow-x-auto bg-shade px-3 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))] opacity-0 transition-opacity duration-150', {
   variants: {
     visible: {
@@ -60,8 +50,55 @@ const galleryThumbVariants = cva('relative h-14 w-14 flex-none cursor-pointer ov
 const galleryThumbImgVariants = cva('size-full object-cover')
 const galleryThumbPlayVariants = cva('pointer-events-none absolute left-1/2 top-1/2 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-shade text-scrim-fg [&_svg]:ml-0.5 [&_svg]:size-3.5')
 const galleryThumbAudioVariants = cva('flex size-full items-center justify-center bg-bg text-fg [&_svg]:size-5')
+const galleryAudioPlaceholderVariants = cva('flex size-full items-center justify-center opacity-60 [&_svg]:size-16')
 const galleryThumbPdfVariants = cva('flex size-full items-center justify-center bg-bg text-xs font-bold text-fg')
 const galleryPdfCardVariants = cva('pointer-events-auto flex max-h-full max-w-full flex-col items-center justify-center rounded-lg bg-panel1 px-10 py-8 text-2xl font-bold text-accent no-underline')
+
+function GalleryAudioCover(props: { src: string | undefined; thumbnail?: boolean }) {
+  const [failed, setFailed] = createSignal<string>()
+  return (
+    <Show
+      keyed
+      when={props.src !== failed() && props.src}
+      fallback={
+        <span class={props.thumbnail ? galleryThumbAudioVariants() : galleryAudioPlaceholderVariants()} aria-hidden="true">
+          <MusicIcon />
+        </span>
+      }
+    >
+      {(src) => (
+        <img
+          class={props.thumbnail ? galleryThumbImgVariants() : 'size-full object-contain'}
+          src={src}
+          alt=""
+          loading={props.thumbnail ? 'lazy' : undefined}
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed(src)}
+        />
+      )}
+    </Show>
+  )
+}
+
+function GalleryAudioCard(props: { item: GalleryItem; children: JSX.Element }) {
+  const { postTextLocale } = useI18n()
+  const text = createMemo(() => mediaText(props.item, postTextLocale().audio))
+  return (
+    <div class={galleryAudioAreaVariants()}>
+      <div class={galleryAudioCardVariants()}>
+        {props.children}
+        <div class={galleryAudioFrameVariants()}>
+          <GalleryAudioCover src={props.item.thumbUrl} />
+        </div>
+        <div class="w-full shrink-0">
+          <div class={galleryAudioTitleVariants()} title={text().audioTitle}>{text().audioTitle}</div>
+          <div class={galleryAudioArtistVariants()} title={text().audioArtist}>{text().audioArtist}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function findMediaRect(thumbUrl: string): SourceRect | null {
   const nodes = document.querySelectorAll<HTMLImageElement>('[data-media] img')
@@ -118,11 +155,8 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   const thumbs = () => model.preferences.showGalleryThumbnails
   const muted = () => model.preferences.muted
   const vol = () => model.preferences.volume
-  const setMuted = (muted: boolean) => controller.updatePreferences({ muted })
-  const setVol = (volume: number) => controller.updatePreferences({ volume })
   const [vtime, setVtime] = createSignal(0)
   const [vdur, setVdur] = createSignal(0)
-  const [volOpen, setVolOpen] = createSignal(false)
   const [scrubT, setScrubT] = createSignal<number | null>(null)
 
   let overlay: HTMLDivElement | undefined
@@ -130,6 +164,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   let carousel: HTMLDivElement | undefined
   let track: HTMLDivElement | undefined
   let activeMedia: HTMLElement | null = null
+  const activeVisual = () => activeMedia instanceof HTMLAudioElement ? activeMedia.parentElement : activeMedia
 
   let transform = { scale: 1, x: 0, y: 0 }
   let pinch: { dist: number; scale: number; tx: number; ty: number; fx: number; fy: number; lfx: number; lfy: number } | null = null
@@ -149,14 +184,13 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   let settleAnim: Animation | null = null
   let inertiaRaf: number | null = null
   let seeking = false
-  let seekingVol = false
   let dragOnStage = false
   let seekPaused = false
   let scrubRatio = 0
   let lastSeekAt = 0
 
   const applyTransform = () => {
-    const el = activeMedia
+    const el = activeVisual()
     if (!el) return
     const { scale, x, y } = transform
     el.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
@@ -196,7 +230,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   }
 
   const panBounds = (scale: number) => {
-    const media = activeMedia
+    const media = activeVisual()
     if (!stage || !media) return { maxX: 0, maxY: 0 }
     return {
       maxX: Math.max(0, (media.offsetWidth * scale - stage.clientWidth) / 2),
@@ -231,7 +265,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   }
 
   const animateTo = (scale: number, x: number, y: number, duration: number) => {
-    const el = activeMedia
+    const el = activeVisual()
     if (!el) return
     const from = transform
     transform = { scale, x, y }
@@ -407,7 +441,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   }
 
   const flyBack = () => {
-    const el = activeMedia
+    const el = activeVisual()
     const item = props.media(props.items[cur()])
     const target = (item?.thumbUrl ? findMediaRect(item.thumbUrl) : null) ?? props.sourceRect
     if (!el || !target) {
@@ -514,13 +548,6 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
       const v = activeMedia as HTMLVideoElement | null
       if (v) v.currentTime = ratio * duration
     }
-  }
-
-  const setVolFromY = (clientY: number, bar: HTMLElement) => {
-    const rect = bar.getBoundingClientRect()
-    const ratio = clamp(1 - (clientY - rect.top) / rect.height, 0, 1)
-    setVol(ratio)
-    setMuted(ratio === 0)
   }
 
   const releaseSeek = () => {
@@ -635,7 +662,6 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
     on(
       () => cur(),
       () => {
-        setVolOpen(false)
         const v = activeMedia
         if (!(v instanceof HTMLMediaElement)) {
           setPlaying(false)
@@ -803,18 +829,19 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                           </Show>
                         }
                       >
-                        <audio
-                          ref={(el) => {
-                            if (i() === cur()) activeMedia = el
-                          }}
-                          data-index={i()}
-                          class={galleryMediaVariants()}
-                          src={m().fullUrl}
-                          preload="auto"
-                          autoplay={i() === cur()}
-                          loop
-                          muted={muted()}
-                        />
+                        <GalleryAudioCard item={m()}>
+                          <audio
+                            ref={(el) => {
+                              if (i() === cur()) activeMedia = el
+                            }}
+                            data-index={i()}
+                            src={m().fullUrl}
+                            preload="auto"
+                            autoplay={i() === cur()}
+                            loop
+                            muted={muted()}
+                          />
+                        </GalleryAudioCard>
                       </Show>
                     </Show>
                   </div>
@@ -870,56 +897,13 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
             <span class={galleryTimeVariants()}>
               {fmtTime(displayTime())} / {fmtTime(vdur())}
             </span>
-            <div
-              class={galleryVolWrapVariants({ open: volOpen() })}
-              onMouseEnter={() => {
-                if (!mobile()) setVolOpen(true)
-              }}
-              onMouseLeave={() => {
-                if (!mobile()) setVolOpen(false)
-              }}
-            >
-              <div
-                class={galleryVolBarVariants({ open: volOpen() })}
-                onPointerDown={(e) => {
-                  seekingVol = true
-                  setVolFromY(e.clientY, e.currentTarget)
-                  try {
-                    e.currentTarget.setPointerCapture(e.pointerId)
-                  } catch {
-                    seekingVol = true
-                  }
-                }}
-                onPointerMove={(e) => {
-                  if (seekingVol) setVolFromY(e.clientY, e.currentTarget)
-                }}
-                onPointerUp={() => {
-                  seekingVol = false
-                }}
-                onPointerCancel={() => {
-                  seekingVol = false
-                }}
-              >
-                <div class={galleryVolFillVariants()} style={{ height: `${vol() * 100}%` }} />
-              </div>
-              <IconButton
-                size="sm"
-                class={galleryCtrlBtnVariants()}
-                aria-label="mute"
-                onClick={() => {
-                  if (mobile()) {
-                    setVol(1)
-                    setMuted(!muted())
-                    return
-                  }
-                  setMuted(!muted())
-                }}
-              >
-                <Show when={muted() || vol() === 0} fallback={<VolumeIcon />}>
-                  <VolumeOffIcon />
-                </Show>
-              </IconButton>
-            </div>
+            <MediaVolume
+              placement="above"
+              volume={vol()}
+              muted={muted()}
+              onToggle={() => controller.updatePreferences(mobile() ? { volume: 1, muted: !muted() } : { muted: !muted() })}
+              onVolume={(volume) => controller.updatePreferences({ volume, muted: volume === 0 })}
+            />
           </Capsule>
         </Show>
         <div ref={carousel} class={galleryThumbsVariants({ visible: thumbs() })}>
@@ -943,9 +927,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                         </Show>
                       }
                     >
-                      <span class={galleryThumbAudioVariants()}>
-                        <MusicIcon />
-                      </span>
+                      <GalleryAudioCover src={m().thumbUrl} thumbnail />
                     </Show>
                     <Show when={m().meta?.kind.type === 'video'}>
                       <span class={galleryThumbPlayVariants()}>

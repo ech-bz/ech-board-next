@@ -6,6 +6,7 @@ const keys: Record<keyof Preferences, string> = {
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
   showSnow: 'ech-board-show-snow',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
+  audioMuted: 'ech-board-audio-muted', audioVolume: 'ech-board-audio-volume',
   showGalleryThumbnails: 'ech-board-gallery-thumbnails',
   hiddenPosts: 'ech-board-hidden-posts',
   postHideRules: 'ech-board-post-hide-rules',
@@ -41,12 +42,14 @@ export function loadPreferences(): Preferences {
   const appearance = APPEARANCES.find((item) => item.id === savedAppearance)
   preferences.appearance = appearance?.id ?? preferences.appearance
   preferences.theme = appearance?.theme ?? (read('theme') === 'light' ? 'light' : 'dark')
-  for (const key of ['showDeleted', 'hideThreadsCompletely', 'expandFolds', 'showSnow', 'muted', 'showGalleryThumbnails'] as const) {
+  for (const key of ['showDeleted', 'hideThreadsCompletely', 'expandFolds', 'showSnow', 'muted', 'audioMuted', 'showGalleryThumbnails'] as const) {
     const value = read(key)
     if (value === 'true' || value === 'false') preferences[key] = value === 'true'
   }
-  const volume = read('volume')
-  if (volume !== null && Number.isFinite(Number(volume))) preferences.volume = Math.max(0, Math.min(1, Number(volume)))
+  for (const key of ['volume', 'audioVolume'] as const) {
+    const volume = read(key)
+    if (volume !== null && Number.isFinite(Number(volume))) preferences[key] = Math.max(0, Math.min(1, Number(volume)))
+  }
   try {
     const hidden: unknown = JSON.parse(read('hiddenThreads') ?? '[]')
     if (Array.isArray(hidden)) preferences.hiddenThreads = hidden.filter((value): value is string => typeof value === 'string')

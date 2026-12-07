@@ -68,9 +68,12 @@ export function postChanges(data: PostViewData): EntityUpdate {
 }
 
 export function pageReplacement(model: ForumState, page: ForumState['page']): Operation[] {
+  const audio = model.audio
+  const keepAudio = audio && audio.forumId === page.forumId && audio.threadId === page.threadId
   return [
     { type: 'preview.release', value: Object.keys(model.previews).map(Number) },
     { type: 'gallery.set', value: null },
+    ...(audio && !keepAudio ? [{ type: 'audio.set' as const, value: null }] : []),
     { type: 'selection.set', value: { ids: [], lastId: null } },
     { type: 'dialogs.patch', value: emptyDialogs() },
     { type: 'resources.releasePage', value: null },

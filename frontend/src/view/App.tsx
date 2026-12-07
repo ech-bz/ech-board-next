@@ -10,6 +10,7 @@ import { NavPanel, type Section } from './components/NavPanel'
 import { PostTooltipProvider } from './components/preview/PostTooltipProvider'
 import { StateScreen } from './components/StateScreen'
 import { StatusPill } from './components/StatusPill'
+import { AudioPlayerProvider } from './components/ThreadAudioPlayer'
 import { ComposerBridgeProvider } from './composerBridge'
 import { createHeldPageHeight } from './effects/heldPageHeight'
 import { EntityActionsProvider } from './entityActions'
@@ -186,7 +187,9 @@ export default function App(props: { runtime: ForumRuntime }) {
         <RouterRoute path="*" component={() => (
           <NavProvider>
             <I18nProvider>
-              <Shell />
+              <AudioPlayerProvider>
+                <Shell />
+              </AudioPlayerProvider>
             </I18nProvider>
           </NavProvider>
         )}

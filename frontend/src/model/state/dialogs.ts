@@ -7,6 +7,7 @@ export interface DialogState {
   bans: { title: string; kind: 'forum' | 'board' | 'thread'; id: string; relayUrl?: string } | null
   boardSettings: boolean
   boardCatalog: { forumId: string; boardId: string } | null
+  audioPlaylist: { forumId: string; threadId: string } | null
   createBoard: { forumId: string } | null
   forumTitle: { forumId: string } | null
   logs: { tab: EntityKind; object: EntityObject | null; relayUrl?: string } | null
@@ -16,4 +17,4 @@ export interface DialogState {
   grantTarget: { postId: string; threadId: string } | null
 }
 
-export const emptyDialogs = (): DialogState => ({ threadSettings: null, moderators: null, banTarget: null, bans: null, boardSettings: false, boardCatalog: null, createBoard: null, forumTitle: null, logs: null, authorHistory: null, transaction: null, unbanTarget: null, grantTarget: null })
+export const emptyDialogs = (): DialogState => ({ threadSettings: null, moderators: null, banTarget: null, bans: null, boardSettings: false, boardCatalog: null, audioPlaylist: null, createBoard: null, forumTitle: null, logs: null, authorHistory: null, transaction: null, unbanTarget: null, grantTarget: null })

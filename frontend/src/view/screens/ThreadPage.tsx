@@ -3,7 +3,7 @@ import { cva } from 'class-variance-authority'
 import { createMemo, createSignal, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import { canPostAction } from '../../model/rules/permissions'
-import { useForumController, useForumQueries, usePage } from '../bindings/forum'
+import { useForumController, useForumModel, useForumQueries, usePage } from '../bindings/forum'
 import { IncrementalList } from '../components/IncrementalList'
 import type { MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
@@ -11,6 +11,7 @@ import { Post } from '../components/Post'
 import { PostComposer } from '../components/PostComposer/PostComposer'
 import { Snowfall } from '../components/Snowfall'
 import { ThreadNavDown, ThreadNavUp } from '../components/ThreadNav'
+import { ThreadAudioBar } from '../components/ThreadAudioPlayer'
 import { ThreadSearch } from '../components/ThreadSearch'
 import { scrollToThreadMatch } from '../effects/scroll'
 import { createThreadScroll } from '../effects/threadScroll'
@@ -69,9 +70,14 @@ function ThreadBody(props: {
   onEdit: (id: string) => void
 }) {
   const { t, showDeleted } = useI18n()
+  const model = useForumModel()
   const read = useForumQueries()
   const nav = useNav()
   const page = usePage()
+  const showAudio = () => {
+    const audio = model.audio
+    return !!audio && audio.forumId === model.page.forumId && audio.threadId === page()?.id
+  }
   const location = useLocation()
   const posts = () => read.postsOf(showDeleted())
   const list = read.threadPosts
@@ -126,16 +132,21 @@ function ThreadBody(props: {
             />
           </Show>
         }
-        details={search.open() ? (
-          <ThreadSearch
-            query={search.query()}
-            index={search.index()}
-            count={search.count()}
-            inputRef={search.setInput}
-            onChange={search.change}
-            onStep={search.step}
-            onClose={() => search.close()}
-          />
+        details={search.open() || showAudio() ? (
+          <>
+            <Show when={showAudio()}><ThreadAudioBar /></Show>
+            <Show when={search.open()}>
+              <ThreadSearch
+                query={search.query()}
+                index={search.index()}
+                count={search.count()}
+                inputRef={search.setInput}
+                onChange={search.change}
+                onStep={search.step}
+                onClose={() => search.close()}
+              />
+            </Show>
+          </>
         ) : undefined}
         below={
           <Show when={!scroll.atTop()}>

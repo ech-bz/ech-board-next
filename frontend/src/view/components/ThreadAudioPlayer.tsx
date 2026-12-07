@@ -1,0 +1,240 @@
+import { cva } from 'class-variance-authority'
+import { createContext, createEffect, createMemo, createSignal, on, Show, useContext, type Accessor, type JSX } from 'solid-js'
+import { mediaText } from '../../model/content/postText'
+import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
+import { observeAudioPlayback } from '../effects/audioPlayback'
+import { useI18n } from '../i18n'
+import { PauseIcon } from '../icons/PauseIcon'
+import { PlayIcon } from '../icons/PlayIcon'
+import { XIcon } from '../icons/XIcon'
+import { createAudioSeek } from '../interactions/audioSeek'
+import { Capsule } from './Capsule'
+import { IconButton } from './IconButton'
+import { IncrementalList } from './IncrementalList'
+import { MediaVolume } from './MediaVolume'
+import { Modal } from './Modal'
+
+const trackRowVariants = cva('flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-fg hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent', {
+  variants: { active: { true: 'bg-active' } },
+})
+const AudioProgressContext = createContext<{
+  progress: Accessor<number>
+  canSeek: Accessor<boolean>
+  seek: (position: number) => void
+}>()
+
+export function AudioPlayerProvider(props: { children: JSX.Element }) {
+  const model = useForumModel()
+  const controller = useForumController()
+  const read = useForumQueries()
+  const [element, setElement] = createSignal<HTMLAudioElement>()
+  const [progress, setProgress] = createSignal(0)
+  const [canSeek, setCanSeek] = createSignal(false)
+  const source = createMemo(() => read.audioTrack()?.fullUrl)
+  const playing = createMemo(() => !!model.audio?.playing && !read.galleryInterruptsAudio())
+  const stop = () => controller.setAudioPlaying(false)
+  const updateProgress = (audio: HTMLAudioElement) => {
+    const { currentTime, duration } = audio
+    const seekable = Number.isFinite(duration) && duration > 0
+    setCanSeek(seekable)
+    setProgress(seekable ? Math.min(1, currentTime / duration) : 0)
+  }
+  const resetProgress = () => {
+    setCanSeek(false)
+    setProgress(0)
+  }
+  const seek = (position: number) => {
+    const audio = element()
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return
+    audio.currentTime = audio.duration * position
+    updateProgress(audio)
+  }
+  observeAudioPlayback(element, source, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, stop, controller.playNextAudio)
+
+  createEffect(on(source, resetProgress))
+  createEffect(() => {
+    if (model.audio && (!source() || model.navigation.error)) controller.closeAudio()
+  })
+
+  return (
+    <AudioProgressContext.Provider value={{ progress, canSeek, seek }}>
+      <audio
+        ref={setElement}
+        preload="metadata"
+        onTimeUpdate={(event) => updateProgress(event.currentTarget)}
+        onDurationChange={(event) => updateProgress(event.currentTarget)}
+        onEmptied={resetProgress}
+        onPause={(event) => {
+          const audio = event.currentTarget
+          if (audio.paused && !audio.ended && !read.galleryInterruptsAudio()) stop()
+        }}
+        onError={(event) => { if (event.currentTarget.error) stop() }}
+      />
+      <Show when={model.dialogs.audioPlaylist} keyed>
+        {(target) => <AudioPlaylist forumId={target.forumId} threadId={target.threadId} />}
+      </Show>
+      {props.children}
+    </AudioProgressContext.Provider>
+  )
+}
+
+export function ThreadAudioBar() {
+  const { t, postTextLocale } = useI18n()
+  const model = useForumModel()
+  const controller = useForumController()
+  const read = useForumQueries()
+  const labels = createMemo(() => {
+    const track = read.audioTrack()
+    return track ? mediaText(track, postTextLocale().audio) : undefined
+  })
+  const playing = () => !!model.audio?.playing && !read.galleryInterruptsAudio()
+
+  return (
+    <Show when={labels()}>
+      {(text) => (
+        <div class="flex min-w-0 basis-full justify-end pb-2.5">
+          <Capsule class="relative w-full max-w-[26rem] px-1">
+            <div class="grid h-full w-full grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] items-center">
+              <div class="flex items-center">
+                <IconButton size="md" aria-label={t(playing() ? 'media.pause' : 'media.play')} onClick={() => controller.setAudioPlaying(!playing())}>
+                  <Show when={playing()} fallback={<PlayIcon width={18} height={18} />}>
+                    <PauseIcon width={18} height={18} />
+                  </Show>
+                </IconButton>
+                <MediaVolume
+                  placement="below"
+                  volume={model.preferences.audioVolume}
+                  muted={model.preferences.audioMuted}
+                  onToggle={() => controller.updatePreferences({
+                    audioMuted: !model.preferences.audioMuted && model.preferences.audioVolume > 0,
+                    audioVolume: model.preferences.audioVolume || 1,
+                  })}
+                  onVolume={(audioVolume) => controller.updatePreferences({ audioVolume, audioMuted: audioVolume === 0 })}
+                />
+              </div>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={`${text().audioTitle}, ${text().audioArtist}. ${t('media.playlist')}`}
+                class="min-w-0 cursor-pointer rounded-md px-2 py-1 text-center focus-visible:outline-2 focus-visible:outline-accent"
+                onClick={controller.openAudioPlaylist}
+              >
+                <span class="block truncate text-lg font-normal leading-tight text-fg">{text().audioTitle}</span>
+                <span class="block truncate text-sm font-normal leading-tight text-secondary">{text().audioArtist}</span>
+              </button>
+              <IconButton size="md" class="justify-self-end" aria-label={t('media.closePlayer')} onClick={controller.closeAudio}>
+                <XIcon width={18} height={18} />
+              </IconButton>
+            </div>
+            <AudioSeekBar playing={playing()} />
+          </Capsule>
+        </div>
+      )}
+    </Show>
+  )
+}
+
+function AudioSeekBar(props: { playing: boolean }) {
+  const { t } = useI18n()
+  const audio = useContext(AudioProgressContext)
+  if (!audio) throw new Error('Audio player is missing')
+  const read = useForumQueries()
+  const { preview, ...pointerHandlers } = createAudioSeek(() => read.audioTrack()?.fullUrl, audio.canSeek, audio.seek)
+  const position = () => preview() ?? audio.progress()
+
+  return (
+    <div
+      class="absolute inset-x-5 top-full -mt-0.5 h-4 cursor-pointer touch-none rounded-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
+      classList={{ 'pointer-events-none': !audio.canSeek() }}
+      {...pointerHandlers}
+    >
+      <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden rounded-full bg-chip">
+        <div
+          class="h-full origin-left bg-accent"
+          classList={{ 'transition-transform duration-[250ms] ease-linear': props.playing && preview() === undefined }}
+          style={{ transform: `scaleX(${position()})` }}
+        />
+      </div>
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="any"
+        value={position()}
+        disabled={!audio.canSeek()}
+        aria-label={t('media.progress')}
+        class="pointer-events-none absolute inset-0 m-0 size-full opacity-0"
+        onInput={(event) => audio.seek(event.currentTarget.valueAsNumber)}
+      />
+    </div>
+  )
+}
+
+function AudioPlaylist(props: { forumId: string; threadId: string }) {
+  const { t, postTextLocale } = useI18n()
+  const model = useForumModel()
+  const controller = useForumController()
+  const read = useForumQueries()
+  const tracks = createMemo(() => read.audioPlaylist(props.forumId, props.threadId))
+
+  return (
+    <Modal title={t('media.playlist')} onClose={() => controller.closeDialog('audioPlaylist')}>
+      <Show when={tracks().length} fallback={<p class="py-4 text-center text-secondary">{t('media.playlistEmpty')}</p>}>
+        <div class="flex flex-col gap-1">
+          <IncrementalList each={tracks()} revision={0} key={(item) => `${item.postId}:${item.hash}`}>
+            {(reference) => (
+              <Show when={read.audioMedia(props.forumId, reference())}>
+                {(media) => {
+                  const text = createMemo(() => mediaText(media(), postTextLocale().audio))
+                  const [failedCover, setFailedCover] = createSignal<string>()
+                  const active = () => {
+                    const selected = model.audio
+                    return selected?.forumId === props.forumId && selected.postId === reference().postId && selected.hash === reference().hash
+                  }
+                  const playing = () => active() && !!model.audio?.playing && !read.galleryInterruptsAudio()
+                  return (
+                    <button
+                      type="button"
+                      class={trackRowVariants({ active: active() })}
+                      aria-current={active() ? 'true' : undefined}
+                      aria-label={`${t(playing() ? 'media.pause' : 'media.play')} ${text().audioTitle}, ${text().audioArtist}`}
+                      onClick={() => {
+                        if (playing()) controller.setAudioPlaying(false)
+                        else controller.playAudio(props.forumId, reference())
+                      }}
+                    >
+                      <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-panel3 has-[img]:bg-shade has-[img]:text-scrim-fg" aria-hidden="true">
+                        <Show when={media().thumbUrl !== failedCover() && media().thumbUrl} keyed>
+                          {(src) => (
+                            <img
+                              class="absolute inset-0 size-full object-cover object-center brightness-[0.4]"
+                              src={src}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              draggable={false}
+                              onError={() => setFailedCover(src)}
+                            />
+                          )}
+                        </Show>
+                        <Show when={playing()} fallback={<PlayIcon width={16} height={16} class="relative" />}>
+                          <PauseIcon width={16} height={16} class="relative" />
+                        </Show>
+                      </span>
+                      <span class="min-w-0">
+                        <span class="block truncate text-lg font-medium">{text().audioTitle}</span>
+                        <span class="block truncate font-normal text-secondary">
+                          {text().duration ? `${text().duration} - ${text().audioArtist}` : text().audioArtist}
+                        </span>
+                      </span>
+                    </button>
+                  )
+                }}
+              </Show>
+            )}
+          </IncrementalList>
+        </div>
+      </Show>
+    </Modal>
+  )
+}

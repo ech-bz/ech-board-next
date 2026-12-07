@@ -2,6 +2,7 @@ import { createRoot } from 'solid-js'
 import { withThreadRoles } from '../model/rules/roles'
 import { createQueries } from '../model/selectors/queries'
 import { initializeModel } from './bootstrap'
+import { createAudioCommands } from './commands/audio'
 import { createComposerCommands } from './commands/composer'
 import { createIdentityCommands } from './commands/identity'
 import { createForumCommands } from './commands/forum'
@@ -77,6 +78,7 @@ export function createController() {
       ...posts,
       ...previews,
       ...createOverlayCommands(write),
+      ...createAudioCommands(model, read, write),
       ...createSubmissionCommands(model, read, gateway, receive, posting, composer),
       ...createReactionCommands(write),
       ...createIdentityCommands(model, write),

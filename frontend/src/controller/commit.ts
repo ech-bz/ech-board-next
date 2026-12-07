@@ -40,8 +40,8 @@ export function createModel() {
           }
         }
       }
-      if (['page.patch', 'navigation.patch', 'draft.patch', 'gallery.set', 'preview.release'].includes(operation.type)) collectScopes = true
-      if (operation.type === 'preview.release' || operation.type === 'gallery.set' && operation.value === null) release = true
+      if (['page.patch', 'navigation.patch', 'draft.patch', 'gallery.set', 'audio.set', 'preview.release'].includes(operation.type)) collectScopes = true
+      if (operation.type === 'preview.release' || operation.type === 'gallery.set' && operation.value === null || operation.type === 'audio.set') release = true
     }
     if (release) retention.release(entities.remove)
     if (collectScopes) {

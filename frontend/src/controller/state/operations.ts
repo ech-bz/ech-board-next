@@ -16,6 +16,8 @@ interface OperationValues {
   'reaction.setBusy': { key: string; busy: boolean }
   'vote.setStatus': { key: string; status: VoteOperation | null }
   'gallery.set': ForumState['gallery']
+  'audio.set': ForumState['audio']
+  'audio.patch': { playing: boolean }
   'unread.set': ForumState['unread']
   'session.set': ForumState['session']
   'relay.set': { key: string; value: ForumState['relays'][string] }

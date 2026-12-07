@@ -2,7 +2,7 @@ import type { Failure } from '../errors'
 import type { PostPart } from '../content/postPart'
 import type { Board, BoardCursor } from '../entities/board'
 import type { Forum } from '../entities/forum'
-import type { Media } from '../entities/media'
+import type { Media, MediaReference } from '../entities/media'
 import type { Post } from '../entities/post'
 import type { PostReferences } from '../entities/postReference'
 import type { Thread } from '../entities/thread'
@@ -75,6 +75,7 @@ export interface ForumState {
   dialogs: DialogState
   selection: { ids: string[]; lastId: string | null }
   gallery: { forumId: string; postId: string; hash: string } | null
+  audio: (MediaReference & { forumId: string; threadId: string; playing: boolean }) | null
   unread: UnreadState
   session: SessionState
   relays: Record<string, RelayDescriptor>
@@ -105,6 +106,7 @@ export function initialForumState(): ForumState {
     dialogs: emptyDialogs(),
     selection: { ids: [], lastId: null },
     gallery: null,
+    audio: null,
     unread: emptyUnread(),
     session: { master: '' },
     relays: {},

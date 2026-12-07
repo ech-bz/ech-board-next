@@ -21,6 +21,23 @@ export interface ThreadSearchMatch {
 export function createQueries(model: ForumState) {
   const collections = createCollections(model)
   const get = (id: string, root = model.page.forumId): Post | undefined => root ? model.scopes[forumKey(root)]?.entities.posts[id] : undefined
+  const visibleMedia = (root: string, reference: MediaReference) => {
+    const post = get(reference.postId, root)
+    if (post?.locallyHidden) return undefined
+    return post?.media.find((item) => item.hash === reference.hash && !item.banned && item.meta)
+  }
+  const audioMedia = (root: string, reference: MediaReference) => {
+    const media = visibleMedia(root, reference)
+    return media?.meta?.kind.type === 'audio' ? media : undefined
+  }
+  const audioPlaylist = (forumId: string, threadId: string) => {
+    const root = forumKey(forumId)
+    const scope = model.scopes[root]
+    const list = scope?.threadPosts[threadId]
+    if (!scope || !list) return []
+    const media = model.preferences.showDeleted ? list.media : list.visibleMedia
+    return media.filter((reference) => scope.attachments[reference.hash]?.kind.type === 'audio' && audioMedia(root, reference))
+  }
   const postId = (board: string, number: number, root: string) => model.scopes[forumKey(root)]?.postIds[numberKey(board, number)]
   const containsPost = (root: string, threadId: string, id: string) => {
     const scope = model.scopes[forumKey(root)]
@@ -112,7 +129,7 @@ export function createQueries(model: ForumState) {
     }
   }
   return {
-    boards, boardsOf, info, get, roles, previewPost,
+    boards, boardsOf, info, get, roles, previewPost, audioMedia,
     postId,
     postRefContext,
     textOfPost: (post: Post, locale: PostTextLocale, expanded: boolean) => postText(post, locale, expanded),
@@ -149,10 +166,25 @@ export function createQueries(model: ForumState) {
     },
     galleryMedia(reference: MediaReference | undefined) {
       const selected = model.gallery
-      if (!selected || !reference) return undefined
-      const post = model.scopes[selected.forumId]?.entities.posts[reference.postId]
-      if (post?.locallyHidden) return undefined
-      return post?.media.find((item) => item.hash === reference.hash && !item.banned && item.meta)
+      return selected && reference ? visibleMedia(selected.forumId, reference) : undefined
+    },
+    galleryInterruptsAudio() {
+      const selected = model.gallery
+      const kind = selected && visibleMedia(selected.forumId, selected)?.meta?.kind.type
+      return kind === 'video' || kind === 'audio'
+    },
+    audioTrack() {
+      const audio = model.audio
+      return audio ? audioMedia(audio.forumId, audio) : undefined
+    },
+    audioPlaylist,
+    nextAudioTrack() {
+      const current = model.audio
+      if (!current) return undefined
+      const tracks = audioPlaylist(current.forumId, current.threadId)
+      if (tracks.length === 0) return undefined
+      const index = tracks.findIndex((track) => track.postId === current.postId && track.hash === current.hash)
+      return tracks[(index + 1) % tracks.length]
     },
     forumModeratorsOf(forumId: string) {
       const scope = model.scopes[forumKey(forumId)]
