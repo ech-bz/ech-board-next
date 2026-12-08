@@ -315,14 +315,14 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
             }}
           />
           <Show when={!isEdit() && !isThread()}>
-            <IconButton size="lg" variant="glass" active={optionsOpen()} title={t('postForm.options')} onClick={() => setOptionsOpen(!optionsOpen())}>
+            <IconButton size="lg" variant="glass" active={optionsOpen()} title={t('postForm.options')} onPointerDown={preserveComposerFocus} onClick={() => setOptionsOpen(!optionsOpen())}>
               <Show when={optionsOpen()} fallback={<ChevronUpIcon />}>
                 <ChevronDownIcon />
               </Show>
             </IconButton>
           </Show>
           <Show when={!isEdit()}>
-            <IconButton size="lg" variant="glass" title={t('postForm.addFile')} onClick={() => fileInput?.click()}>
+            <IconButton size="lg" variant="glass" title={t('postForm.addFile')} onPointerDown={preserveComposerFocus} onClick={() => fileInput?.click()}>
               <ClipIcon />
             </IconButton>
           </Show>
