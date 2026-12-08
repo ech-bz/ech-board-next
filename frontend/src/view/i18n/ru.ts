@@ -249,6 +249,7 @@ export const ru = {
   'thread.searchPrevious': 'Предыдущее совпадение',
   'thread.searchNext': 'Следующее совпадение',
   'board.catalog.title': 'Каталог тредов',
+  'board.catalog.open': 'Каталог',
   'board.catalog.empty': 'Нет тредов для показа',
   'board.catalog.more': 'Загрузить ещё',
   'ui.threadsCount': '{n} тредов',

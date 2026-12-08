@@ -63,6 +63,7 @@ export function parseRoute(path: string, defaultForumId: string | null): Route {
   }
   if (parts[0] === 'forum') {
     if (parts.length === 3) return { page: 'board', forumId: parts[1], slug: parts[2] }
+    if (parts.length === 4 && parts[3] === 'catalog') return { page: 'catalog', forumId: parts[1], slug: parts[2] }
     if (parts.length === 4 && parts[3] === 'new') return { page: 'compose', forumId: parts[1], slug: parts[2] }
     if (parts.length === 4 && /^\d+$/.test(parts[3])) {
       const threadNum = parseInt(parts[3], 10)
@@ -75,6 +76,7 @@ export function parseRoute(path: string, defaultForumId: string | null): Route {
     return { page: 'board', forumId: defaultForumId, slug: parts[0] }
   }
   if (parts.length === 2 && defaultForumId) {
+    if (parts[1] === 'catalog') return { page: 'catalog', forumId: defaultForumId, slug: parts[0] }
     if (parts[1] === 'new') return { page: 'compose', forumId: defaultForumId, slug: parts[0] }
     if (/^\d+$/.test(parts[1])) {
       const threadNum = parseInt(parts[1], 10)
@@ -88,6 +90,7 @@ export function parseRoute(path: string, defaultForumId: string | null): Route {
 export function routeToPath(r: Route, defaultForumId: string | null): string {
   if (r.page === 'boards') return '/'
   if (r.page === 'board') return boardPath(r.forumId, r.slug, defaultForumId)
+  if (r.page === 'catalog') return `${boardPath(r.forumId, r.slug, defaultForumId)}/catalog`
   if (r.page === 'thread') return threadPath(r.forumId, r.slug, r.threadNum, r.postNum, defaultForumId)
   if (r.page === 'compose') return composePath(r.forumId, r.slug, defaultForumId)
   return r.setting ? `/settings/${r.setting}` : '/settings'
@@ -96,14 +99,14 @@ export function routeToPath(r: Route, defaultForumId: string | null): string {
 export function depthOf(r: Route): number {
   if (r.page === 'boards') return 0
   if (r.page === 'board') return 1
-  if (r.page === 'thread') return 2
-  if (r.page === 'compose') return 3
+  if (r.page === 'catalog') return 2
+  if (r.page === 'thread') return 3
+  if (r.page === 'compose') return 4
   return r.setting ? 2 : 1
 }
 
 export function parentRoute(r: Route): Route | null {
-  if (r.page === 'thread') return { page: 'board', forumId: r.forumId, slug: r.slug }
-  if (r.page === 'compose') return { page: 'board', forumId: r.forumId, slug: r.slug }
+  if (r.page === 'thread' || r.page === 'catalog' || r.page === 'compose') return { page: 'board', forumId: r.forumId, slug: r.slug }
   if (r.page === 'board') return { page: 'boards' }
   if (r.page === 'settings' && r.setting) return { page: 'settings' }
   return null

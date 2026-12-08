@@ -251,6 +251,7 @@ export const en: Dict = {
   'thread.searchPrevious': 'Previous match',
   'thread.searchNext': 'Next match',
   'board.catalog.title': 'Thread catalog',
+  'board.catalog.open': 'Catalog',
   'board.catalog.empty': 'No threads to show',
   'board.catalog.more': 'Load more',
   'ui.threadsCount': '{n} threads',

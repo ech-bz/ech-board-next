@@ -15,9 +15,10 @@ export function TitleSync(props: { boards: BoardInfo[] }) {
   const title = createMemo(() => {
     const route = parseRoute(location.pathname + location.hash, model.navigation.defaultForumId)
     const forumName = read.forumObject()?.title || t('forum.untitled')
-    if (route.page === 'board') {
+    if (route.page === 'board' || route.page === 'catalog') {
       const board = props.boards.find((item) => item.slug === route.slug)
-      return board ? `/${route.slug}/ - ${board.title}` : `/${route.slug}/`
+      const heading = board?.title ? `/${route.slug}/ - ${board.title}` : `/${route.slug}/`
+      return route.page === 'catalog' ? `${heading} - ${t('board.catalog.title')}` : heading
     }
     if (route.page === 'thread') {
       const current = page()

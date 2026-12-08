@@ -27,7 +27,7 @@ export function createCollections(model: ForumState) {
     })
   })
   const catalogRowIds = createMemo(() => {
-    if (!model.dialogs.boardCatalog) return []
+    if (model.navigation.route?.page !== 'catalog') return []
     const ids = model.preferences.showDeleted ? rowIds() : visibleRowIds()
     const scope = currentScope(model)
     if (!scope) return []

@@ -20,6 +20,7 @@ import { IconSprite } from './icons/IconSprite'
 import { ModalsProvider } from './modals'
 import { NavProvider, useNav } from './nav'
 import { parseRoute } from './route'
+import { BoardCatalogPage } from './screens/BoardCatalogPage'
 import { BoardPage } from './screens/BoardPage'
 import { BoardsScreen } from './screens/BoardsScreen'
 import { ComposePage } from './screens/ComposePage'
@@ -86,6 +87,10 @@ function Shell() {
     const current = route()
     return current.page === 'board' ? current : null
   })
+  const catalogRoute = createMemo(() => {
+    const current = route()
+    return current.page === 'catalog' ? current : null
+  })
   const composeRoute = createMemo(() => {
     const current = route()
     return current.page === 'compose' ? current : null
@@ -97,7 +102,7 @@ function Shell() {
   }
   const currentBoard = () => {
     const current = route()
-    if (current.page === 'board' || current.page === 'thread' || current.page === 'compose') {
+    if ('slug' in current) {
       return boards().find((board) => board.slug === current.slug) ?? null
     }
     return null
@@ -155,6 +160,9 @@ function Shell() {
                               host={forumHost(r().forumId)}
                             />
                           )}
+                        </Show>
+                        <Show when={catalogRoute()}>
+                          {(r) => <BoardCatalogPage forumId={r().forumId} slug={r().slug} heading={boardHeading()} />}
                         </Show>
                         <Show when={composeRoute()}>
                           {(r) => <ComposePage forumId={r().forumId ?? ''} slug={r().slug} heading={boardHeading()} />}

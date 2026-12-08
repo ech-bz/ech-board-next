@@ -6,6 +6,7 @@ export type SettingKey = 'Profile' | 'Appearance' | 'Post hiding' | 'About'
 export type Route =
   | { page: 'boards' }
   | { page: 'board'; forumId: string; slug: string }
+  | { page: 'catalog'; forumId: string; slug: string }
   | { page: 'thread'; forumId: string; slug: string; threadNum: number; replyTo?: number; scrollTo?: 'top' | 'bottom'; postNum?: number }
   | { page: 'compose'; forumId: string; slug: string }
   | { page: 'settings'; setting?: SettingSlug }
