@@ -6,7 +6,7 @@ import { resourceKey } from '../../model/state/resources'
 import { useForumController, useForumModel } from '../bindings/forum'
 import { useI18n } from '../i18n'
 import { useMod } from '../mod'
-import { useModals } from '../modals'
+import { useNav } from '../nav'
 import { Button } from './Button'
 import { Modal } from './Modal'
 
@@ -23,7 +23,7 @@ export function BansModal(props: { title: string; relayUrl: string; kind: 'forum
   const controller = useForumController()
   const model = useForumModel()
   const mod = useMod()
-  const modals = useModals()
+  const nav = useNav()
   const state = () => model.resources.bans[resourceKey(props.relayUrl, props.kind, props.id)]
   const bans = () => state()?.items ?? []
   const loading = () => state()?.loading ?? false
@@ -43,7 +43,7 @@ export function BansModal(props: { title: string; relayUrl: string; kind: 'forum
           <For each={bans()}>
             {(ban) => (
               <div class={rowVariants()}>
-                <button type="button" class={targetVariants()} title={ban.target} onClick={() => modals.openTransaction(ban.target)}>{shortHex(ban.target)}</button>
+                <button type="button" class={targetVariants()} title={ban.target} onClick={() => nav.openTransaction(ban.target, props.relayUrl)}>{shortHex(ban.target)}</button>
                 <span class={reasonVariants()}>{ban.reason ? ban.reason : t('bans.noData')}</span>
                 <span class={dateVariants()}>{ban.expires === null ? t('bans.permanent') : new Date(ban.expires).toLocaleString()}</span>
                 <Button

@@ -26,6 +26,7 @@ import { BoardsScreen } from './screens/BoardsScreen'
 import { ComposePage } from './screens/ComposePage'
 import { SettingsPage } from './screens/SettingsPage'
 import { ThreadPage } from './screens/ThreadPage'
+import { TransactionsPage } from './screens/TransactionsPage'
 import { TitleSync } from './TitleSync'
 
 const rootVariants = cva('min-h-dvh')
@@ -94,6 +95,10 @@ function Shell() {
   const composeRoute = createMemo(() => {
     const current = route()
     return current.page === 'compose' ? current : null
+  })
+  const transactionsRoute = createMemo(() => {
+    const current = route()
+    return current.page === 'transactions' ? current : null
   })
   const section = (): Section => (route().page === 'settings' ? 'settings' : 'boards')
   const setting = () => {
@@ -166,6 +171,9 @@ function Shell() {
                         </Show>
                         <Show when={composeRoute()}>
                           {(r) => <ComposePage forumId={r().forumId ?? ''} slug={r().slug} heading={boardHeading()} />}
+                        </Show>
+                        <Show when={transactionsRoute()}>
+                          {(r) => <TransactionsPage forumId={r().forumId} txid={r().txid} host={forumHost(context()?.forumId ?? r().forumId)} />}
                         </Show>
                         <Show when={route().page === 'boards' ? true : null}>
                           <Show when={!mobile()} fallback={<BoardsScreen />}>

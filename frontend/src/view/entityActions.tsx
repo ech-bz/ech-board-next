@@ -24,7 +24,6 @@ export interface EntityActions {
   openBan: (posts: Post[], threadId: string, deletePosts?: boolean) => void
   openBanTxid: (threadId: string) => void
   openBans: (title: string, kind: 'forum' | 'board' | 'thread', id: string, relayUrl?: string) => void
-  openTransaction: (txid: string, relayUrl?: string) => void
   openUnban: (postId: string, threadId: string) => void
   openGrantRole: (postId: string, threadId: string) => void
   openLogs: (tab: 'forum' | 'board' | 'thread' | 'post', object?: EntityObject, relayUrl?: string) => void
@@ -68,7 +67,6 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
     openBan: (posts, threadId, deletePosts) => modals.openBan(posts, threadId, deletePosts),
     openBanTxid: (threadId) => modals.openBanTxid(threadId),
     openBans: (title, kind, id, relayUrl) => modals.openBans(title, kind, id, relayUrl),
-    openTransaction: (txid, relayUrl) => modals.openTransaction(txid, relayUrl),
     openUnban: (postId, threadId) => modals.openUnban(postId, threadId),
     openGrantRole: (postId, threadId) => modals.openGrantRole(postId, threadId),
     openLogs: (tab, object, relayUrl) => modals.openLogs(tab, object, relayUrl),

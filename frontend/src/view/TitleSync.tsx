@@ -31,6 +31,7 @@ export function TitleSync(props: { boards: BoardInfo[] }) {
     if (route.page === 'settings') {
       return `${forumName} - ${t('ui.settings')}`
     }
+    if (route.page === 'transactions') return `${forumName} - ${t('tx.title')}`
     return forumName
   })
   createEffect(() => {

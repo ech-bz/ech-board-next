@@ -386,9 +386,9 @@ export class ForumApi {
     )
   }
 
-  async transactions(txids: string[]): Promise<Map<string, Tx>> {
+  async transactions(txids: string[], signal?: AbortSignal): Promise<Map<string, Tx>> {
     if (!txids.length) return new Map()
-    return relay.readTransactions(this.relay, txids.map(hashBytes))
+    return relay.readTransactions(this.relay, txids.map(hashBytes), signal)
   }
 
   async myVotes(keys: readonly (typeof PostKeySchema.$inferInput)[]) {

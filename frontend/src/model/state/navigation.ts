@@ -9,6 +9,7 @@ export type Route =
   | { page: 'catalog'; forumId: string; slug: string }
   | { page: 'thread'; forumId: string; slug: string; threadNum: number; replyTo?: number; scrollTo?: 'top' | 'bottom'; postNum?: number }
   | { page: 'compose'; forumId: string; slug: string }
+  | { page: 'transactions'; forumId: string; txid?: string }
   | { page: 'settings'; setting?: SettingSlug }
 
 

@@ -106,6 +106,15 @@ export const TxSchema = bcs.struct('Tx', {
 
 export type Tx = typeof TxSchema.$inferType
 
+export const TransactionHistoryPageSchema = bcs.struct('TransactionHistoryPage', {
+  entries: bcs.vector(bcs.struct('TransactionHistoryEntry', {
+    txid: Hash,
+    time: bcs.option(bcs.u64()),
+    function: bcs.string(),
+  })),
+  next: bcs.option(Hash),
+})
+
 export const ResourcesSchema = <T extends BcsType<any, any, any>>(view: T) =>
   bcs.struct('WithResources', {
     view,

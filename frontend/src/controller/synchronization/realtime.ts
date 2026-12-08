@@ -22,7 +22,7 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
     retryTimer = null
     if (isDisposed()) return
     const route = model.navigation.route
-    if (!route || !('slug' in route) || model.realtime.phase === 'live') {
+    if (!route || !('forumId' in route) || model.realtime.phase === 'live') {
       retryDelay = RETRY_MIN
       return
     }

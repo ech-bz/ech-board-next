@@ -1,12 +1,14 @@
 import { useLocation, useNavigate } from '@solidjs/router'
 import { createContext, useContext, type JSX } from 'solid-js'
-import { useForumModel } from './bindings/forum'
+import { transactionId } from '../model/state/inspection'
+import { useForumModel, useForumQueries } from './bindings/forum'
 import { depthOf, parentRoute, parseRoute, useRoutes, type Route } from './route'
 export type Section = 'boards' | 'settings'
 
 export interface Nav {
   navigate: (route: Route) => void
   navigatePath: (path: string) => void
+  openTransaction: (txid: string, relayUrl?: string) => void
   home: () => void
   back: () => void
   section: (section: Section) => void
@@ -17,6 +19,7 @@ const NavContext = createContext<Nav | null>(null)
 export function NavProvider(props: { children: JSX.Element }) {
   const router = useNavigate()
   const model = useForumModel()
+  const read = useForumQueries()
   const { routeToPath } = useRoutes()
   const location = useLocation()
   let canGoBack = false
@@ -27,9 +30,17 @@ export function NavProvider(props: { children: JSX.Element }) {
     if (routeToPath(from) === to) return
     const fromSettings = from.page === 'settings'
     const toSettings = route.page === 'settings'
-    const replace = fromSettings ? true : toSettings ? false : depthOf(route) <= depthOf(from)
+    const opensTransactions = route.page === 'transactions' && from.page !== 'transactions'
+    const replace = !opensTransactions && (fromSettings || (!toSettings && depthOf(route) <= depthOf(from)))
     if (!replace) canGoBack = true
     router(to, { replace })
+  }
+  const openTransaction = (raw: string, relayUrl?: string) => {
+    const context = model.navigation.context
+    const forumId = !relayUrl || context?.relayUrl === relayUrl ? context?.forumId
+      : model.navigation.forums.find((forum) => forum.relayUrl === relayUrl || read.relayUrl(forum.forumId) === relayUrl)?.forumId
+    const txid = transactionId(raw)
+    if (forumId && txid) go({ page: 'transactions', forumId, txid })
   }
   const navigatePath = (path: string) => go(parseRoute(path, model.navigation.defaultForumId))
   const home = () => router('/', { replace: true })
@@ -58,7 +69,7 @@ export function NavProvider(props: { children: JSX.Element }) {
     if (from.page === 'boards') return
     go({ page: 'boards' })
   }
-  return <NavContext.Provider value={{ navigate: go, navigatePath, home, back, section }}>{props.children}</NavContext.Provider>
+  return <NavContext.Provider value={{ navigate: go, navigatePath, openTransaction, home, back, section }}>{props.children}</NavContext.Provider>
 }
 
 export function useNav(): Nav {

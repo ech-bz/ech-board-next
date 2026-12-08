@@ -10,6 +10,10 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
   switch (operation.type) {
     case 'resources.releasePage':
       for (const key of ['bans', 'history', 'snapshots', 'secrets'] as const) write('resources', key, reconcile({}))
+      if (!operation.value.keepTransactions) {
+        write('resources', 'transactionFeeds', reconcile({}))
+        write('resources', 'transactionDetails', reconcile({}))
+      }
       break
     case 'realtime.set': write('realtime', reconcile(operation.value)); break
     case 'realtime.enqueue': write('realtime', 'events', model.realtime.events.length, operation.value); break
@@ -63,6 +67,8 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
     }
     case 'history.set': write('resources', 'history', operation.value.key, reconcile(operation.value.value)); break
     case 'snapshot.set': write('resources', 'snapshots', operation.value.key, reconcile(operation.value.value)); break
+    case 'transactionFeed.set': write('resources', 'transactionFeeds', operation.value.root, reconcile(operation.value.value, { key: 'txid' })); break
+    case 'transactionDetail.set': write('resources', 'transactionDetails', operation.value.root, reconcile(operation.value.value)); break
     case 'secret.set': write('resources', 'secrets', operation.value.key, reconcile(operation.value.value)); break
     case 'reactionUpload.set': write('resources', 'reactions', operation.value.key, reconcile(operation.value.value)); break
     case 'reactionUpload.release':

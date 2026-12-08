@@ -7,13 +7,22 @@ import { Calls, type ForumApi } from "./forumApi"
 import { BanEntriesSchema, decodeEntity, type BanValue } from "./protocol/entities"
 import { parseResources } from "./relay"
 import { relayEndpoint } from './resolve'
-import type { Resources } from "./protocol/transactions"
+import { TransactionHistoryPageSchema, type Resources } from "./protocol/transactions"
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init)
   if (!response.ok) throw await responseError(response)
   return (await response.json()) as T
 }
 const HISTORY_LIMIT = 64
+
+export async function fetchTransactionHistory(relayUrl: string, from: string | null, signal: AbortSignal) {
+  const relay = relayUrl.replace(/\/$/, '')
+  const query = from ? `?from=${encodeURIComponent(from)}` : ''
+  const response = await fetch(`${relay}/api/history/transactions${query}`, { signal, cache: 'no-store' })
+  if (!response.ok) throw await responseError(response)
+  return TransactionHistoryPageSchema.parse(new Uint8Array(await response.arrayBuffer()))
+}
+
 export async function fetchHistory(
   base: string,
   kind: HistoryKind,

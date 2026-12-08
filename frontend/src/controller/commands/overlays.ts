@@ -22,7 +22,6 @@ export function createOverlayCommands(model: ForumState, commit: Commit) {
       commit({ type: 'dialogs.patch', value: { logs: { object: target, relayUrl } } })
     },
     openAuthorHistory(esid = '') { commit({ type: 'dialogs.patch', value: { authorHistory: esid.trim().replace(/^0x/i, '').toLowerCase() } }) },
-    openTransaction(txid: string, relayUrl?: string) { commit({ type: 'dialogs.patch', value: { transaction: { txid: txid.replace(/^0x/i, '').toLowerCase(), relayUrl } } }) },
     openUnban(postId: string, threadId: string) { commit({ type: 'dialogs.patch', value: { unbanTarget: { postId, threadId } } }) },
     openGrantRole(postId: string, threadId: string) { commit({ type: 'dialogs.patch', value: { grantTarget: { postId, threadId } } }) },
     closeDialog(kind: keyof DialogState) { commit({ type: 'dialogs.patch', value: { [kind]: null } }) },

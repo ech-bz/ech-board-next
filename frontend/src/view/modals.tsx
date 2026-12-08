@@ -16,7 +16,6 @@ import { ForumTitleModal } from './components/ForumTitleModal'
 import { LogsModal } from './components/LogsModal/LogsModal'
 import { ModeratorsModal } from './components/ModeratorsModal'
 import { ThreadSettingsModal } from './components/ThreadSettingsModal'
-import { TransactionModal } from './components/TransactionModal'
 import { UnbanModal } from './components/UnbanModal'
 import { useMod } from './mod'
 
@@ -29,7 +28,6 @@ export interface ModalsApi {
   openBan: (posts: Post[], threadId: string, deletePosts?: boolean) => void
   openBanTxid: (threadId: string) => void
   openBans: (title: string, kind: 'forum' | 'board' | 'thread', id: string, relayUrl?: string) => void
-  openTransaction: (txid: string, relayUrl?: string) => void
   openUnban: (postId: string, threadId: string) => void
   openGrantRole: (postId: string, threadId: string) => void
   openLogs: (kind: EntityKind, object?: EntityObject, relayUrl?: string) => void
@@ -67,7 +65,6 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
     openBan: (posts, threadId, deletePosts) => controller.openBan(posts.map((post) => post.id), threadId, deletePosts, posts.length === 1 ? toHex(posts[0].txid) : null),
     openBanTxid: controller.openBanTxid,
     openBans: controller.openBans,
-    openTransaction: controller.openTransaction,
     openUnban: controller.openUnban,
     openGrantRole: controller.openGrantRole,
     openLogs: controller.openLogs,
@@ -174,11 +171,6 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
       </Show>
       <Show when={model.dialogs.authorHistory !== null}>
         <AuthorHistoryModal esid={model.dialogs.authorHistory ?? ''} relayUrl={props.relayUrl} onClose={() => controller.closeDialog('authorHistory')} />
-      </Show>
-      <Show when={model.dialogs.transaction} keyed>
-        {(dialog) => (
-          <TransactionModal txid={dialog.txid} relayUrl={dialog.relayUrl ?? props.relayUrl} onClose={() => controller.closeDialog('transaction')} />
-        )}
       </Show>
       <Show when={model.dialogs.unbanTarget} keyed>
         {(target) => <UnbanModal postId={target.postId} threadId={target.threadId} onClose={() => controller.closeDialog('unbanTarget')} />}

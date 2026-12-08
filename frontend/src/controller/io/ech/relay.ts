@@ -133,10 +133,11 @@ export async function submit(
   return txids.map((txid, index) => ({ txid, result: results[index] }))
 }
 
-async function post(relay: Relay, endpoint: string, payload: Uint8Array): Promise<Uint8Array> {
+async function post(relay: Relay, endpoint: string, payload: Uint8Array, signal?: AbortSignal): Promise<Uint8Array> {
   const response = await fetch(`${relay.base}/${endpoint}`, {
     method: 'POST',
     body: payload.slice().buffer,
+    signal,
   })
   if (!response.ok) throw await responseError(response)
   const bytes = new Uint8Array(await response.arrayBuffer())
@@ -199,9 +200,9 @@ export async function query(
   return bcs.vector(bcs.byteVector()).parse(bytes)
 }
 
-export async function readTransactions(relay: Relay, txids: Uint8Array[]): Promise<Map<string, Tx>> {
+export async function readTransactions(relay: Relay, txids: Uint8Array[], signal?: AbortSignal): Promise<Map<string, Tx>> {
   const payload = bcs.vector(bcs.bytes(32)).serialize(txids).toBytes()
-  const bytes = await post(relay, 'transactions', payload)
+  const bytes = await post(relay, 'transactions', payload, signal)
   const parsed = bcs.map(bcs.bytes(32), TxSchema).parse(bytes)
   return new Map(Array.from(parsed, ([hash, tx]) => [`0x${hex(hash)}`, tx]))
 }

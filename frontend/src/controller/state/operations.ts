@@ -1,6 +1,6 @@
 import type { ForumState, PendingReaction, PostPreview, ReactionSelection } from '../../model/state/forum'
 import type { Failure } from '../../model/errors'
-import type { BanListState, HistoryState, SnapshotState } from '../../model/state/inspection'
+import type { BanListState, HistoryState, SnapshotState, TransactionDetail, TransactionFeed } from '../../model/state/inspection'
 import type { BanScope } from '../../model/rules/permissions'
 import type { SecretState } from '../../model/state/resources'
 import type { VoteOperation } from '../../model/state/operations'
@@ -8,7 +8,7 @@ import type { EntityUpdate } from './entities.types'
 
 interface OperationValues {
   'entities.reset': null
-  'resources.releasePage': null
+  'resources.releasePage': { keepTransactions: boolean }
   'realtime.set': ForumState['realtime']
   'realtime.enqueue': string
   'dialogs.patch': Partial<ForumState['dialogs']>
@@ -29,6 +29,8 @@ interface OperationValues {
   'postBans.set': { root: string; id: string; scopes: BanScope[] }
   'history.set': { key: string; value: HistoryState }
   'snapshot.set': { key: string; value: SnapshotState }
+  'transactionFeed.set': { root: string; value: TransactionFeed }
+  'transactionDetail.set': { root: string; value: TransactionDetail | null }
   'secret.set': { key: string; value: SecretState }
   'reactionUpload.set': { key: string; value: ForumState['resources']['reactions'][string] }
   'reactionUpload.release': string[]

@@ -25,3 +25,27 @@ export interface SnapshotState {
   error: Failure | null
 }
 
+export interface TransactionSummary {
+  txid: string
+  time: number | null
+  function: string
+}
+
+export interface TransactionFeed {
+  entries: TransactionSummary[]
+  next: string | null
+  loading: 'latest' | 'older' | null
+  paused: boolean
+  error: Failure | null
+  olderError: Failure | null
+}
+
+export type TransactionDetail =
+  | { txid: string; status: 'loading' | 'missing' }
+  | { txid: string; status: 'ready'; data: unknown }
+  | { txid: string; status: 'error'; error: Failure }
+
+export function transactionId(value: string): string | null {
+  const txid = value.trim().replace(/^0x/i, '').toLowerCase()
+  return /^[0-9a-f]{64}$/.test(txid) ? txid : null
+}

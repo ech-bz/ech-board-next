@@ -94,7 +94,7 @@ export interface ForumState {
     forumId: string | null
     boardId: string | null
     threadId: string | null
-    mode: 'thread' | 'board' | null
+    mode: 'thread' | 'board' | 'transactions' | null
     loadingMore: boolean
     resyncSequence: number
   }
@@ -113,7 +113,7 @@ export function initialForumState(): ForumState {
     preferences: initialPreferences(),
     drafts: { reply: emptyDraft('reply'), thread: emptyDraft('thread') },
     operations: { posting: false, uploadProgress: null, moderating: false, reacting: {}, votes: {}, selectionProgress: null },
-    resources: { bans: {}, history: {}, snapshots: {}, secrets: {}, reactions: {} },
+    resources: { bans: {}, history: {}, snapshots: {}, transactionFeeds: {}, transactionDetails: {}, secrets: {}, reactions: {} },
     notifications: [],
     navigation: { defaultForumId: null, route: null, lastContentRoute: null, context: null, forums: [], forumErrors: {}, collapsedForums: [], loading: true, refreshing: false, reconnecting: false, error: null, collapsed: false, ready: false },
     scopes: {},

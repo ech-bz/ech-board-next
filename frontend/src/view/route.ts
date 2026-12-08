@@ -1,4 +1,5 @@
 import { useForumModel } from './bindings/forum'
+import { transactionId } from '../model/state/inspection'
 
 import type { Route, SettingKey, SettingSlug } from '../model/state/navigation'
 export type { Route, SettingKey, SettingSlug } from '../model/state/navigation'
@@ -11,6 +12,7 @@ const SETTINGS: { slug: SettingSlug; key: SettingKey }[] = [
 ]
 
 const LEGACY_SETTINGS: Record<string, SettingSlug> = { user: 'profile', key: 'profile', account: 'profile' }
+const TRANSACTION_PATH = 'tx_explorer'
 
 export function settingKeyToSlug(key: string): SettingSlug | null {
   const found = SETTINGS.find((s) => s.key === key)
@@ -53,6 +55,10 @@ export function parseRoute(path: string, defaultForumId: string | null): Route {
   const [pathname, hash] = path.split('#')
   const parts = pathname.split('/').filter(Boolean)
   if (parts.length === 0) return { page: 'boards' }
+  const transactionForum = parts.length === 1 && parts[0] === TRANSACTION_PATH ? defaultForumId
+    : parts.length === 2 && parts[1] === TRANSACTION_PATH ? parts[0]
+    : null
+  if (transactionForum) return { page: 'transactions', forumId: transactionForum, txid: transactionId(hash ?? '') ?? undefined }
   if (parts[0] === 'settings') {
     if (parts.length === 1) return { page: 'settings' }
     if (parts.length === 2) {
@@ -93,12 +99,17 @@ export function routeToPath(r: Route, defaultForumId: string | null): string {
   if (r.page === 'catalog') return `${boardPath(r.forumId, r.slug, defaultForumId)}/catalog`
   if (r.page === 'thread') return threadPath(r.forumId, r.slug, r.threadNum, r.postNum, defaultForumId)
   if (r.page === 'compose') return composePath(r.forumId, r.slug, defaultForumId)
+  if (r.page === 'transactions') {
+    const path = isDefaultForum(r.forumId, defaultForumId) ? `/${TRANSACTION_PATH}` : `/${r.forumId}/${TRANSACTION_PATH}`
+    return r.txid ? `${path}#${r.txid}` : path
+  }
   return r.setting ? `/settings/${r.setting}` : '/settings'
 }
 
 export function depthOf(r: Route): number {
   if (r.page === 'boards') return 0
   if (r.page === 'board') return 1
+  if (r.page === 'transactions') return 1
   if (r.page === 'catalog') return 2
   if (r.page === 'thread') return 3
   if (r.page === 'compose') return 4
@@ -107,7 +118,7 @@ export function depthOf(r: Route): number {
 
 export function parentRoute(r: Route): Route | null {
   if (r.page === 'thread' || r.page === 'catalog' || r.page === 'compose') return { page: 'board', forumId: r.forumId, slug: r.slug }
-  if (r.page === 'board') return { page: 'boards' }
+  if (r.page === 'board' || r.page === 'transactions') return { page: 'boards' }
   if (r.page === 'settings' && r.setting) return { page: 'settings' }
   return null
 }

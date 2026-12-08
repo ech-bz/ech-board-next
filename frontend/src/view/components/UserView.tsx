@@ -2,9 +2,9 @@ import { cva } from 'class-variance-authority'
 import { createEffect, createSignal, For, Show, type JSX } from 'solid-js'
 import type { UserViewData } from '../../controller/forumGateway'
 import { useForumController, useForumModel } from '../bindings/forum'
-import { useEntityActions } from '../entityActions'
 import { useErrors } from '../errors'
 import { useI18n } from '../i18n'
+import { useNav } from '../nav'
 
 const titleVariants = cva('mb-1 text-lg font-semibold text-fg leading-tight')
 const descVariants = cva('mb-4 text-sm leading-normal text-secondary')
@@ -19,7 +19,7 @@ export function UserView() {
   const { reportError } = useErrors()
   const controller = useForumController()
   const model = useForumModel()
-  const ea = useEntityActions()
+  const nav = useNav()
   const [data, setData] = createSignal<UserViewData | null>(null)
   const [loaded, setLoaded] = createSignal(false)
   const [failed, setFailed] = createSignal(false)
@@ -66,7 +66,7 @@ export function UserView() {
                 <span class={valueVariants()}>{time(user().lastReaction)}</span>
               </Row>
               <Row label={t('settings.user.genesis')}>
-                <button type="button" class={txVariants()} onClick={() => ea.openTransaction(user().genesis)}>
+                <button type="button" class={txVariants()} onClick={() => nav.openTransaction(user().genesis)}>
                   {short(user().genesis)}
                 </button>
               </Row>

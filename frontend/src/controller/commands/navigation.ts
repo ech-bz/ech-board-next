@@ -20,13 +20,20 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
   const navigate = async (route: Route, background = false): Promise<Route | null> => {
     await ready
     if (isDisposed()) return null
-    if ('slug' in route) commit({ type: 'navigation.patch', value: { lastContentRoute: route } })
+    if ('forumId' in route) commit({ type: 'navigation.patch', value: { lastContentRoute: route } })
     const target = 'forumId' in route
       ? findForum(model, route.forumId)
       : (model.navigation.context ? findForum(model, model.navigation.context.forumId) : null) ?? (model.navigation.defaultForumId ? findForum(model, model.navigation.defaultForumId) : null) ?? model.navigation.forums[0] ?? null
-    if ('forumId' in route && !target) { commit({ type: 'navigation.patch', value: { loading: false, error: 'Forum relay is unavailable' } }); return null }
+    if ('forumId' in route && !target) {
+      generation++
+      routeKey = null
+      realtime.close()
+      commit({ type: 'navigation.patch', value: { route, context: null, loading: false, refreshing: false, reconnecting: false, error: 'Forum relay is unavailable' } })
+      return null
+    }
     const context = target ? { forumId: forumKey(target.forumId), relayUrl: await relayEndpoint(target.relayUrl) } : null
     if (route.page === 'boards' || route.page === 'settings') {
+      generation++
       routeKey = null
       realtime.close()
       const page: ForumState['page'] = { revision: model.page.revision + 1, forumId: context?.forumId ?? null, boardId: null, threadId: null, mode: null, loadingMore: false, resyncSequence: model.page.resyncSequence }
@@ -34,7 +41,9 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
       return null
     }
     if (!context) { commit({ type: 'navigation.patch', value: { loading: false, error: 'Forum relay is unavailable' } }); return null }
-    const key = route.page === 'thread' ? `${context.forumId}/${route.slug}/${route.threadNum}` : `${context.forumId}/${route.slug}/${route.page}`
+    const key = route.page === 'transactions' ? `${context.forumId}/transactions`
+      : route.page === 'thread' ? `${context.forumId}/${route.slug}/${route.threadNum}`
+      : `${context.forumId}/${route.slug}/${route.page}`
     if (routeKey === key && !model.navigation.error) { commit({ type: 'navigation.patch', value: { route } }); return null }
     routeKey = key
     const request = ++generation
@@ -45,13 +54,19 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
     try {
       const subscription = route.page === 'thread'
         ? { kind: 'thread' as const, id: EntityId.thread(route.slug, route.threadNum) }
-        : { kind: 'board' as const, id: EntityId.board(route.slug) }
+        : route.page === 'transactions'
+          ? { kind: 'forum' as const, id: EntityId.forum() }
+          : { kind: 'board' as const, id: EntityId.board(route.slug) }
       const revision = await realtime.begin(context.relayUrl, subscription)
       if (isDisposed() || request !== generation) return null
       if (route.page === 'thread') {
         const data = await gateway.readThread(context.relayUrl, route.slug, route.threadNum)
         if (isDisposed() || request !== generation) return null
         await realtime.finish(revision, threadChanges(data), { ...page, boardId: EntityId.board(route.slug), threadId: data.threadId, mode: 'thread' })
+      } else if (route.page === 'transactions') {
+        const data = await gateway.readForum(context.relayUrl)
+        if (isDisposed() || request !== generation) return null
+        await realtime.finish(revision, forumChanges(data), { ...page, mode: 'transactions' })
       } else {
         const data = await gateway.readBoard(context.relayUrl, route.slug)
         if (isDisposed() || request !== generation) return null

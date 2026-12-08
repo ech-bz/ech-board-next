@@ -97,7 +97,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
       { label: t('mod.debug'), onClick: () => ea.openLogs('forum', undefined, forum.relayUrl) },
     ]
     if (forumObject && roleForForumSettings(forumObject.roles)) items.push({ label: t('forum.createBoard'), onClick: () => controller.openCreateBoard(forum.forumId) })
-    items.push({ label: t('tx.title'), onClick: () => ea.openTransaction('', forum.relayUrl) })
+    items.push({ label: t('tx.title'), onClick: () => nav.navigate({ page: 'transactions', forumId: forum.forumId }) })
     if (forumKey(forum.forumId) !== model.navigation.defaultForumId) items.push({ label: t('forum.removeRelay'), danger: true, onClick: () => remove(forum) })
     items.push(
       {

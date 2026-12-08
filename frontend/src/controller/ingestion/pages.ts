@@ -76,7 +76,7 @@ export function pageReplacement(model: ForumState, page: ForumState['page']): Op
     ...(audio && !keepAudio ? [{ type: 'audio.set' as const, value: null }] : []),
     { type: 'selection.set', value: { ids: [], lastId: null } },
     { type: 'dialogs.patch', value: emptyDialogs() },
-    { type: 'resources.releasePage', value: null },
+    { type: 'resources.releasePage', value: { keepTransactions: page.mode === 'transactions' && model.page.mode === 'transactions' && page.forumId === model.page.forumId } },
     { type: 'entities.reset', value: null },
     { type: 'page.patch', value: page },
   ]

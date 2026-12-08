@@ -18,6 +18,7 @@ import { createReactionCommands } from './commands/reactions'
 import { createSecretCommands } from './commands/secrets'
 import { createSelectionCommands } from './commands/selection'
 import { createSubmissionCommands } from './commands/submission'
+import { createTransactionCommands } from './commands/transactions'
 import { createUnreadCommands } from './commands/unread'
 import { createUserCommands } from './commands/user'
 import { createModel, type Commit } from './commit'
@@ -93,7 +94,7 @@ export function createController() {
       ...createUnreadCommands(model, read, write),
       ...createUserCommands(gateway),
       loadBans: inspection.loadBans,
-      transaction: inspection.transaction,
+      ...createTransactionCommands(model, write, gateway),
       loadSnapshot: inspection.loadSnapshot,
       loadHistory: inspection.loadHistory,
       revealSecret: secrets.revealSecret,
