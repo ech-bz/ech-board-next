@@ -70,6 +70,7 @@ pub fn routes(config: &mut web::ServiceConfig) {
             web::get().to(debug_history),
         )
         .route("/api/history/author/{esid}", web::get().to(author_history))
+        .route("/api/history/transactions", web::get().to(transaction_history))
         .route("/api/transactions", web::post().to(transactions))
         .route("/api/content", web::post().to(assets::content_put))
         .route("/api/media", web::post().to(assets::media_put))
@@ -114,6 +115,11 @@ struct History {
 struct AuthorHistory {
     from: Option<String>,
     limit: u32,
+}
+
+#[derive(Deserialize)]
+struct TransactionHistory {
+    from: Option<String>,
 }
 
 async fn health() -> &'static str {
@@ -738,6 +744,15 @@ async fn author_history(
     let esid = parse_esid(&path)?;
     let from = query.from.as_deref().map(str::parse::<Txid>).transpose()?;
     let page = app.forum.author_history(&esid, from, query.limit).await?;
+    Ok(encoded(&to_bytes(&page)?))
+}
+
+async fn transaction_history(
+    app: web::Data<App>,
+    query: web::Query<TransactionHistory>,
+) -> Result<HttpResponse, DomainError> {
+    let from = query.from.as_deref().map(str::parse::<Txid>).transpose()?;
+    let page = app.forum.transaction_history(from).await?;
     Ok(encoded(&to_bytes(&page)?))
 }
 

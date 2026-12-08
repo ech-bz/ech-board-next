@@ -33,6 +33,19 @@ pub struct AuthorHistoryPage {
     pub length: Option<u64>,
 }
 
+#[derive(serde::Serialize)]
+pub struct TransactionHistoryPage {
+    entries: Vec<TransactionHistoryEntry>,
+    next: Option<Txid>,
+}
+
+#[derive(serde::Serialize)]
+struct TransactionHistoryEntry {
+    txid: Txid,
+    time: Option<u64>,
+    function: String,
+}
+
 pub struct Query {
     pub user: UserPart,
     pub decryptions: Vec<Esid>,
@@ -425,6 +438,38 @@ impl Forum {
             next,
             length,
         })
+    }
+
+    pub async fn transaction_history(
+        &self,
+        from: Option<Txid>,
+    ) -> Result<TransactionHistoryPage, DomainError> {
+        const LIMIT: usize = 100;
+        let root = self.root();
+        let (mut records, _) = self
+            .db
+            .history(&root, "backward", from, (LIMIT + 1) as u64, None)
+            .await?;
+        let next = if records.len() > LIMIT {
+            records
+                .pop()
+                .map(|record| record.tx.txid(&root))
+                .transpose()?
+        } else {
+            None
+        };
+        let entries = records
+            .into_iter()
+            .map(|record| {
+                let tx = record.tx;
+                Ok::<_, DomainError>(TransactionHistoryEntry {
+                    txid: tx.txid(&root)?,
+                    time: ServerContext::decode(&tx.server.ctx).ok().map(|ctx| ctx.time),
+                    function: tx.user.call.function,
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(TransactionHistoryPage { entries, next })
     }
 
     #[tracing::instrument(
