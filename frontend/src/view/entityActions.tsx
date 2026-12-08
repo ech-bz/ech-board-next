@@ -1,8 +1,8 @@
 import { createContext, useContext, type Accessor, type JSX } from 'solid-js'
 import type { EntityObject } from '../model/entities/entity'
 import type { Post } from '../model/entities/post'
-import { canBan, canBanAny, canBoardCore, canThreadAdminMgmt, roleForThreadAction, type BanScope, type ThreadAction } from '../model/rules/permissions'
-import { withThreadRoles, type RoleKind, type RoleOption } from '../model/rules/roles'
+import { canBan, canBanAny, canBoardCore, canThreadAdminMgmt, type BanScope } from '../model/rules/permissions'
+import type { RoleKind, RoleOption } from '../model/rules/roles'
 import { useForumQueries } from './bindings/forum'
 import { useMod } from './mod'
 import { useModals } from './modals'
@@ -13,7 +13,6 @@ export interface EntityActions {
   runBanMedia: (post: Post, threadId: string, hashes: Uint8Array[]) => void
   runUnbanMedia: (post: Post, threadId: string, hashes: Uint8Array[]) => void
   roleKinds: Accessor<RoleKind[]>
-  canThreadManage: (threadId: string) => boolean
   threadId: () => string | null
   selectedPosts: (ids: Set<string>) => Post[]
   deletedCount: (ids: Set<string>) => number
@@ -41,15 +40,12 @@ export function EntityActionsProvider(props: { roles: RoleOption[]; children: JS
   const read = useForumQueries()
   const mod = useMod()
   const modals = useModals()
-  const threadRoles = (threadId: string) => withThreadRoles(props.roles, read.rolesForThread(threadId))
-  const canThread = (action: ThreadAction) => (threadId: string) => !!roleForThreadAction(action, threadRoles(threadId))
   const value: EntityActions = {
     runPostDelete: (post, threadId, action) => mod.runPostDelete(post, action, threadId),
     runUnban: (target, author, scope, id) => mod.runUnban(target, author, scope, id),
     runBanMedia: (post, threadId, hashes) => mod.runPostBanMedia(post, threadId, hashes),
     runUnbanMedia: (post, threadId, hashes) => mod.runPostUnbanMedia(post, threadId, hashes),
     roleKinds: () => props.roles.map((role) => role.kind),
-    canThreadManage: canThread('edit_topic'),
     threadId: () => read.threadId(),
     selectedPosts: (ids) => {
       const posts: Post[] = []

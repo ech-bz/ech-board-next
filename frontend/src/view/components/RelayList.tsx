@@ -95,10 +95,10 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
     const items: MenuItem[] = [
       { label: t('forum.copyEsid'), onClick: () => { void controller.copyForumEsid(forum.forumId).catch(reportError) } },
     ]
-    if (forumObject && roleForForumSettings(forumObject.roles)) items.push(
-      { label: t('forum.editTitle'), onClick: () => controller.openForumTitle(forum.forumId) },
-      { label: t('forum.createBoard'), onClick: () => controller.openCreateBoard(forum.forumId) },
-    )
+    if (forumObject) {
+      items.push({ label: t('mod.manageForum'), onClick: () => controller.openForumTitle(forum.forumId) })
+      if (roleForForumSettings(forumObject.roles)) items.push({ label: t('forum.createBoard'), onClick: () => controller.openCreateBoard(forum.forumId) })
+    }
     items.push(
       { label: t('mod.debug'), onClick: () => ea.openLogs('forum', undefined, forum.relayUrl) },
       { label: t('tx.title'), onClick: () => ea.openTransaction('', forum.relayUrl) },

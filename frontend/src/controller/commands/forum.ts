@@ -12,20 +12,21 @@ import type { Receive } from '../ingestion/receive'
 import { Calls } from '../io/ech/forumApi'
 
 export function createForumCommands(model: ForumState, commit: Commit, gateway: ForumGateway, receive: Receive, onError: (error: unknown) => void) {
-  const moderator = (forumId: string) => {
+  const forumOf = (forumId: string) => {
     const scope = model.scopes[forumKey(forumId)]
-    const forum = scope ? Object.values(scope.entities.forums)[0] : null
-    return forum ? roleForForumSettings(forum.roles) : null
+    return scope ? Object.values(scope.entities.forums)[0] : undefined
   }
+  const moderator = (forumId: string) => roleForForumSettings(forumOf(forumId)?.roles ?? [])
 
   return {
     openForumTitle(forumId: string) {
-      if (moderator(forumId)) commit({ type: 'dialogs.patch', value: { forumTitle: { forumId } } })
+      if (forumOf(forumId)) commit({ type: 'dialogs.patch', value: { forumTitle: { forumId: forumKey(forumId) } } })
     },
     async setForumTitle(forumId: string, title: string) {
       if (model.operations.moderating || !title.trim()) return
-      const scope = model.scopes[forumKey(forumId)]
-      const role = moderator(forumId)
+      const root = forumKey(forumId)
+      const scope = model.scopes[root]
+      const role = moderator(root)
       if (!scope || !role) return
       commit({ type: 'operations.patch', value: { moderating: true } })
       try {
@@ -33,8 +34,12 @@ export function createForumCommands(model: ForumState, commit: Commit, gateway: 
         const hash = toHex(blake2b(bytes, { dkLen: 32 }))
         const api = await gateway.connect(scope.relayUrl)
         await api.append(Calls.forum.set_title(hash), [{ hash, bytes }], roleTweak(role))
-        const data = await gateway.readForum(scope.relayUrl)
-        receive(forumChanges(data), { type: 'dialogs.patch', value: { forumTitle: null } })
+        const changes = forumChanges(await gateway.readForum(scope.relayUrl))
+        if (model.dialogs.forumTitle?.forumId === root) {
+          receive(changes, { type: 'dialogs.patch', value: { forumTitle: null } })
+        } else {
+          receive(changes)
+        }
       } catch (error) {
         onError(error)
       } finally {

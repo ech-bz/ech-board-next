@@ -7,6 +7,5 @@ export function threadModItems(
   ea: EntityActions,
   u: { threadId: string },
 ): MenuItem[] {
-  if (!ea.canThreadManage(u.threadId)) return []
   return [{ label: t('mod.manageThread'), onClick: () => ea.openThreadSettings(u.threadId) }]
 }

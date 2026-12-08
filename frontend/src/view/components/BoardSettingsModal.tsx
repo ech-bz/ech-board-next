@@ -45,13 +45,35 @@ export interface BoardModActions {
   runBoardDelModerator: (target: string) => Promise<void>
 }
 
+function BoardSettingField(props: {
+  label: string
+  value: string | number
+  draft: string
+  type?: 'number'
+  editable: boolean
+  busy: boolean
+  onInput: (value: string) => void
+  onSave: (value: string) => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div class={sectionVariants()}>
+      <div class={labelVariants()}>{props.label}</div>
+      <Show when={props.editable} fallback={<p class="whitespace-pre-wrap break-words text-md text-secondary">{props.value === '' ? '—' : props.value}</p>}>
+        <div class={rowVariants()}>
+          <Field as="input" type={props.type} grow="min-w-input" aria-label={props.label} value={props.draft} onInput={(e) => props.onInput(e.currentTarget.value)} />
+          <Button disabled={props.busy} onClick={() => props.onSave(props.draft)}>{t('mod.save')}</Button>
+        </div>
+      </Show>
+    </div>
+  )
+}
+
 export function BoardSettingsModal(props: {
   onClose: () => void
   board: Board
-  description: string
   moderators: string[]
   relayUrl: string
-  boardId: string
   canCore: boolean
   canSoft: boolean
   mod: BoardModActions
@@ -73,18 +95,22 @@ export function BoardSettingsModal(props: {
   const [newMod, setNewMod] = createSignal('')
 
   createEffect(() => {
-    setDesc(props.description)
     const bp = props.board
-    setMaxMedia(String(bp.maxMedia))
-    setBumpLimit(String(bp.bumpLimit))
-    setPostRateLimit(String(bp.postRateLimit))
-    setReactionRateLimit(String(bp.reactionRateLimit))
-    setPowBits(String(bp.powBits))
-    setIgnoreBans(!!bp.ignoreForumBans)
-    setReactions(((bp.reactions as Uint8Array[] | undefined) ?? []).map((entry) => new Uint8Array(entry)))
-    setPinned(bp.pinned)
-    setNewPin('')
-    setNewMod('')
+    if (props.canSoft) {
+      setDesc(bp.description)
+      setReactions(bp.reactions)
+      setPinned(bp.pinned)
+      setNewPin('')
+    }
+    if (props.canCore) {
+      setMaxMedia(String(bp.maxMedia))
+      setBumpLimit(String(bp.bumpLimit))
+      setPostRateLimit(String(bp.postRateLimit))
+      setReactionRateLimit(String(bp.reactionRateLimit))
+      setPowBits(String(bp.powBits))
+      setIgnoreBans(bp.ignoreForumBans)
+      setNewMod('')
+    }
   })
 
   const saveNumber = (fn: (v: number) => void) => (raw: string) => {
@@ -142,132 +168,87 @@ export function BoardSettingsModal(props: {
   }
 
   return (
-    <Modal title={t('settings.board.title')} onClose={props.onClose}>
-      <Show when={props.canSoft}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.board.description')}</div>
-          <div class={rowVariants()}>
-            <Field as="input" grow="min-w-input" value={desc()} onInput={(e) => setDesc(e.currentTarget.value)} />
-            <Button disabled={props.mod.busy} onClick={() => void props.mod.runBoardSetDescription(desc())}>
-              {t('mod.save')}
-            </Button>
-          </div>
-        </div>
-      </Show>
+    <Modal title={t('mod.manageBoard')} onClose={props.onClose}>
+      <BoardSettingField
+        label={t('settings.board.description')} value={props.board.description} draft={desc()}
+        editable={props.canSoft} busy={props.mod.busy} onInput={setDesc} onSave={props.mod.runBoardSetDescription}
+      />
+      <BoardSettingField
+        type="number" label={t('settings.board.maxMedia')} value={props.board.maxMedia} draft={maxMedia()}
+        editable={props.canCore} busy={props.mod.busy} onInput={setMaxMedia} onSave={saveNumber(props.mod.runBoardSetMaxMedia)}
+      />
+      <BoardSettingField
+        type="number" label={t('settings.board.bumpLimit')} value={props.board.bumpLimit} draft={bumpLimit()}
+        editable={props.canCore} busy={props.mod.busy} onInput={setBumpLimit} onSave={saveNumber(props.mod.runBoardSetBumpLimit)}
+      />
+      <BoardSettingField
+        type="number" label={t('settings.board.postRateLimit')} value={props.board.postRateLimit} draft={postRateLimit()}
+        editable={props.canCore} busy={props.mod.busy} onInput={setPostRateLimit} onSave={saveNumber(props.mod.runBoardSetPostRateLimit)}
+      />
+      <BoardSettingField
+        type="number" label={t('settings.board.reactionRateLimit')} value={props.board.reactionRateLimit} draft={reactionRateLimit()}
+        editable={props.canCore} busy={props.mod.busy} onInput={setReactionRateLimit} onSave={saveNumber(props.mod.runBoardSetReactionRateLimit)}
+      />
+      <BoardSettingField
+        type="number" label={t('settings.board.powBits')} value={props.board.powBits} draft={powBits()}
+        editable={props.canCore} busy={props.mod.busy} onInput={setPowBits} onSave={saveNumber(props.mod.runBoardSetPowBits)}
+      />
+      <div class={sectionVariants()}>
+        <label class={toggleLabelVariants()}>
+          <input
+            type="checkbox"
+            checked={props.canCore ? ignoreBans() : props.board.ignoreForumBans}
+            disabled={!props.canCore || props.mod.busy}
+            onChange={(e) => {
+              setIgnoreBans(e.currentTarget.checked)
+              void props.mod.runBoardSetIgnoreForumBans(e.currentTarget.checked)
+            }}
+          />
+          <span>{t('settings.board.ignoreForumBans')}</span>
+        </label>
+      </div>
 
-      <Show when={props.canCore}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.board.maxMedia')}</div>
-          <div class={rowVariants()}>
-            <Field as="input" type="number" grow="min-w-input" value={maxMedia()} onInput={(e) => setMaxMedia(e.currentTarget.value)} />
-            <Button disabled={props.mod.busy} onClick={() => saveNumber(props.mod.runBoardSetMaxMedia)(maxMedia())}>
-              {t('mod.save')}
-            </Button>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={props.canCore}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.board.bumpLimit')}</div>
-          <div class={rowVariants()}>
-            <Field as="input" type="number" grow="min-w-input" value={bumpLimit()} onInput={(e) => setBumpLimit(e.currentTarget.value)} />
-            <Button disabled={props.mod.busy} onClick={() => saveNumber(props.mod.runBoardSetBumpLimit)(bumpLimit())}>
-              {t('mod.save')}
-            </Button>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={props.canCore}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.board.postRateLimit')}</div>
-          <div class={rowVariants()}>
-            <Field as="input" type="number" grow="min-w-input" value={postRateLimit()} onInput={(e) => setPostRateLimit(e.currentTarget.value)} />
-            <Button disabled={props.mod.busy} onClick={() => saveNumber(props.mod.runBoardSetPostRateLimit)(postRateLimit())}>
-              {t('mod.save')}
-            </Button>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={props.canCore}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.board.reactionRateLimit')}</div>
-          <div class={rowVariants()}>
-            <Field as="input" type="number" grow="min-w-input" value={reactionRateLimit()} onInput={(e) => setReactionRateLimit(e.currentTarget.value)} />
-            <Button disabled={props.mod.busy} onClick={() => saveNumber(props.mod.runBoardSetReactionRateLimit)(reactionRateLimit())}>
-              {t('mod.save')}
-            </Button>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={props.canCore}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.board.powBits')}</div>
-          <div class={rowVariants()}>
-            <Field as="input" type="number" grow="min-w-input" value={powBits()} onInput={(e) => setPowBits(e.currentTarget.value)} />
-            <Button disabled={props.mod.busy} onClick={() => saveNumber(props.mod.runBoardSetPowBits)(powBits())}>
-              {t('mod.save')}
-            </Button>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={props.canCore}>
-        <div class={sectionVariants()}>
-          <label class={toggleLabelVariants()}>
-            <input
-              type="checkbox"
-              checked={ignoreBans()}
-              onChange={(e) => {
-                setIgnoreBans(e.currentTarget.checked)
-                void props.mod.runBoardSetIgnoreForumBans(e.currentTarget.checked)
-              }}
-            />
-            <span>{t('settings.board.ignoreForumBans')}</span>
-          </label>
-        </div>
-      </Show>
-
-      <Show when={props.canSoft}>
+      <Show when={props.canSoft || props.board.reactions.length > 0}>
         <div class={sectionVariants()}>
           <div class={labelVariants()}>{t('settings.board.reactions')}</div>
-          <div class={rowVariants()}>
-            <label>
-              <input
-                type="file"
-                class={hiddenInputVariants()}
-                accept="image/png,image/jpeg,image/gif,image/webp"
-                disabled={props.mod.busy}
-                onChange={(e) => void onReactionFile(e.currentTarget).catch(reportError)}
-              />
-              <span class={fileLabelVariants()}>{t('settings.board.addReaction')}</span>
-            </label>
-            <Button disabled={props.mod.busy || reactions().length === 0} onClick={() => void copyReactions()}>
-              {t('settings.board.copyReactions')}
-            </Button>
-            <Button disabled={props.mod.busy} onClick={() => void pasteReactions()}>
-              {t('settings.board.pasteReactions')}
-            </Button>
-            <Button disabled={props.mod.busy} onClick={() => void saveReactions()}>
-              {t('mod.save')}
-            </Button>
-          </div>
+          <Show when={props.canSoft}>
+            <div class={rowVariants()}>
+              <label>
+                <input
+                  type="file"
+                  class={hiddenInputVariants()}
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  disabled={props.mod.busy}
+                  onChange={(e) => void onReactionFile(e.currentTarget).catch(reportError)}
+                />
+                <span class={fileLabelVariants()}>{t('settings.board.addReaction')}</span>
+              </label>
+              <Button disabled={props.mod.busy || reactions().length === 0} onClick={() => void copyReactions()}>
+                {t('settings.board.copyReactions')}
+              </Button>
+              <Button disabled={props.mod.busy} onClick={() => void pasteReactions()}>
+                {t('settings.board.pasteReactions')}
+              </Button>
+              <Button disabled={props.mod.busy} onClick={() => void saveReactions()}>
+                {t('mod.save')}
+              </Button>
+            </div>
+          </Show>
           <div class={chipRowVariants()}>
-            <For each={reactions()}>
+            <For each={props.canSoft ? reactions() : props.board.reactions}>
               {(reaction, index) => (
                 <div class={chipVariants()}>
-                  <img class={chipImgVariants()} src={model.resources.reactions[resourceKey(props.relayUrl, toHex(reaction).replace(/^0x/, ''))]?.preview ?? reactionUrl(props.relayUrl, toHex(reaction), props.boardId)} alt="" />
-                  <IconButton
-                    size="xs"
-                    class={chipRemoveVariants()}
-                    disabled={props.mod.busy}
-                    onClick={() => setReactions(reactions().filter((_, i) => i !== index()))}
-                  >
-                    x
-                  </IconButton>
+                  <img class={chipImgVariants()} src={model.resources.reactions[resourceKey(props.relayUrl, toHex(reaction).replace(/^0x/, ''))]?.preview ?? reactionUrl(props.relayUrl, toHex(reaction), props.board.id)} alt="" />
+                  <Show when={props.canSoft}>
+                    <IconButton
+                      size="xs"
+                      class={chipRemoveVariants()}
+                      disabled={props.mod.busy}
+                      onClick={() => setReactions(reactions().filter((_, i) => i !== index()))}
+                    >
+                      x
+                    </IconButton>
+                  </Show>
                 </div>
               )}
             </For>
@@ -275,40 +256,44 @@ export function BoardSettingsModal(props: {
         </div>
       </Show>
 
-      <Show when={props.canSoft}>
+      <Show when={props.canSoft || props.board.pinned.length > 0}>
         <div class={sectionVariants()}>
           <div class={labelVariants()}>{t('settings.board.pinnedThreads')}</div>
-          <div class={rowVariants()}>
-            <Field
-              as="input"
-              grow="min-w-input"
-              value={newPin()}
-              placeholder={t('settings.board.pinnedPlaceholder')}
-              onInput={(e) => setNewPin(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') addPin()
-              }}
-            />
-            <Button disabled={props.mod.busy} onClick={addPin}>
-              {t('settings.board.addPinned')}
-            </Button>
-            <Button disabled={props.mod.busy || pinned().length === 0} onClick={() => void props.mod.runBoardSetPinned(pinned())}>
-              {t('mod.save')}
-            </Button>
-          </div>
+          <Show when={props.canSoft}>
+            <div class={rowVariants()}>
+              <Field
+                as="input"
+                grow="min-w-input"
+                value={newPin()}
+                placeholder={t('settings.board.pinnedPlaceholder')}
+                onInput={(e) => setNewPin(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') addPin()
+                }}
+              />
+              <Button disabled={props.mod.busy} onClick={addPin}>
+                {t('settings.board.addPinned')}
+              </Button>
+              <Button disabled={props.mod.busy || pinned().length === 0} onClick={() => void props.mod.runBoardSetPinned(pinned())}>
+                {t('mod.save')}
+              </Button>
+            </div>
+          </Show>
           <div class={listVariants()}>
-            <For each={pinned()}>
+            <For each={props.canSoft ? pinned() : props.board.pinned}>
               {(entry, index) => (
                 <div class={listItemVariants()}>
                   <span class={listAddressVariants()}>#{entry}</span>
-                  <button
-                    type="button"
-                    class={listRemoveVariants()}
-                    disabled={props.mod.busy}
-                    onClick={() => setPinned(pinned().filter((_, i) => i !== index()))}
-                  >
-                    x
-                  </button>
+                  <Show when={props.canSoft}>
+                    <button
+                      type="button"
+                      class={listRemoveVariants()}
+                      disabled={props.mod.busy}
+                      onClick={() => setPinned(pinned().filter((_, i) => i !== index()))}
+                    >
+                      x
+                    </button>
+                  </Show>
                 </div>
               )}
             </For>
@@ -316,32 +301,36 @@ export function BoardSettingsModal(props: {
         </div>
       </Show>
 
-      <Show when={props.canCore}>
+      <Show when={props.canCore || props.moderators.length > 0}>
         <div class={sectionVariants()}>
           <div class={labelVariants()}>{t('mod.moderators')}</div>
-          <div class={rowVariants()}>
-            <Field
-              as="input"
-              grow="min-w-input"
-              value={newMod()}
-              placeholder={t('settings.addrPlaceholder')}
-              onInput={(e) => setNewMod(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') addModerator()
-              }}
-            />
-            <Button disabled={props.mod.busy || !parseEsid(newMod())} onClick={addModerator}>
-              {t('settings.add')}
-            </Button>
-          </div>
+          <Show when={props.canCore}>
+            <div class={rowVariants()}>
+              <Field
+                as="input"
+                grow="min-w-input"
+                value={newMod()}
+                placeholder={t('settings.addrPlaceholder')}
+                onInput={(e) => setNewMod(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') addModerator()
+                }}
+              />
+              <Button disabled={props.mod.busy || !parseEsid(newMod())} onClick={addModerator}>
+                {t('settings.add')}
+              </Button>
+            </div>
+          </Show>
           <div class={listVariants()}>
             <For each={props.moderators}>
               {(moderator) => (
                 <div class={listItemVariants()}>
                   <span class={listAddressVariants()}>{moderator}</span>
-                  <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.runBoardDelModerator(moderator)}>
-                    {t('settings.remove')}
-                  </button>
+                  <Show when={props.canCore}>
+                    <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.runBoardDelModerator(moderator)}>
+                      {t('settings.remove')}
+                    </button>
+                  </Show>
                 </div>
               )}
             </For>

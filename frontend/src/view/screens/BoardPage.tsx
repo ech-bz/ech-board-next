@@ -1,6 +1,5 @@
 import { cva } from 'class-variance-authority'
 import { createEffect, For, Show } from 'solid-js'
-import { canBoardSettings } from '../../model/rules/permissions'
 import { useBoardInfo, useForumController, useLoadingMore, useThreadIds } from '../bindings/forum'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IconButton } from '../components/IconButton'
@@ -51,7 +50,7 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
     items.push({ label: t('mod.debug'), onClick: () => ea.openLogs('board', { kind: 'board', id: board.id }) })
     items.push({ label: t('mod.bans'), onClick: () => ea.openBans(t('mod.bans'), 'board', board.id) })
     items.push({ label: t('mod.moderators'), onClick: () => ea.openBoardModerators() })
-    if (canBoardSettings(ea.roleKinds())) items.push({ label: t('mod.manageBoard'), onClick: () => ea.openBoardSettings() })
+    items.push({ label: t('mod.manageBoard'), onClick: ea.openBoardSettings })
     return items
   }
   return (

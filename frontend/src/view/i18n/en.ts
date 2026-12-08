@@ -1,7 +1,6 @@
 import type { Dict } from './ru'
 
 export const en: Dict = {
-  'forum.editTitle': 'Edit title',
   'forum.title': 'Forum title',
   'forum.untitled': 'Untitled forum',
   'forum.copyEsid': 'Copy ESID',
@@ -268,6 +267,7 @@ export const en: Dict = {
   'mod.deleteThread': 'Delete thread',
   'mod.restoreThread': 'Restore thread',
   'mod.manageThread': 'Manage thread',
+  'mod.manageForum': 'Manage forum',
   'mod.pin': 'Pin',
   'mod.unpin': 'Unpin',
   'mod.edit': 'Edit',
@@ -346,7 +346,6 @@ export const en: Dict = {
   'tx.invalid': 'Invalid txid',
   'tx.notFound': 'Transaction not found',
   'settings.close': 'Close',
-  'settings.board.title': 'Board settings',
   'settings.board.description': 'Description',
   'settings.board.maxMedia': 'Max media',
   'settings.board.bumpLimit': 'Bump limit',
@@ -367,6 +366,9 @@ export const en: Dict = {
   'settings.thread.allowArt': 'Allow @art',
   'settings.thread.allowAi': 'Allow @ai',
   'settings.thread.state': 'State',
+  'settings.thread.open': 'open',
+  'settings.thread.closed': 'closed',
+  'settings.thread.pinned': 'pinned',
   'settings.thread.moderators': 'Thread moderators',
   'settings.thread.admin': 'Thread admin',
   'settings.add': 'Add',

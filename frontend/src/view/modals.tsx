@@ -3,7 +3,7 @@ import { toHex } from '../model/content/hex'
 import type { EntityObject } from '../model/entities/entity'
 import type { Post } from '../model/entities/post'
 import { identityKey as esidHex } from '../model/rules/identity'
-import { canBoardCore, canBoardSettings, canThreadAdminMgmt, roleForForumSettings, roleForThreadAction, type BanScope } from '../model/rules/permissions'
+import { canBoardCore, canThreadAdminMgmt, roleForBoardCore, roleForBoardSoft, roleForForumSettings, roleForThreadAction, roleForThreadAdminMgmt, type BanScope } from '../model/rules/permissions'
 import { withThreadRoles, type RoleKind, type RoleOption } from '../model/rules/roles'
 import { useForumController, useForumModel, useForumQueries } from './bindings/forum'
 import { BanModal } from './components/BanModal'
@@ -51,7 +51,11 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
   }
   const banTarget = () => model.dialogs.banTarget
   const bans = () => model.dialogs.bans
-  const boardSettings = () => model.dialogs.boardSettings
+  const boardSettings = () => {
+    const target = model.dialogs.boardSettings
+    const board = read.boardObject()
+    return target && board && target.forumId === model.page.forumId && target.boardId === board.id && read.info() ? board : null
+  }
   const logs = () => model.dialogs.logs
   const roleKinds = (): RoleKind[] => props.roles.map((role) => role.kind)
   const api: ModalsApi = {
@@ -110,7 +114,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
               moderators={thread().moderators.map(esidHex)}
               canEdit={!!roleForThreadAction('edit_topic', roles())}
               canPin={!!roleForThreadAction('pin', roles())}
-              canAdmin={canThreadAdminMgmt(roles().map((role) => role.kind))}
+              canAdmin={!!roleForThreadAdminMgmt(roles())}
               mod={{
                 busy: mod.busy(),
                 setTopic: (id, value) => mod.runThreadEditTopic(id, value),
@@ -191,31 +195,31 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
           />
         )}
       </Show>
-      <Show when={boardSettings() && read.boardObject() && read.info()}>
-        <BoardSettingsModal
-          onClose={() => controller.closeDialog('boardSettings')}
-          board={read.boardObject()!}
-          description={read.boardInfo()?.description ?? ''}
-          moderators={read.moderatorsOf(read.threadId() ?? '').board_mods.map(esidHex)}
-          relayUrl={read.info()!.relayUrl}
-          boardId={read.info()!.boardId}
-          canCore={canBoardCore(roleKinds())}
-          canSoft={canBoardSettings(roleKinds())}
-          mod={{
-            busy: mod.busy(),
-            runBoardSetDescription: (text) => mod.runBoardSetDescription(text),
-            runBoardSetMaxMedia: (v) => mod.runBoardSetMaxMedia(v),
-            runBoardSetBumpLimit: (v) => mod.runBoardSetBumpLimit(v),
-            runBoardSetPostRateLimit: (v) => mod.runBoardSetPostRateLimit(v),
-            runBoardSetReactionRateLimit: (v) => mod.runBoardSetReactionRateLimit(v),
-            runBoardSetPowBits: (v) => mod.runBoardSetPowBits(v),
-            runBoardSetIgnoreForumBans: (v) => mod.runBoardSetIgnoreForumBans(v),
-            runBoardSetReactions: (vals) => mod.runBoardSetReactions(vals),
-            runBoardSetPinned: (pinned) => mod.runBoardSetPinned(pinned),
-            runBoardAddModerator: (addr) => mod.runBoardAddModerator(read.info()!.boardId, addr),
-            runBoardDelModerator: (addr) => mod.runBoardDelModerator(read.info()!.boardId, addr),
-          }}
-        />
+      <Show when={boardSettings()}>
+        {(board) => (
+          <BoardSettingsModal
+            onClose={() => controller.closeDialog('boardSettings')}
+            board={board()}
+            moderators={board().moderators.map(esidHex)}
+            relayUrl={read.info()!.relayUrl}
+            canCore={!!roleForBoardCore(props.roles)}
+            canSoft={!!roleForBoardSoft(props.roles)}
+            mod={{
+              busy: mod.busy(),
+              runBoardSetDescription: mod.runBoardSetDescription,
+              runBoardSetMaxMedia: mod.runBoardSetMaxMedia,
+              runBoardSetBumpLimit: mod.runBoardSetBumpLimit,
+              runBoardSetPostRateLimit: mod.runBoardSetPostRateLimit,
+              runBoardSetReactionRateLimit: mod.runBoardSetReactionRateLimit,
+              runBoardSetPowBits: mod.runBoardSetPowBits,
+              runBoardSetIgnoreForumBans: mod.runBoardSetIgnoreForumBans,
+              runBoardSetReactions: mod.runBoardSetReactions,
+              runBoardSetPinned: mod.runBoardSetPinned,
+              runBoardAddModerator: (addr) => mod.runBoardAddModerator(board().id, addr),
+              runBoardDelModerator: (addr) => mod.runBoardDelModerator(board().id, addr),
+            }}
+          />
+        )}
       </Show>
     </ModalsCtx.Provider>
   )

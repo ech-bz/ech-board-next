@@ -77,7 +77,7 @@ export function createController() {
       ...navigationCommands,
       ...posts,
       ...previews,
-      ...createOverlayCommands(write),
+      ...createOverlayCommands(model, write),
       ...createAudioCommands(model, read, write),
       ...createSubmissionCommands(model, read, gateway, receive, posting, composer),
       ...createReactionCommands(write),

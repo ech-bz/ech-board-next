@@ -19,22 +19,26 @@ export function ForumTitleModal(props: {
   }
 
   return (
-    <Modal title={t('forum.editTitle')} onClose={props.onClose}>
-      <form class="flex flex-col gap-4" onSubmit={submit}>
-        <label class="flex flex-col gap-2">
-          <span>{t('forum.title')}</span>
-          <Field value={title()} autofocus required disabled={props.busy} onInput={(event) => setTitle(event.currentTarget.value)} />
-        </label>
-        <Show when={!props.allowed}>
-          <p class="text-danger">{t('error.NotAuthorized')}</p>
-        </Show>
-        <div class="flex justify-end gap-2">
-          <Button onClick={props.onClose}>{t('mod.cancel')}</Button>
-          <Button type="submit" disabled={props.busy || !props.allowed || !title().trim()}>
-            {props.busy ? t('common.loading') : t('mod.save')}
-          </Button>
+    <Modal title={t('mod.manageForum')} onClose={props.onClose}>
+      <Show when={props.allowed} fallback={
+        <div class="flex flex-col gap-2">
+          <div class="font-bold">{t('forum.title')}</div>
+          <p class="whitespace-pre-wrap break-words text-md text-secondary">{props.initial || '—'}</p>
         </div>
-      </form>
+      }>
+        <form class="flex flex-col gap-4" onSubmit={submit}>
+          <label class="flex flex-col gap-2">
+            <span>{t('forum.title')}</span>
+            <Field value={title()} autofocus required disabled={props.busy} onInput={(event) => setTitle(event.currentTarget.value)} />
+          </label>
+          <div class="flex justify-end gap-2">
+            <Button onClick={props.onClose}>{t('mod.cancel')}</Button>
+            <Button type="submit" disabled={props.busy || !title().trim()}>
+              {props.busy ? t('common.loading') : t('mod.save')}
+            </Button>
+          </div>
+        </form>
+      </Show>
     </Modal>
   )
 }

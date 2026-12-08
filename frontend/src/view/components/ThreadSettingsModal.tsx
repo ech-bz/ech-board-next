@@ -8,6 +8,7 @@ import { Modal } from './Modal'
 
 const sectionVariants = cva('mb-4')
 const labelVariants = cva('mb-2 font-bold')
+const valueVariants = cva('whitespace-pre-wrap break-words text-md text-secondary')
 const rowVariants = cva('flex flex-wrap items-center gap-2')
 const listVariants = cva('mt-2.5 flex flex-col gap-1.5')
 const listItemVariants = cva('flex items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 font-mono text-sm text-secondary')
@@ -81,75 +82,66 @@ export function ThreadSettingsModal(props: {
 
   return (
     <Modal title={t('mod.manageThread')} onClose={props.onClose}>
-      <Show when={props.canEdit}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.thread.topic')}</div>
+      <div class={sectionVariants()}>
+        <div class={labelVariants()}>{t('settings.thread.topic')}</div>
+        <Show when={props.canEdit} fallback={<p class={valueVariants()}>{props.topic || '—'}</p>}>
           <div class={rowVariants()}>
-            <Field as="input" grow="min-w-input" value={topic()} onInput={(e) => setTopic(e.currentTarget.value)} />
+            <Field as="input" grow="min-w-input" aria-label={t('settings.thread.topic')} value={topic()} onInput={(e) => setTopic(e.currentTarget.value)} />
             <Button disabled={props.mod.busy} onClick={() => void props.mod.setTopic(props.threadId, topic().trim())}>
               {t('mod.save')}
             </Button>
           </div>
-        </div>
-      </Show>
+        </Show>
+      </div>
 
-      <Show when={props.canEdit}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.thread.minPosts')}</div>
+      <div class={sectionVariants()}>
+        <div class={labelVariants()}>{t('settings.thread.minPosts')}</div>
+        <Show when={props.canEdit} fallback={<p class={valueVariants()}>{props.minPosts}</p>}>
           <div class={rowVariants()}>
-            <Field as="input" type="number" min="0" grow="min-w-input" value={minPosts()} onInput={(e) => setMinPosts(e.currentTarget.value)} />
+            <Field as="input" type="number" min="0" grow="min-w-input" aria-label={t('settings.thread.minPosts')} value={minPosts()} onInput={(e) => setMinPosts(e.currentTarget.value)} />
             <Button disabled={props.mod.busy || !validMinPosts()} onClick={() => void props.mod.setMinPosts(props.threadId, parsedMinPosts())}>
               {t('mod.save')}
             </Button>
           </div>
-        </div>
-      </Show>
+        </Show>
+      </div>
 
-      <Show when={props.canEdit}>
-        <div class={sectionVariants()}>
-          <label class={toggleLabelVariants()}>
-            <input
-              type="checkbox"
-              checked={props.allowArt}
-              disabled={props.mod.busy}
-              onChange={(e) => void props.mod.setAllowArt(props.threadId, e.currentTarget.checked)}
-            />
-            <span>{t('settings.thread.allowArt')}</span>
-          </label>
-        </div>
-      </Show>
+      <div class={sectionVariants()}>
+        <label class={toggleLabelVariants()}>
+          <input
+            type="checkbox"
+            checked={props.allowArt}
+            disabled={!props.canEdit || props.mod.busy}
+            onChange={(e) => void props.mod.setAllowArt(props.threadId, e.currentTarget.checked)}
+          />
+          <span>{t('settings.thread.allowArt')}</span>
+        </label>
+      </div>
 
-      <Show when={props.canEdit}>
-        <div class={sectionVariants()}>
-          <label class={toggleLabelVariants()}>
-            <input
-              type="checkbox"
-              checked={props.allowAi}
-              disabled={props.mod.busy}
-              onChange={(e) => void props.mod.setAllowAi(props.threadId, e.currentTarget.checked)}
-            />
-            <span>{t('settings.thread.allowAi')}</span>
-          </label>
-        </div>
-      </Show>
+      <div class={sectionVariants()}>
+        <label class={toggleLabelVariants()}>
+          <input
+            type="checkbox"
+            checked={props.allowAi}
+            disabled={!props.canEdit || props.mod.busy}
+            onChange={(e) => void props.mod.setAllowAi(props.threadId, e.currentTarget.checked)}
+          />
+          <span>{t('settings.thread.allowAi')}</span>
+        </label>
+      </div>
 
-      <Show when={props.canEdit || props.canPin}>
-        <div class={sectionVariants()}>
-          <div class={labelVariants()}>{t('settings.thread.state')}</div>
-          <div class={rowVariants()}>
+      <div class={sectionVariants()}>
+        <div class={labelVariants()}>{t('settings.thread.state')}</div>
+        <p class={valueVariants()}>
+          {t(props.deleted ? 'post.deleted' : props.closed ? 'settings.thread.closed' : 'settings.thread.open')}
+          <Show when={props.pinned}>{` · ${t('settings.thread.pinned')}`}</Show>
+        </p>
+        <div class={rowVariants()}>
+          <Show when={props.canEdit}>
             <Show when={!props.deleted}>
-              <Show
-                when={props.closed}
-                fallback={
-                  <Button disabled={props.mod.busy} onClick={() => void props.mod.close(props.threadId)}>
-                    {t('mod.close')}
-                  </Button>
-                }
-              >
-                <Button disabled={props.mod.busy} onClick={() => void props.mod.open(props.threadId)}>
-                  {t('mod.open')}
-                </Button>
-              </Show>
+              <Button disabled={props.mod.busy} onClick={() => void (props.closed ? props.mod.open(props.threadId) : props.mod.close(props.threadId))}>
+                {t(props.closed ? 'mod.open' : 'mod.close')}
+              </Button>
             </Show>
             <Show
               when={props.deleted}
@@ -186,41 +178,45 @@ export function ThreadSettingsModal(props: {
                 {t('mod.restoreThread')}
               </Button>
             </Show>
-            <Show when={props.canPin && !props.deleted}>
-              <Button disabled={props.mod.busy} onClick={() => void props.mod.togglePin(props.threadId)}>
-                {props.pinned ? t('mod.unpin') : t('mod.pin')}
-              </Button>
-            </Show>
-          </div>
+          </Show>
+          <Show when={props.canPin && !props.deleted}>
+            <Button disabled={props.mod.busy} onClick={() => void props.mod.togglePin(props.threadId)}>
+              {props.pinned ? t('mod.unpin') : t('mod.pin')}
+            </Button>
+          </Show>
         </div>
-      </Show>
+      </div>
 
-      <Show when={props.canAdmin}>
+      <Show when={props.canAdmin || props.moderators.length > 0}>
         <div class={sectionVariants()}>
           <div class={labelVariants()}>{t('settings.thread.moderators')}</div>
-          <div class={rowVariants()}>
-            <Field
-              as="input"
-              grow="min-w-input"
-              value={newMod()}
-              placeholder={t('settings.addrPlaceholder')}
-              onInput={(e) => setNewMod(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') addModerator()
-              }}
-            />
-            <Button disabled={props.mod.busy || !parseEsid(newMod())} onClick={addModerator}>
-              {t('settings.add')}
-            </Button>
-          </div>
+          <Show when={props.canAdmin}>
+            <div class={rowVariants()}>
+              <Field
+                as="input"
+                grow="min-w-input"
+                value={newMod()}
+                placeholder={t('settings.addrPlaceholder')}
+                onInput={(e) => setNewMod(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') addModerator()
+                }}
+              />
+              <Button disabled={props.mod.busy || !parseEsid(newMod())} onClick={addModerator}>
+                {t('settings.add')}
+              </Button>
+            </div>
+          </Show>
           <div class={listVariants()}>
             <For each={props.moderators}>
               {(moderator) => (
                 <div class={listItemVariants()}>
                   <span class={listAddressVariants()}>{moderator}</span>
-                  <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.removeModerator(props.threadId, moderator)}>
-                    {t('settings.remove')}
-                  </button>
+                  <Show when={props.canAdmin}>
+                    <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.removeModerator(props.threadId, moderator)}>
+                      {t('settings.remove')}
+                    </button>
+                  </Show>
                 </div>
               )}
             </For>
@@ -228,32 +224,36 @@ export function ThreadSettingsModal(props: {
         </div>
       </Show>
 
-      <Show when={props.canAdmin}>
+      <Show when={props.canAdmin || props.admin}>
         <div class={sectionVariants()}>
           <div class={labelVariants()}>{t('settings.thread.admin')}</div>
-          <div class={rowVariants()}>
-            <Field
-              as="input"
-              grow="min-w-input"
-              value={newAdmin()}
-              placeholder={t('settings.addrPlaceholder')}
-              onInput={(e) => setNewAdmin(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') setAdmin()
-              }}
-            />
-            <Button disabled={props.mod.busy || !parseEsid(newAdmin())} onClick={setAdmin}>
-              {t('mod.save')}
-            </Button>
-          </div>
+          <Show when={props.canAdmin}>
+            <div class={rowVariants()}>
+              <Field
+                as="input"
+                grow="min-w-input"
+                value={newAdmin()}
+                placeholder={t('settings.addrPlaceholder')}
+                onInput={(e) => setNewAdmin(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') setAdmin()
+                }}
+              />
+              <Button disabled={props.mod.busy || !parseEsid(newAdmin())} onClick={setAdmin}>
+                {t('mod.save')}
+              </Button>
+            </div>
+          </Show>
           <Show when={props.admin}>
             {(admin) => (
               <div class={listVariants()}>
                 <div class={listItemVariants()}>
                   <span class={listAddressVariants()}>{admin()}</span>
-                  <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.setAdmin(props.threadId, null)}>
-                    {t('settings.remove')}
-                  </button>
+                  <Show when={props.canAdmin}>
+                    <button type="button" class={listRemoveVariants()} disabled={props.mod.busy} onClick={() => void props.mod.setAdmin(props.threadId, null)}>
+                      {t('settings.remove')}
+                    </button>
+                  </Show>
                 </div>
               </div>
             )}
