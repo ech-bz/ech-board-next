@@ -9,7 +9,7 @@ import { useErrors } from '../errors'
 import { useI18n } from '../i18n'
 import { PlusIcon } from '../icons/PlusIcon'
 import { useNav } from '../nav'
-import { useRoutes } from '../route'
+import { useRoutes, type Route } from '../route'
 import { Field } from './Field'
 import { IconButton } from './IconButton'
 import { DropdownMenu, type MenuItem } from './Menu/DropdownMenu'
@@ -75,7 +75,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
   const nav = useNav()
   const { t } = useI18n()
   const { reportError, errorMessage } = useErrors()
-  const { boardPath } = useRoutes()
+  const { boardPath, routeToPath } = useRoutes()
   const [relayInput, setRelayInput] = createSignal('')
   const isCollapsed = (forumId: string) => model.navigation.collapsedForums.includes(forumKey(forumId))
   const toggle = (forumId: string) => controller.toggleForum(forumId)
@@ -97,7 +97,8 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
       { label: t('mod.debug'), onClick: () => ea.openLogs('forum', undefined, forum.relayUrl) },
     ]
     if (forumObject && roleForForumSettings(forumObject.roles)) items.push({ label: t('forum.createBoard'), onClick: () => controller.openCreateBoard(forum.forumId) })
-    items.push({ label: t('tx.title'), onClick: () => nav.navigate({ page: 'transactions', forumId: forum.forumId }) })
+    const transactions: Route = { page: 'transactions', forumId: forum.forumId }
+    items.push({ label: t('tx.title'), href: routeToPath(transactions), onClick: () => nav.navigate(transactions) })
     if (forumKey(forum.forumId) !== model.navigation.defaultForumId) items.push({ label: t('forum.removeRelay'), danger: true, onClick: () => remove(forum) })
     items.push(
       {

@@ -14,6 +14,7 @@ import { useI18n } from '../i18n'
 import { SquarePenIcon } from '../icons/SquarePenIcon'
 import { useMobileTabs } from '../interactions/mobileNav'
 import { useNav } from '../nav'
+import { useRoutes, type Route } from '../route'
 
 const pageVariants = cva('flex min-h-screen min-w-0 flex-col')
 const screenVariants = cva('flex min-h-dvh flex-col')
@@ -34,6 +35,7 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
   const ea = useEntityActions()
   const store = useForumController()
   const nav = useNav()
+  const { routeToPath } = useRoutes()
   const compose = () => nav.navigate({ page: 'compose', forumId: props.forumId, slug: props.slug })
   const openThread = (number: number) => nav.navigate({ page: 'thread', forumId: props.forumId, slug: props.slug, threadNum: number })
   let sentinel!: HTMLDivElement
@@ -46,7 +48,8 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
     const items: MenuItem[] = []
     const board = info()
     if (!board) return items
-    items.push({ label: t('board.catalog.open'), onClick: () => nav.navigate({ page: 'catalog', forumId: props.forumId, slug: props.slug }) })
+    const catalog: Route = { page: 'catalog', forumId: props.forumId, slug: props.slug }
+    items.push({ label: t('board.catalog.open'), href: routeToPath(catalog), onClick: () => nav.navigate(catalog) })
     items.push({ label: t('mod.debug'), onClick: () => ea.openLogs('board', { kind: 'board', id: board.id }) })
     items.push({ label: t('mod.bans'), onClick: () => ea.openBans(t('mod.bans'), 'board', board.id) })
     items.push({ label: t('mod.moderators'), onClick: () => ea.openBoardModerators() })

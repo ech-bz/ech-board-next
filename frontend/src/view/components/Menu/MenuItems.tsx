@@ -52,7 +52,19 @@ function MenuItemButton(props: { item: MenuItem; onDone: () => void; kind: 'butt
         }
       >
         {(href) => (
-          <a href={href()} target="_blank" rel="noopener noreferrer" class={menuItemVariants({ danger: props.item.danger })} onClick={() => props.onDone()}>
+          <a
+            href={href()}
+            target={props.item.onClick ? undefined : '_blank'}
+            rel={props.item.onClick ? undefined : 'noopener noreferrer'}
+            class={menuItemVariants({ danger: props.item.danger })}
+            onClick={(event) => {
+              const open = props.item.onClick
+              if (open && (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) return
+              if (open) event.preventDefault()
+              props.onDone()
+              open?.()
+            }}
+          >
             {props.item.label}
           </a>
         )}
