@@ -5,6 +5,7 @@ import { canSubmitNewPost } from '../../../model/state/composer'
 import { useForumController, useForumModel, useForumQueries } from '../../bindings/forum'
 import { useComposerBridge } from '../../composerBridge'
 import { extendComposerBackground } from '../../effects/composerBackground'
+import { usesNativeKeyboardViewport } from '../../effects/threadViewport'
 import { useErrors } from '../../errors'
 import { useI18n } from '../../i18n'
 import { ChevronDownIcon } from '../../icons/ChevronDownIcon'
@@ -195,7 +196,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
     text()
     if (!el || pos == null) return
     pendingCaret = null
-    el.focus({ preventScroll: !isThread() })
+    el.focus({ preventScroll: !isThread() && !usesNativeKeyboardViewport() })
     el.setSelectionRange(pos, pos)
     followEnd()
   })

@@ -1,5 +1,9 @@
 import { onCleanup } from 'solid-js'
 
+export function usesNativeKeyboardViewport(): boolean {
+  return document.querySelector('meta[name="viewport"][content*="interactive-widget=resizes-visual"]') !== null
+}
+
 export function observeThreadViewport(
   scroller: HTMLElement,
   column: HTMLElement | undefined,
@@ -13,8 +17,7 @@ export function observeThreadViewport(
   const composer = screen?.querySelector<HTMLElement>(':scope > [data-composer]')
   if (!screen || !page || !header || !composer) return
 
-  const nativeKeyboard = document.querySelector('meta[name="viewport"][content*="interactive-widget=resizes-visual"]')
-  const viewport = nativeKeyboard ? null : window.visualViewport
+  const viewport = usesNativeKeyboardViewport() ? null : window.visualViewport
   const listeners = new AbortController()
   const { signal } = listeners
   const standalone = window.matchMedia('(display-mode: standalone)').matches
