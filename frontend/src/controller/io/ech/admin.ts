@@ -6,6 +6,7 @@ import type { HistoryKind } from '../../../model/state/inspection'
 import { Calls, type ForumApi } from "./forumApi"
 import { BanEntriesSchema, decodeEntity, type BanValue } from "./protocol/entities"
 import { parseResources } from "./relay"
+import { relayEndpoint } from './resolve'
 import type { Resources } from "./protocol/transactions"
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init)
@@ -20,10 +21,11 @@ export async function fetchHistory(
   cursor?: string | null,
 ): Promise<{ entries: Tx[]; next: string | null; length: bigint | null }> {
   const hex = id.replace(/^0x/, "")
+  const relay = (await relayEndpoint(base)).replace(/\/$/, '')
   if (kind === 'author') {
     const page = cursor ? `&from=${encodeURIComponent(cursor)}` : ''
     const response = await fetch(
-      `${base.replace(/\/$/, '')}/api/history/author/${encodeURIComponent(hex)}?limit=32${page}`,
+      `${relay}/api/history/author/${encodeURIComponent(hex)}?limit=32${page}`,
     )
     if (!response.ok) throw await responseError(response)
     const result = AuthorHistoryPageSchema.parse(new Uint8Array(await response.arrayBuffer()))
@@ -31,7 +33,7 @@ export async function fetchHistory(
   }
   const page = cursor ? `&before=${cursor}` : ""
   const response = await fetch(
-    `${base.replace(/\/$/, "")}/api/debug/history/${kind}/${hex}?limit=${HISTORY_LIMIT}${page}`,
+    `${relay}/api/debug/history/${kind}/${hex}?limit=${HISTORY_LIMIT}${page}`,
   )
   if (!response.ok) throw await responseError(response)
   const result = HistoryPageSchema.parse(new Uint8Array(await response.arrayBuffer()))
@@ -60,7 +62,8 @@ export interface EntitySnapshot {
 
 export async function fetchEntitySnapshot(base: string, kind: EntityKind, entityId: string): Promise<EntitySnapshot> {
   const id = entityId.replace(/^0x/, "")
-  const response = await fetch(`${base.replace(/\/$/, "")}/api/debug/entity/${kind}/${id}`)
+  const relay = (await relayEndpoint(base)).replace(/\/$/, '')
+  const response = await fetch(`${relay}/api/debug/entity/${kind}/${id}`)
   if (!response.ok) throw await responseError(response)
   const bytes = new Uint8Array(await response.arrayBuffer())
   return { id, bytes, entity: decodeEntity(kind, bytes) }

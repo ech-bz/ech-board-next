@@ -3,6 +3,7 @@ import { forumKey } from '../../model/selectors/forum'
 import type { DialogState } from '../../model/state/dialogs'
 import type { ForumState } from '../../model/state/forum'
 import { type Commit } from '../commit'
+import { EntityId } from '../io/ech/protocol/entityId'
 
 
 export function createOverlayCommands(model: ForumState, commit: Commit) {
@@ -16,7 +17,10 @@ export function createOverlayCommands(model: ForumState, commit: Commit) {
     openBan(postIds: string[], threadId: string, deletePosts = false, txid: string | null = null) { commit({ type: 'dialogs.patch', value: { banTarget: { postIds, threadId, deletePosts, txid } } }) },
     openBanTxid(threadId: string) { commit({ type: 'dialogs.patch', value: { banTarget: { postIds: [], threadId, deletePosts: false, txid: '' } } }) },
     openBans(title: string, kind: 'forum' | 'board' | 'thread', id: string, relayUrl?: string) { commit({ type: 'dialogs.patch', value: { bans: { title, kind, id, relayUrl } } }) },
-    openLogs(tab: EntityKind, object?: EntityObject, relayUrl?: string) { commit({ type: 'dialogs.patch', value: { logs: { tab, object: object ?? null, relayUrl } } }) },
+    openLogs(kind: EntityKind, object?: EntityObject, relayUrl?: string) {
+      const target = object ?? (kind === 'forum' ? { kind, id: EntityId.forum() } : null)
+      commit({ type: 'dialogs.patch', value: { logs: { object: target, relayUrl } } })
+    },
     openAuthorHistory(esid = '') { commit({ type: 'dialogs.patch', value: { authorHistory: esid.trim().replace(/^0x/i, '').toLowerCase() } }) },
     openTransaction(txid: string, relayUrl?: string) { commit({ type: 'dialogs.patch', value: { transaction: { txid: txid.replace(/^0x/i, '').toLowerCase(), relayUrl } } }) },
     openUnban(postId: string, threadId: string) { commit({ type: 'dialogs.patch', value: { unbanTarget: { postId, threadId } } }) },

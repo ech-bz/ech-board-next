@@ -248,10 +248,6 @@ export function createQueries(model: ForumState) {
       if (!scope || !post) return null
       return { relayUrl: scope.relayUrl, forumId: scope.root, boardId: scope.boardIds[post.board], slug: post.board, thread: scope.entities.threads[post.threadId] }
     },
-    forumEntityId(relayUrl: string) {
-      const scope = Object.values(model.scopes).find((scope) => scope.relayUrl === relayUrl)
-      return scope ? Object.values(scope.entities.forums)[0]?.id ?? null : null
-    },
     relayUrl(root: string) {
       const key = forumKey(root)
       return model.scopes[key]?.relayUrl ?? model.navigation.forums.find((forum) => forum.forumId === key)?.relayUrl ?? null

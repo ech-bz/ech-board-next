@@ -1,6 +1,6 @@
 import { createContext, Show, useContext, type JSX } from 'solid-js'
 import { toHex } from '../model/content/hex'
-import type { EntityObject } from '../model/entities/entity'
+import type { EntityKind, EntityObject } from '../model/entities/entity'
 import type { Post } from '../model/entities/post'
 import { identityKey as esidHex } from '../model/rules/identity'
 import { canBoardCore, canThreadAdminMgmt, roleForBoardCore, roleForBoardSoft, roleForForumSettings, roleForThreadAction, roleForThreadAdminMgmt, type BanScope } from '../model/rules/permissions'
@@ -13,7 +13,7 @@ import { BansModal } from './components/BansModal'
 import { BoardSettingsModal } from './components/BoardSettingsModal'
 import { CreateBoardModal } from './components/CreateBoardModal'
 import { ForumTitleModal } from './components/ForumTitleModal'
-import { LogsModal, type LogsTab } from './components/LogsModal/LogsModal'
+import { LogsModal } from './components/LogsModal/LogsModal'
 import { ModeratorsModal } from './components/ModeratorsModal'
 import { ThreadSettingsModal } from './components/ThreadSettingsModal'
 import { TransactionModal } from './components/TransactionModal'
@@ -32,7 +32,7 @@ export interface ModalsApi {
   openTransaction: (txid: string, relayUrl?: string) => void
   openUnban: (postId: string, threadId: string) => void
   openGrantRole: (postId: string, threadId: string) => void
-  openLogs: (tab: LogsTab, object?: EntityObject, relayUrl?: string) => void
+  openLogs: (kind: EntityKind, object?: EntityObject, relayUrl?: string) => void
 }
 
 const ModalsCtx = createContext<ModalsApi>()
@@ -165,7 +165,6 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
       <Show when={logs()}>
         {(state) => (
           <LogsModal
-            tab={state().tab}
             relayUrl={state().relayUrl ?? props.relayUrl}
             boardId={read.info()?.boardId}
             object={state().object}

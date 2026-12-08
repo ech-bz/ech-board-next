@@ -1,4 +1,4 @@
-import type { EntityKind, EntityObject } from '../entities/entity'
+import type { EntityObject } from '../entities/entity'
 
 export interface DialogState {
   threadSettings: string | null
@@ -9,7 +9,7 @@ export interface DialogState {
   audioPlaylist: { forumId: string; threadId: string } | null
   createBoard: { forumId: string } | null
   forumTitle: { forumId: string } | null
-  logs: { tab: EntityKind; object: EntityObject | null; relayUrl?: string } | null
+  logs: { object: EntityObject | null; relayUrl?: string } | null
   authorHistory: string | null
   transaction: { txid: string; relayUrl?: string } | null
   unbanTarget: { postId: string; threadId: string } | null
