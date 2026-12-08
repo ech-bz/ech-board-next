@@ -44,8 +44,8 @@ export function ThreadPage(props: { forumId: string; slug: string; threadNum: nu
     if (!current) return []
     const items: MenuItem[] = []
     items.push({ label: t('mod.debug'), onClick: () => ea.openLogs('thread', { kind: 'thread', id: current.id }) })
-    items.push({ label: t('mod.bans'), onClick: () => ea.openBans(t('mod.bans'), 'thread', current.id) })
     if (ea.canBanAny()) items.push({ label: t('mod.banTxid'), onClick: () => ea.openBanTxid(current.id) })
+    items.push({ label: t('mod.bans'), onClick: () => ea.openBans(t('mod.bans'), 'thread', current.id) })
     items.push({ label: t('mod.moderators'), onClick: () => ea.openThreadModerators(current.id) })
     items.push(...threadModItems(t, ea, { threadId: current.id }))
     return items

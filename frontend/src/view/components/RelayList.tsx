@@ -94,14 +94,12 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
     const forumObject = read.forumObjectOf(forum.forumId)
     const items: MenuItem[] = [
       { label: t('forum.copyEsid'), onClick: () => { void controller.copyForumEsid(forum.forumId).catch(reportError) } },
-    ]
-    if (forumObject) {
-      items.push({ label: t('mod.manageForum'), onClick: () => controller.openForumTitle(forum.forumId) })
-      if (roleForForumSettings(forumObject.roles)) items.push({ label: t('forum.createBoard'), onClick: () => controller.openCreateBoard(forum.forumId) })
-    }
-    items.push(
       { label: t('mod.debug'), onClick: () => ea.openLogs('forum', undefined, forum.relayUrl) },
-      { label: t('tx.title'), onClick: () => ea.openTransaction('', forum.relayUrl) },
+    ]
+    if (forumObject && roleForForumSettings(forumObject.roles)) items.push({ label: t('forum.createBoard'), onClick: () => controller.openCreateBoard(forum.forumId) })
+    items.push({ label: t('tx.title'), onClick: () => ea.openTransaction('', forum.relayUrl) })
+    if (forumKey(forum.forumId) !== model.navigation.defaultForumId) items.push({ label: t('forum.removeRelay'), danger: true, onClick: () => remove(forum) })
+    items.push(
       {
         label: t('mod.bans'),
         onClick: () => {
@@ -110,7 +108,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
       },
       { label: t('mod.moderators'), onClick: () => ea.openForumModerators(forum.forumId) },
     )
-    if (forumKey(forum.forumId) !== model.navigation.defaultForumId) items.push({ label: t('forum.removeRelay'), danger: true, onClick: () => remove(forum) })
+    if (forumObject) items.push({ label: t('mod.manageForum'), onClick: () => controller.openForumTitle(forum.forumId) })
     return items
   }
   const remove = (forum: ForumInfo) => {
