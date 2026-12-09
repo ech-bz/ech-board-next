@@ -1,6 +1,7 @@
 import { onCleanup } from 'solid-js'
 
 const postSelector = 'article[data-post]'
+const composerSelector = '[data-composer]'
 const baseWidth = 440
 const baseSpawnDelay = 380
 const minSpawnDelay = 100
@@ -25,10 +26,20 @@ function createFlake() {
     sway: (30 + Math.random() * 22) * (Math.random() < 0.5 ? -1 : 1),
     position: Math.random(),
     linger: 7000 + Math.random() * 6000,
+    landing: null as number | null,
   }
 }
 
 type Flake = ReturnType<typeof createFlake>
+
+type Surface = {
+  element: HTMLElement
+  left: number
+  top: number
+  origin: number
+  minX: number
+  maxX: number
+}
 
 function playFlake(flake: Flake, x: number, from: number, to: number, sway: number, linger = 0) {
   const distance = to - from
@@ -113,13 +124,44 @@ export function observeSnowfall(layer: HTMLDivElement) {
     previousLeft = left - area.left
     previousWidth = width
     previousHeight = height
+
+    const composer = fallCount ? page.querySelector<HTMLElement>(composerSelector) : null
+    const input = composer?.querySelector<HTMLTextAreaElement>('[data-composer-content] textarea')
+    let surface: Surface | null = null
+    if (composer && input) {
+      const rect = input.getBoundingClientRect()
+      const radius = Number.parseFloat(getComputedStyle(input).borderTopLeftRadius) || 0
+      const start = Math.max(left, rect.left + radius)
+      const end = Math.min(right, rect.right - radius)
+      if (start < end && rect.top > area.top + 16 && rect.top < area.bottom - 16) {
+        const box = composer.getBoundingClientRect()
+        surface = {
+          element: composer,
+          left: box.left + composer.clientLeft,
+          top: rect.top - area.top,
+          origin: box.top + composer.clientTop - area.top,
+          minX: start,
+          maxX: end,
+        }
+      }
+    }
+
     for (let index = 0; index < fallCount; index++) {
       const flake = flakes[index] ??= createFlake()
-      if (flake.element.parentElement === layer && !resized) continue
-      if (flake.element.parentElement !== layer) layer.append(flake.element)
       const x = 10 + flake.position * (width - 20)
       const sway = Math.sign(flake.sway) * Math.min(Math.abs(flake.sway), x, width - x)
-      playFlake(flake, previousLeft + x, -6, height + 6, sway)
+      const landable = surface && left + x >= surface.minX && left + x <= surface.maxX ? surface : null
+      const landing = landable ? landable.top - landable.origin - flake.size / 2 : null
+      const parent = landable?.element ?? layer
+      const changed = flake.element.parentElement !== parent || flake.landing !== landing
+      if (!changed && !resized) continue
+      if (flake.element.parentElement !== parent) parent.append(flake.element)
+      flake.landing = landing
+      if (landable && landing !== null) {
+        playFlake(flake, left + x - landable.left, -6 - landable.origin, landing, sway, flake.linger)
+      } else {
+        playFlake(flake, previousLeft + x, -6, height + 6, sway)
+      }
     }
 
     const targets = [...posts.keys()]
@@ -177,6 +219,10 @@ export function observeSnowfall(layer: HTMLDivElement) {
 
   resizeObserver.observe(layer)
   resizeObserver.observe(page)
+  const composer = page.querySelector<HTMLElement>(composerSelector)
+  if (composer) resizeObserver.observe(composer)
+  const composerInput = composer?.querySelector('[data-composer-content] textarea')
+  if (composerInput) resizeObserver.observe(composerInput)
   postObserver.observe(page, { childList: true, subtree: true })
   document.addEventListener('scroll', onScroll, { capture: true, passive: true })
   document.addEventListener('visibilitychange', update)
