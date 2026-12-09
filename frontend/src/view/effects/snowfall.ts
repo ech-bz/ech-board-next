@@ -98,10 +98,9 @@ export function observeSnowfall(layer: HTMLDivElement) {
     const width = right - left
     const height = area.height
     const delay = Math.max(minSpawnDelay, baseSpawnDelay * baseWidth / Math.max(baseWidth, width))
-    const fallCount = width >= 24 && height >= 80
-      ? Math.min(maxFlakes, Math.round(height * 8 / delay))
-      : 0
-    const settleCount = fallCount ? Math.min(maxFlakes - fallCount, Math.round(3000 / delay)) : 0
+    const canSnow = width >= 24 && height >= 80
+    const settleCount = canSnow ? Math.min(Math.round(3000 / delay), Math.floor(maxFlakes / 4)) : 0
+    const fallCount = canSnow ? Math.min(maxFlakes - settleCount, Math.round(height * 8 / delay)) : 0
     const resized = left - area.left !== previousLeft || width !== previousWidth || height !== previousHeight
 
     const posts = new Map<HTMLElement, { x: number; width: number; top: number; inset: number }>()
