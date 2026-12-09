@@ -1,4 +1,5 @@
 import { keccak_256 } from '@noble/hashes/sha3'
+import { setEndpointResolver } from '../../../model/content/url'
 import { unsNetwork } from '../../../model/content/uns'
 
 const KEY = 'dns.A'
@@ -33,7 +34,44 @@ const NETWORKS: Record<EvmNetwork, { rpcs: string[]; registry: string }> = {
 }
 
 const encoder = new TextEncoder()
-const cache = new Map<string, string>()
+
+const PROBE_TIMEOUT = 2_500
+
+type ResolvedHost = {
+  addresses: readonly string[]
+  addr(): string
+}
+
+const cache = new Map<string, ResolvedHost>()
+
+function parse(relayUrl: string): URL | null {
+  try {
+    return new URL(relayUrl)
+  } catch {
+    return null
+  }
+}
+
+export function endpointOf(relayUrl: string): string {
+  const parsed = parse(relayUrl)
+  if (!parsed || !unsNetwork(parsed.host)) return relayUrl
+  const resolved = cache.get(parsed.host)
+  if (!resolved) return relayUrl
+  parsed.hostname = resolved.addr()
+  return parsed.toString()
+}
+
+function endpointFor(relayUrl: string, hash: string): string {
+  const parsed = parse(relayUrl)
+  if (!parsed || !unsNetwork(parsed.host)) return relayUrl
+  const resolved = cache.get(parsed.host)
+  if (!resolved) return relayUrl
+  const index = Number.parseInt(hash.slice(0, 8), 16)
+  parsed.hostname = resolved.addresses[Number.isFinite(index) ? index % resolved.addresses.length : 0]!
+  return parsed.toString()
+}
+
+setEndpointResolver(endpointFor)
 
 const hexOf = (bytes: Uint8Array) => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 const word = (value: number) => value.toString(16).padStart(64, '0')
@@ -78,7 +116,7 @@ async function call(rpc: string, registry: string, data: string): Promise<{ resu
   return response.json()
 }
 
-async function resolve(host: string, network: EvmNetwork): Promise<string> {
+async function resolveAddresses(host: string, network: EvmNetwork): Promise<string[]> {
   const config = NETWORKS[network]
   const data = calldata(host)
   for (const rpc of config.rpcs) {
@@ -89,23 +127,56 @@ async function resolve(host: string, network: EvmNetwork): Promise<string> {
       continue
     }
     if (payload.error) continue
-    const ip = decode(payload.result ?? '0x')[0]
-    if (!ip) throw new Error(`resolve ${host}: no address`)
-    return ip
+    const addresses = decode(payload.result ?? '0x')
+    if (addresses.length === 0) throw new Error(`resolve ${host}: no address`)
+    return addresses
   }
   throw new Error(`resolve ${host}: no rpc responded`)
 }
 
-export async function relayEndpoint(relayUrl: string): Promise<string> {
-  const parsed = new URL(relayUrl)
-  const network = unsNetwork(parsed.host)
-  if (!network) return relayUrl
-  if (network === 'solana' || network === 'sonic') throw new Error(`resolve ${parsed.host}: ${network} is not supported`)
-  let ip = cache.get(parsed.host)
-  if (!ip) {
-    ip = await resolve(parsed.host, network)
-    cache.set(parsed.host, ip)
+function createResolved(addresses: readonly string[]): ResolvedHost {
+  return {
+    addresses,
+    addr: () => addresses[Math.floor(Math.random() * addresses.length)]!,
   }
-  parsed.hostname = ip
+}
+
+function apiRoot(relayUrl: string, address: string): string {
+  const parsed = parse(relayUrl)
+  if (!parsed) return relayUrl
+  parsed.hostname = address
+  const path = parsed.pathname.replace(/\/$/, '')
+  parsed.pathname = path.endsWith('/api') ? `${path}/root` : `${path}/api/root`
   return parsed.toString()
+}
+
+async function probe(relayUrl: string, address: string): Promise<boolean> {
+  try {
+    const response = await fetch(apiRoot(relayUrl, address), { signal: AbortSignal.timeout(PROBE_TIMEOUT) })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+export async function preloadEndpoint(relayUrl: string): Promise<void> {
+  const parsed = parse(relayUrl)
+  if (!parsed) return
+  const network = unsNetwork(parsed.host)
+  if (!network) return
+  if (network === 'solana' || network === 'sonic') throw new Error(`resolve ${parsed.host}: ${network} is not supported`)
+  if (cache.has(parsed.host)) return
+  const addresses = await resolveAddresses(parsed.host, network)
+  let usable = addresses
+  if (addresses.length > 1) {
+    const reachable = await Promise.all(addresses.map((address) => probe(relayUrl, address)))
+    const alive = addresses.filter((_, index) => reachable[index])
+    if (alive.length) usable = alive
+  }
+  cache.set(parsed.host, createResolved(usable))
+}
+
+export async function relayEndpoint(relayUrl: string): Promise<string> {
+  await preloadEndpoint(relayUrl)
+  return endpointOf(relayUrl)
 }

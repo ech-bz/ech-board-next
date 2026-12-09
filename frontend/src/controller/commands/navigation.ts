@@ -10,7 +10,6 @@ import { boardChanges, forumChanges, pageReplacement, threadChanges } from '../i
 import type { Receive } from '../ingestion/receive'
 import { saveCollapsedForums, saveSidebarCollapsed } from '../io/browser/preferences'
 import { saveForums, SUGGESTED_RELAY_URL } from '../io/browser/relays'
-import { relayEndpoint } from '../io/ech/resolve'
 import { EntityId } from '../io/ech/protocol/entityId'
 import type { Realtime } from '../synchronization/realtime'
 
@@ -31,7 +30,7 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
       commit({ type: 'navigation.patch', value: { route, context: null, loading: false, refreshing: false, reconnecting: false, error: 'Forum relay is unavailable' } })
       return null
     }
-    const context = target ? { forumId: forumKey(target.forumId), relayUrl: await relayEndpoint(target.relayUrl) } : null
+    const context = target ? { forumId: forumKey(target.forumId), relayUrl: target.relayUrl } : null
     if (route.page === 'boards' || route.page === 'settings') {
       generation++
       routeKey = null
@@ -83,7 +82,7 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
   }
   const loadForum = async (forum: ForumInfo): Promise<void> => {
     try {
-      const data = await gateway.readForum(await relayEndpoint(forum.relayUrl))
+      const data = await gateway.readForum(forum.relayUrl)
       if (isDisposed()) return
       receive(forumChanges(data), { type: 'forum.error', value: { forumId: forum.forumId, error: null } })
     } catch (error) {

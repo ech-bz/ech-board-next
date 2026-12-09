@@ -7,6 +7,7 @@ export { toHex as hex, fromHex as unhex } from '@mysten/bcs'
 
 import { SERVER_URL } from '../browser/relays'
 import { Identity } from '../crypto/identity'
+import { endpointOf, preloadEndpoint } from './resolve'
 import type { BoardCursor } from '../../../model/entities/board'
 import {
   BoardCursorSchema,
@@ -69,7 +70,8 @@ export function connectionInfo(base: string, value: unknown): Relay {
 
 export async function connect(base = BASE): Promise<Relay> {
   base = base.replace(/\/$/, '')
-  const response = await fetch(`${base}/root`)
+  await preloadEndpoint(base)
+  const response = await fetch(`${endpointOf(base)}/root`)
   if (!response.ok) throw await responseError(response)
   return connectionInfo(base, await response.json())
 }
@@ -126,7 +128,7 @@ export async function submit(
     }
   }
   for (const txid of txids) onPrepared?.(txid)
-  const response = await fetch(`${relay.base}/submit`, { method: 'POST', body: form })
+  const response = await fetch(`${endpointOf(relay.base)}/submit`, { method: 'POST', body: form })
   if (!response.ok) throw await responseError(response)
   const bytes = new Uint8Array(await response.arrayBuffer())
   const results = bcs.vector(bcs.byteVector()).parse(bytes)
@@ -134,7 +136,7 @@ export async function submit(
 }
 
 async function post(relay: Relay, endpoint: string, payload: Uint8Array, signal?: AbortSignal): Promise<Uint8Array> {
-  const response = await fetch(`${relay.base}/${endpoint}`, {
+  const response = await fetch(`${endpointOf(relay.base)}/${endpoint}`, {
     method: 'POST',
     body: payload.slice().buffer,
     signal,
@@ -341,7 +343,7 @@ async function putBlob(
   endpoint: string,
   bytes: Uint8Array,
 ): Promise<string> {
-  const response = await fetch(`${relay.base}/${endpoint}`, {
+  const response = await fetch(`${endpointOf(relay.base)}/${endpoint}`, {
     method: 'POST',
     body: bytes.slice().buffer,
   })
