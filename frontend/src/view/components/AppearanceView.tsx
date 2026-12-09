@@ -68,6 +68,16 @@ export function AppearanceView() {
         />
       </label>
       <label class={settingRowVariants()}>
+        <span>{t('settings.postOutline')}</span>
+        <input
+          ref={(el) => haptic(el)}
+          type="checkbox"
+          class={toggleVariants()}
+          checked={model.preferences.postOutline}
+          onChange={(e) => controller.updatePreferences({ postOutline: e.currentTarget.checked })}
+        />
+      </label>
+      <label class={settingRowVariants()}>
         <span>{t('settings.showSnow')}</span>
         <input
           ref={(el) => haptic(el)}

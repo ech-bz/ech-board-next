@@ -193,7 +193,7 @@ function PostCard(props: PostBodyProps) {
         selected: selected(),
         tooltip: !!props.tooltip,
       })}
-      style={{ 'border-width': 'var(--post-border-width, 0px)', 'border-color': 'var(--post-border, transparent)' }}
+      style={{ 'border-width': 'var(--post-border-width, 0px)', 'border-color': 'var(--post-border, var(--color-glass2))' }}
     >
       <div class={'flex items-center gap-1.5 text-sm text-secondary'} classList={{ 'mb-1.5': !props.post.locallyHidden && hasBody() }}>
         <Show when={selectable()}>

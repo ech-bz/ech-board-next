@@ -197,6 +197,7 @@ export const en: Dict = {
   'settings.hideRules.cancel': 'Cancel',
   'settings.expandFolds': 'Expand [fold] tags',
   'settings.showSnow': 'Snow',
+  'settings.postOutline': 'Post outline',
   'settings.radius': 'Rounding',
   'settings.theme': 'Theme',
   'settings.language': 'Language',

@@ -350,6 +350,10 @@ article[data-post] mark.thread-search-mark {
   color: #201600;
 }
 
+html[data-post-outline] article[data-post] {
+  --post-border-width: 1px;
+}
+
 article[data-post] mark.thread-search-mark[data-search-active] {
   background-color: #ff9b52;
 }
