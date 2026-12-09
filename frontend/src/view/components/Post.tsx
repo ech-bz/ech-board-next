@@ -37,7 +37,7 @@ export interface PostViewCtx {
   boardId: string
 }
 
-const postVariants = cva('relative px-3 py-2.5 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-2 will-change-transform', {
+const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-2 will-change-transform', {
   variants: {
     variant: {
       default: 'bg-panel1 [--post-bg:var(--color-panel1)]',
