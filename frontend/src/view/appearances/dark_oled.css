@@ -28,6 +28,10 @@
   --color-toggle-on: #34c759;
 }
 
+:root::before {
+  opacity: 0.5;
+}
+
 aside {
   background: #000000;
 }
