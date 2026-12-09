@@ -27,7 +27,7 @@ export function PollEditorModal(props: {
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
-      class="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%_-_1.5rem)] max-w-md overflow-hidden rounded-lg border border-separator bg-panel1 p-0 text-fg backdrop:bg-scrim open:flex open:flex-col"
+      class="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%_-_1.5rem)] max-w-md overflow-hidden rounded-adj-lg border border-separator bg-panel1 p-0 text-fg backdrop:bg-scrim open:flex open:flex-col"
       onCancel={(event) => {
         event.preventDefault()
         props.onClose()

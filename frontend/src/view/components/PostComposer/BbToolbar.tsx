@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n'
 import type { MessageKey } from '../../i18n/ru'
 
 const bbRowVariants = cva('flex flex-wrap items-center gap-1')
-const bbBtnVariants = cva('cursor-pointer rounded-md bg-panel2 px-2.5 py-1 font-mono text-md text-fg hover:bg-hover')
+const bbBtnVariants = cva('cursor-pointer rounded-adj-md bg-panel2 px-2.5 py-1 font-mono text-md text-fg hover:bg-hover')
 
 interface BbTag {
   label: JSX.Element

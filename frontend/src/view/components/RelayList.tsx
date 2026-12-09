@@ -22,7 +22,7 @@ const listVariants = cva('flex flex-col', {
 })
 const relayVariants = cva('flex flex-col', {
   variants: {
-    mobile: { true: 'overflow-hidden rounded-lg bg-panel1', false: '' },
+    mobile: { true: 'overflow-hidden rounded-adj-lg bg-panel1', false: '' },
   },
   defaultVariants: { mobile: false },
 })
@@ -34,7 +34,7 @@ const relayToggleVariants = cva('flex min-w-0 flex-1 cursor-pointer items-center
 })
 const logoVariants = cva('inline-flex h-logo shrink-0 items-center')
 const hostVariants = cva('min-w-0 flex-1 ellipsis font-semibold text-fg text-lg')
-const boardVariants = cva('grid cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-1.5 rounded-md px-2 py-2.5 no-underline hover:bg-hover', {
+const boardVariants = cva('grid cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-1.5 rounded-adj-md px-2 py-2.5 no-underline hover:bg-hover', {
   variants: {
     active: {
       true: 'bg-active',
@@ -52,7 +52,7 @@ const emptyVariants = cva('text-sm text-secondary', {
 })
 const errorVariants = cva('flex items-center gap-2 bg-panel2 text-warn', {
   variants: {
-    mobile: { true: 'border-t border-separator px-4 py-2.5 text-sm', false: 'mx-2 mb-1 rounded-md px-2 py-1.5 text-xs' },
+    mobile: { true: 'border-t border-separator px-4 py-2.5 text-sm', false: 'mx-2 mb-1 rounded-adj-md px-2 py-1.5 text-xs' },
   },
   defaultVariants: { mobile: false },
 })
@@ -60,7 +60,7 @@ const errorTextVariants = cva('min-w-0 flex-1 ellipsis')
 const retryVariants = cva('shrink-0 cursor-pointer font-semibold text-accent')
 const addRowVariants = cva('flex items-center gap-2', {
   variants: {
-    mobile: { true: 'rounded-lg bg-panel1 p-2', false: 'mt-2' },
+    mobile: { true: 'rounded-adj-lg bg-panel1 p-2', false: 'mt-2' },
   },
   defaultVariants: { mobile: false },
 })
@@ -135,7 +135,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
                 <For each={read.boardsOf(forum.forumId)}>
                   {(board) => (
                     <a
-                      class="grid w-full cursor-pointer grid-cols-[44px_1fr] items-center rounded-md px-1 py-2.5 no-underline hover:bg-hover"
+                      class="grid w-full cursor-pointer grid-cols-[44px_1fr] items-center rounded-adj-md px-1 py-2.5 no-underline hover:bg-hover"
                       title={`${host(forum)}/${board.slug}/`}
                       href={boardPath(forum.forumId, board.slug)}
                       onClick={(e) => {
@@ -161,7 +161,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
             const boards = () => read.boardsOf(forum.forumId)
             return (
               <div class={relayVariants({ mobile: props.mobile })}>
-                <div class='flex items-center gap-0.5 rounded-md hover:bg-hover px-2 py-2'>
+                <div class='flex items-center gap-0.5 rounded-adj-md hover:bg-hover px-2 py-2'>
                   <button type="button" class={relayToggleVariants({ mobile: props.mobile })} onClick={() => toggle(forum.forumId)}>
                     <span class={logoVariants()}>
                       <img class="h-full w-auto" src="/static/logo.svg" alt="" />

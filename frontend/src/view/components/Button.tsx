@@ -3,7 +3,7 @@ import { clsx } from 'clsx'
 import { Show, splitProps, type JSX } from 'solid-js'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1 rounded-md bg-panel2 px-3 py-2 text-md cursor-pointer border-0 disabled:opacity-45 disabled:cursor-default hover:bg-hover no-underline',
+  'inline-flex items-center justify-center gap-1 rounded-adj-md bg-panel2 px-3 py-2 text-md cursor-pointer border-0 disabled:opacity-45 disabled:cursor-default hover:bg-hover no-underline',
   {
     variants: {
       size: {

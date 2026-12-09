@@ -11,7 +11,7 @@ import { Button } from './Button'
 const groupVariants = cva('mb-4 last:mb-0')
 const groupLabelVariants = cva('mb-1.5 font-bold')
 const listVariants = cva('flex flex-col gap-1.5')
-const listItemVariants = cva('flex cursor-pointer select-all items-center justify-between gap-3 rounded-md bg-panel2 px-3 py-2 font-mono text-sm break-all text-secondary hover:bg-hover')
+const listItemVariants = cva('flex cursor-pointer select-all items-center justify-between gap-3 rounded-adj-md bg-panel2 px-3 py-2 font-mono text-sm break-all text-secondary hover:bg-hover')
 const copiedVariants = cva('flex-none text-xs text-accent')
 const emptyVariants = cva('text-secondary')
 

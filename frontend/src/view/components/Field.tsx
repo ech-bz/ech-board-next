@@ -2,7 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { clsx } from 'clsx'
 import { splitProps, type JSX } from 'solid-js'
 
-const fieldVariants = cva('bg-panel2 text-fg text-md border-0 outline-none px-3 py-2 rounded-md appearance-none', {
+const fieldVariants = cva('bg-panel2 text-fg text-md border-0 outline-none px-3 py-2 rounded-adj-md appearance-none', {
   variants: {
     bordered: {
       true: 'border border-separator',

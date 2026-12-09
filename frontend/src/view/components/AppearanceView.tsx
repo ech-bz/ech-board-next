@@ -77,6 +77,19 @@ export function AppearanceView() {
           onChange={(e) => controller.updatePreferences({ showSnow: e.currentTarget.checked })}
         />
       </label>
+      <label class={settingRowVariants()}>
+        <span>{t('settings.radius')}</span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={model.preferences.radius}
+          aria-label={t('settings.radius')}
+          class="settings-slider"
+          onInput={(e) => controller.updatePreferences({ radius: e.currentTarget.valueAsNumber })}
+        />
+      </label>
       <div class={settingRowVariants()}>
         <span>{t('settings.theme')}</span>
         <Field as="select" bordered select value={appearance()} onInput={(e) => setAppearance(e.currentTarget.value)}>

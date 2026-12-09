@@ -58,7 +58,7 @@ export function DropdownMenu(props: {
         <button
           ref={button}
           type="button"
-          class="flex-none inline-flex items-center justify-center text-fg border-0 cursor-pointer disabled:opacity-45 disabled:cursor-default size-4 rounded-md ml-auto self-start"
+          class="flex-none inline-flex items-center justify-center text-fg border-0 cursor-pointer disabled:opacity-45 disabled:cursor-default size-4 rounded-adj-md ml-auto self-start"
           aria-label="menu"
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle() }}
         ><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-ellipsis" /></svg></button>
@@ -114,7 +114,7 @@ export function DropdownMenu(props: {
           <Portal>
             <div
               ref={menu}
-              class={'fixed z-overlay flex min-w-menu flex-col gap-0.5 rounded-lg border border-separator bg-active p-1'}
+              class={'fixed z-overlay flex min-w-menu flex-col gap-0.5 rounded-adj-lg border border-separator bg-active p-1'}
               style={{ top: `${pos()!.top}px`, right: pos()!.right != null ? `${pos()!.right}px` : 'auto', left: pos()!.left != null ? `${pos()!.left}px` : 'auto' }}
               onClick={(e) => e.stopPropagation()}
             >

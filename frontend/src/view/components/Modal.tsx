@@ -4,7 +4,7 @@ import { useI18n } from '../i18n'
 import { Button } from './Button'
 
 const modalScrimVariants = cva('fixed inset-0 z-modal flex items-center justify-center bg-scrim p-6')
-const modalPanelVariants = cva('flex max-h-modal w-full max-w-modal flex-col rounded-lg border border-separator bg-panel1')
+const modalPanelVariants = cva('flex max-h-modal w-full max-w-modal flex-col rounded-adj-lg border border-separator bg-panel1')
 const modalHeaderVariants = cva('flex items-center justify-between gap-3 border-b border-separator px-4 py-4 text-xl font-bold')
 const modalHeaderActionsVariants = cva('flex items-center gap-2')
 const modalBodyVariants = cva('min-h-0 overflow-y-auto p-4')

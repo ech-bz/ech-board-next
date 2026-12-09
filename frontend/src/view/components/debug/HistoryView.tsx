@@ -11,7 +11,7 @@ import { JsonTree } from './JsonTree'
 const statusVariants = cva('my-1 text-md text-secondary')
 const errorVariants = cva('my-1 text-md text-danger')
 const scrollVariants = cva('flex max-h-debug flex-col gap-1 overflow-y-auto')
-const itemVariants = cva('flex-none overflow-hidden rounded-md border border-separator')
+const itemVariants = cva('flex-none overflow-hidden rounded-adj-md border border-separator')
 const summaryVariants = cva('cursor-pointer select-text overflow-hidden text-ellipsis whitespace-nowrap px-2 py-1 text-sm leading-snug text-secondary')
 const kindVariants = cva('mr-1 text-sm font-bold text-accent')
 const fieldsVariants = cva('text-sm text-secondary break-all')

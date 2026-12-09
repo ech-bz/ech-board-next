@@ -9,9 +9,9 @@ import { HistoryView } from './HistoryView'
 import { JsonTree } from './JsonTree'
 
 const sectionVariants = cva('mb-4')
-const hexFieldVariants = cva('w-full overflow-x-auto rounded-md bg-panel2 px-2.5 py-2 font-mono text-sm text-secondary')
+const hexFieldVariants = cva('w-full overflow-x-auto rounded-adj-md bg-panel2 px-2.5 py-2 font-mono text-sm text-secondary')
 const spacerVariants = cva('h-3')
-const treeVariants = cva('max-h-debug overflow-y-auto rounded-md bg-panel2 p-2.5 font-mono text-sm leading-normal text-secondary')
+const treeVariants = cva('max-h-debug overflow-y-auto rounded-adj-md bg-panel2 p-2.5 font-mono text-sm leading-normal text-secondary')
 const labelVariants = cva('mb-2 font-bold')
 
 export function EntityDebugBody(props: {

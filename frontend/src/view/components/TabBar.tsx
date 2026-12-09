@@ -5,7 +5,7 @@ import { SettingsIcon } from '../icons/SettingsIcon'
 import { IconButton } from './IconButton'
 
 const tabsVariants = cva('fixed inset-x-0 bottom-0 z-tabbar flex items-end px-3 pt-4 pb-[max(16px,env(safe-area-inset-bottom,0px))] pointer-events-none')
-const pillVariants = cva('mx-auto flex w-[50%] items-center gap-2 rounded-full glass bg-glass1 p-2 pointer-events-auto')
+const pillVariants = cva('mx-auto flex w-[50%] items-center gap-2 rounded-adj-full glass bg-glass1 p-2 pointer-events-auto')
 
 export function TabBar(props: {
   boardsActive: boolean

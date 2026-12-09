@@ -13,7 +13,7 @@ import type { SourceRect } from './Gallery/context'
 import { DropdownMenu, type MenuItem } from './Menu/DropdownMenu'
 
 const mediaCardVariants = cva(
-  'group relative flex-none h-media w-media overflow-hidden rounded-md max-[899px]:h-media-mobile max-[899px]:w-media-mobile',
+  'group relative flex-none h-media w-media overflow-hidden rounded-adj-md max-[899px]:h-media-mobile max-[899px]:w-media-mobile',
   {
     variants: {
       banned: {
@@ -30,7 +30,7 @@ const mediaCardVariants = cva(
 const mediaBannedVariants = cva('absolute inset-0 size-full object-cover')
 const mediaThumbBlurVariants = cva('absolute inset-0 size-full scale-[1.15] object-cover blur-[28px]')
 const mediaThumbVariants = cva('absolute inset-0 m-auto h-auto w-auto max-h-full max-w-full')
-const mediaBadgeVariants = cva('pointer-events-none absolute right-1.25 top-1.25 rounded-sm bg-shade px-1.5 py-0.5 text-xs leading-snug text-scrim-fg [font-variant-numeric:tabular-nums]')
+const mediaBadgeVariants = cva('pointer-events-none absolute right-1.25 top-1.25 rounded-adj-sm bg-shade px-1.5 py-0.5 text-xs leading-snug text-scrim-fg [font-variant-numeric:tabular-nums]')
 const mediaModBtnVariants = cva('absolute left-0 top-0 z-control flex size-4 cursor-pointer items-center justify-center bg-shade opacity-70 text-scrim-fg hover:opacity-100')
 const mediaInfoVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-shade px-2 py-1.5 text-xs leading-snug opacity-100 transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [&:has(mark[data-search-active])]:opacity-100 text-scrim-fg')
 const mediaAudioThumbVariants = cva('absolute inset-0 flex items-center justify-center bg-shade text-scrim-fg')

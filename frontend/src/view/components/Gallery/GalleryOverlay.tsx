@@ -22,14 +22,14 @@ const gallerySlideVariants = cva('pointer-events-none flex h-full flex-[0_0_100%
 const galleryMediaVariants = cva('pointer-events-auto max-h-full max-w-full touch-none select-none object-contain [transform-origin:center]')
 const galleryAudioAreaVariants = cva('flex size-full min-h-0 items-center justify-center px-6 pt-[env(safe-area-inset-top,0px)] pb-[calc(148px+env(safe-area-inset-bottom,0px))]')
 const galleryAudioCardVariants = cva('pointer-events-auto flex max-h-full w-full max-w-112 min-w-0 touch-none select-none flex-col items-center gap-4 text-center text-scrim-fg')
-const galleryAudioFrameVariants = cva('aspect-square min-h-0 w-55 max-w-full overflow-hidden rounded-lg bg-shade')
+const galleryAudioFrameVariants = cva('aspect-square min-h-0 w-55 max-w-full overflow-hidden rounded-adj-lg bg-shade')
 const galleryAudioTitleVariants = cva('line-clamp-2 text-2xl font-semibold leading-tight [overflow-wrap:anywhere]')
 const galleryAudioArtistVariants = cva('mt-1 truncate text-lg opacity-75')
 const galleryBottomVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3')
 const galleryControlsVariants = cva('gap-3 px-4 opacity-0 transition-opacity duration-200')
 const galleryCtrlBtnVariants = cva('[&_svg]:size-4 [&_svg]:text-scrim-fg')
-const gallerySeekBarVariants = cva('relative h-1 w-seek flex-none cursor-pointer rounded-sm bg-track [touch-action:none] before:absolute before:-inset-x-2.5 before:-inset-y-2 before:content-[""]')
-const gallerySeekFillVariants = cva('absolute inset-y-0 left-0 rounded-sm bg-scrim-fg')
+const gallerySeekBarVariants = cva('relative h-1 w-seek flex-none cursor-pointer rounded-adj-sm bg-track [touch-action:none] before:absolute before:-inset-x-2.5 before:-inset-y-2 before:content-[""]')
+const gallerySeekFillVariants = cva('absolute inset-y-0 left-0 rounded-adj-sm bg-scrim-fg')
 const galleryTimeVariants = cva('flex-none whitespace-nowrap text-sm text-scrim-fg [font-variant-numeric:tabular-nums]')
 const galleryThumbsVariants = cva('flex w-full gap-2 overflow-x-auto bg-shade px-3 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))] opacity-0 transition-opacity duration-150', {
   variants: {
@@ -39,7 +39,7 @@ const galleryThumbsVariants = cva('flex w-full gap-2 overflow-x-auto bg-shade px
     },
   },
 })
-const galleryThumbVariants = cva('relative h-14 w-14 flex-none cursor-pointer overflow-hidden rounded-sm border-2 bg-bg opacity-70 hover:opacity-100', {
+const galleryThumbVariants = cva('relative h-14 w-14 flex-none cursor-pointer overflow-hidden rounded-adj-sm border-2 bg-bg opacity-70 hover:opacity-100', {
   variants: {
     active: {
       true: 'border-accent opacity-100',
@@ -48,11 +48,11 @@ const galleryThumbVariants = cva('relative h-14 w-14 flex-none cursor-pointer ov
   },
 })
 const galleryThumbImgVariants = cva('size-full object-cover')
-const galleryThumbPlayVariants = cva('pointer-events-none absolute left-1/2 top-1/2 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-shade text-scrim-fg [&_svg]:ml-0.5 [&_svg]:size-3.5')
+const galleryThumbPlayVariants = cva('pointer-events-none absolute left-1/2 top-1/2 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-adj-full bg-shade text-scrim-fg [&_svg]:ml-0.5 [&_svg]:size-3.5')
 const galleryThumbAudioVariants = cva('flex size-full items-center justify-center bg-bg text-fg [&_svg]:size-5')
 const galleryAudioPlaceholderVariants = cva('flex size-full items-center justify-center opacity-60 [&_svg]:size-16')
 const galleryThumbPdfVariants = cva('flex size-full items-center justify-center bg-bg text-xs font-bold text-fg')
-const galleryPdfCardVariants = cva('pointer-events-auto flex max-h-full max-w-full flex-col items-center justify-center rounded-lg bg-panel1 px-10 py-8 text-2xl font-bold text-accent no-underline')
+const galleryPdfCardVariants = cva('pointer-events-auto flex max-h-full max-w-full flex-col items-center justify-center rounded-adj-lg bg-panel1 px-10 py-8 text-2xl font-bold text-accent no-underline')
 
 function GalleryAudioCover(props: { src: string | undefined; thumbnail?: boolean }) {
   const [failed, setFailed] = createSignal<string>()

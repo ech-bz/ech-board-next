@@ -97,7 +97,7 @@ export function TransactionsPage(props: { forumId: string; txid?: string; host?:
               {(entry) => (
                 <li class="border-b border-separator">
                   <a
-                    class="block rounded-md px-2 py-2 text-fg no-underline hover:bg-hover"
+                    class="block rounded-adj-md px-2 py-2 text-fg no-underline hover:bg-hover"
                     href={routeToPath(route(entry.txid))}
                     onClick={(event) => {
                       if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return

@@ -2,7 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { clsx } from 'clsx'
 import { splitProps, type JSX } from 'solid-js'
 
-const capsuleVariants = cva('flex items-center justify-center bg-glass2 rounded-full glass', {
+const capsuleVariants = cva('flex items-center justify-center bg-glass2 rounded-adj-full glass', {
   variants: {
     size: {
       sm: 'h-9',

@@ -3,6 +3,7 @@ import { APPEARANCES, initialPreferences, type Preferences } from '../../../mode
 
 const keys: Record<keyof Preferences, string> = {
   lang: 'ech-board-lang', theme: 'ech-board-theme', appearance: 'ech-board-appearance',
+  radius: 'ech-board-radius',
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
   showSnow: 'ech-board-show-snow',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
@@ -46,9 +47,9 @@ export function loadPreferences(): Preferences {
     const value = read(key)
     if (value === 'true' || value === 'false') preferences[key] = value === 'true'
   }
-  for (const key of ['volume', 'audioVolume'] as const) {
-    const volume = read(key)
-    if (volume !== null && Number.isFinite(Number(volume))) preferences[key] = Math.max(0, Math.min(1, Number(volume)))
+  for (const key of ['volume', 'audioVolume', 'radius'] as const) {
+    const value = read(key)
+    if (value !== null && Number.isFinite(Number(value))) preferences[key] = Math.max(0, Math.min(1, Number(value)))
   }
   try {
     const hidden: unknown = JSON.parse(read('hiddenThreads') ?? '[]')

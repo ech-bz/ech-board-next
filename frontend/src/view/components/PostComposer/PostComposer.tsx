@@ -24,10 +24,10 @@ const composerRootVariants = cva(
   'glass-fade glass-fade--up sticky bottom-0 left-0 right-0 z-nav mt-auto flex flex-col gap-1.5 px-3 pt-4 pb-[max(16px,env(safe-area-inset-bottom,0px))] min-[900px]:min-h-[var(--global-bar-h)]',
 )
 const dropOverlayVariants = cva(
-  'pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-accent bg-bg text-accent uppercase [letter-spacing:0.03em]',
+  'pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-adj-lg border-2 border-dashed border-accent bg-bg text-accent uppercase [letter-spacing:0.03em]',
 )
 const actionRowVariants = cva('flex items-end gap-2')
-const textareaVariants = cva('min-h-composer max-h-composer min-w-0 flex-1 resize-none overflow-y-hidden rounded-3xl bg-glass2 p-3 text-lg leading-5 text-fg outline-none glass transition-[height] duration-[160ms] ease-out')
+const textareaVariants = cva('min-h-composer max-h-composer min-w-0 flex-1 resize-none overflow-y-hidden rounded-adj-3xl bg-glass2 p-3 text-lg leading-5 text-fg outline-none glass transition-[height] duration-[160ms] ease-out')
 const mirrorVariants = cva('box-border min-h-composer max-h-composer resize-none overflow-hidden p-3 text-lg leading-5')
 const hiddenInputVariants = cva('hidden')
 

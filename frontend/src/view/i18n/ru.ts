@@ -195,6 +195,7 @@ export const ru = {
   'settings.hideRules.cancel': 'Отмена',
   'settings.expandFolds': 'Раскрывать [fold]-теги',
   'settings.showSnow': 'Снег',
+  'settings.radius': 'Скругления',
   'settings.theme': 'Тема',
   'settings.language': 'Язык',
   'settings.themeDefaultDark': 'Default dark',

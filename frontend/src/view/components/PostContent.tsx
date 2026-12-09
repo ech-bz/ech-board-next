@@ -148,7 +148,7 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
   if ('Code' in p) {
     const leading = p.Code.match(/^\n+/)?.[0].length ?? 0
     const content = render(p.Code.slice(leading).replace(/\n+$/, ''), advance(offset, leading))
-    const element = <pre class={'inline whitespace-pre-wrap break-words rounded-sm bg-panel2 px-1.5 py-0.5 font-mono'}>{content}</pre>
+    const element = <pre class={'inline whitespace-pre-wrap break-words rounded-adj-sm bg-panel2 px-1.5 py-0.5 font-mono'}>{content}</pre>
     return { nodes: [line.quote ? <span class={'text-quote'}>{element}</span> : element], line: { quote: line.quote, start: false } }
   }
   if ('Underline' in p) return nest(p.Underline, line, renderNested, offset, (nodes) => <u>{nodes}</u>)
@@ -242,7 +242,7 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
 
 function renderLink(p: Extract<PostPartInput, { Link: unknown }>, renderNested: RenderNested, offset?: number): JSX.Element {
   return (
-    <a class={'link-card inline-flex h-linkcard w-linkcard cursor-pointer items-center justify-center overflow-hidden break-words rounded-sm bg-panel2 p-1.5 text-center font-semibold text-accent hover:bg-hover'} href={p.Link.url} {...(isExternal(p.Link.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+    <a class={'link-card inline-flex h-linkcard w-linkcard cursor-pointer items-center justify-center overflow-hidden break-words rounded-adj-sm bg-panel2 p-1.5 text-center font-semibold text-accent hover:bg-hover'} href={p.Link.url} {...(isExternal(p.Link.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
       {renderNested(p.Link.children, { quote: false, start: true }, offset).nodes}
     </a>
   )

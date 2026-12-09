@@ -10,7 +10,7 @@ import { Field } from '../Field'
 import { BbToolbar } from './BbToolbar'
 import { PollEditorModal } from './PollEditorModal'
 
-const optionsPanelVariants = cva('flex flex-col gap-1.5 rounded-lg bg-glass2 p-2 glass')
+const optionsPanelVariants = cva('flex flex-col gap-1.5 rounded-adj-lg bg-glass2 p-2 glass')
 const optionsRowVariants = cva('flex flex-wrap items-center gap-1.5')
 const checkRowVariants = cva('flex flex-wrap gap-4 px-0.5')
 const checkLabelVariants = cva('flex items-center gap-1.5 text-md text-secondary')
@@ -59,7 +59,7 @@ export function OptionsPanel(props: OptionsPanelProps) {
             <Show when={props.poll} fallback={t('poll.title')}>
               {(poll) => (
                 <>
-                  <span class="inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-panel3">
+                  <span class="inline-flex size-6 shrink-0 items-center justify-center rounded-adj-sm bg-panel3">
                     <PollIcon width={16} height={16} aria-hidden="true" />
                   </span>
                   <span class="min-w-0 truncate">

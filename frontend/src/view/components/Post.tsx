@@ -37,7 +37,7 @@ export interface PostViewCtx {
   boardId: string
 }
 
-const postVariants = cva('relative px-3 py-2.5 w-fit max-w-post rounded-lg text-fg border-0 mb-2 will-change-transform', {
+const postVariants = cva('relative px-3 py-2.5 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-2 will-change-transform', {
   variants: {
     variant: {
       default: 'bg-panel1 [--post-bg:var(--color-panel1)]',
@@ -65,7 +65,7 @@ const postTextVariants = cva('post-text whitespace-pre-wrap break-words', {
   defaultVariants: { state: 'expanded' },
 })
 
-const aiBlockVariants = cva('relative isolate mt-2 whitespace-pre-wrap break-words rounded-sm bg-panel2 border-accent px-2 py-1.5 w-fit')
+const aiBlockVariants = cva('relative isolate mt-2 whitespace-pre-wrap break-words rounded-adj-sm bg-panel2 border-accent px-2 py-1.5 w-fit')
 
 const reactionVariants = cva('inline-flex cursor-pointer items-center justify-center rounded-full border-0 px-2 py-0.5 gap-1 text-sm text-fg text-bold leading-none hover:bg-hover', {
   variants: {
@@ -206,7 +206,7 @@ function PostCard(props: PostBodyProps) {
               selection?.toggle(props.post.id, e.shiftKey)
             }}
           >
-            <input type="checkbox" class={'relative size-4 cursor-pointer appearance-none rounded-sm border border-separator bg-panel2 checked:border-accent checked:bg-accent'} checked={selected()} readOnly />
+            <input type="checkbox" class={'relative size-4 cursor-pointer appearance-none rounded-adj-sm border border-separator bg-panel2 checked:border-accent checked:bg-accent'} checked={selected()} readOnly />
           </span>
         </Show>
         <div class={'flex min-w-0 flex-1 flex-wrap items-center gap-1.5'}>
@@ -320,7 +320,7 @@ function PostCard(props: PostBodyProps) {
         </div>
         <Show when={text().expand.value && !searchExpandsPost()}>
           <div class={'mt-2 text-center'}>
-            <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={toggleExpanded}>
+            <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-adj-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={toggleExpanded}>
               {renderText(text().expand)}
             </button>
           </div>

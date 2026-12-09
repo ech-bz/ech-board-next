@@ -27,6 +27,7 @@ export interface Preferences {
   lang: Lang
   theme: Theme
   appearance: string
+  radius: number
   showDeleted: boolean
   hideThreadsCompletely: boolean
   expandFolds: boolean
@@ -42,4 +43,4 @@ export interface Preferences {
   tripcodes: string[]
 }
 
-export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', showDeleted: false, hideThreadsCompletely: false, expandFolds: false, showSnow: true, muted: true, volume: 1, audioMuted: false, audioVolume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })
+export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', radius: 1, showDeleted: false, hideThreadsCompletely: false, expandFolds: false, showSnow: true, muted: true, volume: 1, audioMuted: false, audioVolume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })

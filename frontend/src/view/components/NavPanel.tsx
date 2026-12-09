@@ -27,7 +27,7 @@ const navSectionVariants = cva('min-h-0', {
 })
 const navH2Variants = cva('w-full min-w-0 ellipsis text-center text-xl font-semibold leading-none')
 const navListVariants = cva('px-2 collapsed:flex collapsed:w-full collapsed:flex-col collapsed:items-center collapsed:px-1')
-const navItemVariants = cva('grid cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-1.5 px-2 py-2.5 rounded-md collapsed:flex collapsed:w-full collapsed:justify-center collapsed:py-2.5 hover:bg-hover no-underline', {
+const navItemVariants = cva('grid cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-1.5 px-2 py-2.5 rounded-adj-md collapsed:flex collapsed:w-full collapsed:justify-center collapsed:py-2.5 hover:bg-hover no-underline', {
   variants: {
     active: {
       true: 'bg-active',
@@ -37,7 +37,7 @@ const navItemVariants = cva('grid cursor-pointer grid-cols-[44px_1fr_auto] items
 const navItemIconVariants = cva('font-bold text-accent collapsed:whitespace-nowrap')
 const navItemLabelVariants = cva('font-semibold text-fg collapsed:hidden')
 const navItemMetaVariants = cva('text-sm text-secondary collapsed:hidden')
-const globalBarCapsuleVariants = cva('sticky bottom-3 z-header mt-auto gap-2 p-2 flex items-center rounded-full glass bg-glass1', {
+const globalBarCapsuleVariants = cva('sticky bottom-3 z-header mt-auto gap-2 p-2 flex items-center rounded-adj-full glass bg-glass1', {
   variants: {
     collapsed: {
       true: 'flex-col mx-auto w-fit',

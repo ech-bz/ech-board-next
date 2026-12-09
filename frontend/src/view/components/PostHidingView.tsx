@@ -24,7 +24,7 @@ export function PostHidingView() {
     <div class="flex max-w-settings flex-col gap-4 p-6">
       <p class="text-secondary">{t('settings.hideRules.matchAll')}</p>
       <Show when={model.preferences.postHideRules.length > 0}>
-        <ul class="divide-y divide-separator rounded-lg bg-panel1 px-3">
+        <ul class="divide-y divide-separator rounded-adj-lg bg-panel1 px-3">
           <For each={model.preferences.postHideRules}>
             {(rule) => (
               <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
@@ -61,7 +61,7 @@ function RuleEditor(props: { rule?: PostHideRule; onClose: () => void }) {
   const [error, setError] = createSignal<PostHideRuleError | null>(null)
 
   return (
-    <form class="flex flex-col gap-3 rounded-lg bg-panel1 p-4" onSubmit={(event) => {
+    <form class="flex flex-col gap-3 rounded-adj-lg bg-panel1 p-4" onSubmit={(event) => {
       event.preventDefault()
       const failure = controller.savePostHideRule(props.rule?.id ?? null, draft)
       if (failure) setError(failure)

@@ -79,6 +79,10 @@ export function I18nProvider(props: { children: JSX.Element }) {
     document.documentElement.setAttribute('data-theme', theme())
   })
 
+  createEffect(() => {
+    document.documentElement.style.setProperty('--radius-scale', String(model.preferences.radius))
+  })
+
   const t = (key: MessageKey, vars?: Record<string, string | number>) => translate(key, vars, lang())
   const postTextLocale = createMemo<PostTextLocale>(() => {
     const language = lang()

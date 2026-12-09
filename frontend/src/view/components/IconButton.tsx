@@ -14,8 +14,8 @@ const iconButtonVariants = cva(
         xl: 'size-12',
       },
       shape: {
-        circle: 'rounded-full',
-        rounded: 'rounded-md',
+        circle: 'rounded-adj-full',
+        rounded: 'rounded-adj-md',
         square: 'rounded-none',
       },
       variant: {

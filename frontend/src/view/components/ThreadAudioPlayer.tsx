@@ -15,7 +15,7 @@ import { IncrementalList } from './IncrementalList'
 import { MediaVolume } from './MediaVolume'
 import { Modal } from './Modal'
 
-const trackRowVariants = cva('flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-fg hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent', {
+const trackRowVariants = cva('flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-adj-md px-3 py-2 text-left text-fg hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent', {
   variants: { active: { true: 'bg-active' } },
 })
 const AudioProgressContext = createContext<{
@@ -125,7 +125,7 @@ export function ThreadAudioBar() {
                 type="button"
                 aria-haspopup="dialog"
                 aria-label={`${text().audioTitle}, ${text().audioArtist}. ${t('media.playlist')}`}
-                class="min-w-0 cursor-pointer rounded-md px-2 py-1 text-center focus-visible:outline-2 focus-visible:outline-accent"
+                class="min-w-0 cursor-pointer rounded-adj-md px-2 py-1 text-center focus-visible:outline-2 focus-visible:outline-accent"
                 onClick={controller.openAudioPlaylist}
               >
                 <span class="block truncate text-lg font-normal leading-tight text-fg">{text().audioTitle}</span>
@@ -153,7 +153,7 @@ function AudioSeekBar(props: { playing: boolean }) {
 
   return (
     <div
-      class="absolute inset-x-5 top-full -mt-0.5 h-4 cursor-pointer touch-none rounded-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
+      class="absolute inset-x-5 top-full -mt-0.5 h-4 cursor-pointer touch-none rounded-adj-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
       classList={{ 'pointer-events-none': !audio.canSeek() }}
       {...pointerHandlers}
     >

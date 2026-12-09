@@ -118,7 +118,7 @@ export function ReactionPicker(props: {
               <Portal mount={mount}>
                 <div
                   ref={setPanel}
-                  class={'pointer-events-auto absolute grid w-fit max-w-picker max-h-picker grid-cols-5 overflow-y-auto rounded-lg glass bg-glass2 p-2'}
+                  class={'pointer-events-auto absolute grid w-fit max-w-picker max-h-picker grid-cols-5 overflow-y-auto rounded-adj-lg glass bg-glass2 p-2'}
                   style={pos() ? { top: `${pos()!.top}px`, left: `${pos()!.left}px`, 'z-index': 1100 } : { visibility: 'hidden' }}
                   role="menu"
                 >
@@ -129,7 +129,7 @@ export function ReactionPicker(props: {
                         <button
                           type="button"
                           role="menuitem"
-                          class={'cursor-pointer rounded-md bg-transparent p-1 hover:bg-reaction'}
+                          class={'cursor-pointer rounded-adj-md bg-transparent p-1 hover:bg-reaction'}
                           disabled={props.busy}
                           onClick={(e) => {
                             e.stopPropagation()

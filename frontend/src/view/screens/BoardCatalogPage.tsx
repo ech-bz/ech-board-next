@@ -14,7 +14,7 @@ import { useRoutes } from '../route'
 
 const bodyVariants = cva('p-2.5 sm:p-4 max-[899px]:pb-[calc(var(--mobile-tab)+16px)]')
 const gridVariants = cva('grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:gap-3')
-const cardVariants = cva('min-w-0 overflow-hidden rounded-md border border-separator bg-panel2 text-fg no-underline hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2')
+const cardVariants = cva('min-w-0 overflow-hidden rounded-adj-md border border-separator bg-panel2 text-fg no-underline hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2')
 const imageVariants = cva('aspect-[4/3] w-full bg-bg object-contain')
 const titleVariants = cva('line-clamp-2 text-lg font-semibold leading-tight [overflow-wrap:anywhere]')
 const textVariants = cva('line-clamp-4 whitespace-pre-line text-md leading-snug [overflow-wrap:anywhere]')

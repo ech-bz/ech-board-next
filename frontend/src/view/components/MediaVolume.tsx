@@ -14,7 +14,7 @@ const wrapVariants = cva('relative flex flex-none items-center', {
     },
   },
 })
-const panelVariants = cva('absolute left-1/2 w-1 -translate-x-1/2 cursor-pointer rounded-sm bg-track opacity-0 transition-all duration-200 [touch-action:none]', {
+const panelVariants = cva('absolute left-1/2 w-1 -translate-x-1/2 cursor-pointer rounded-adj-sm bg-track opacity-0 transition-all duration-200 [touch-action:none]', {
   variants: {
     placement: {
       above: 'bottom-[calc(100%+8px)]',
@@ -26,7 +26,7 @@ const panelVariants = cva('absolute left-1/2 w-1 -translate-x-1/2 cursor-pointer
     },
   },
 })
-const fillVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 rounded-sm bg-scrim-fg')
+const fillVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 rounded-adj-sm bg-scrim-fg')
 
 export function MediaVolume(props: {
   volume: number
