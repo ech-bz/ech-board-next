@@ -1,5 +1,5 @@
 import { keccak_256 } from '@noble/hashes/sha3'
-import { setEndpointResolver } from '../../../model/content/url'
+import { setEndpointProbe, setEndpointReport, setEndpointResolver, setEndpointRetry } from '../../../model/content/url'
 import { unsNetwork } from '../../../model/content/uns'
 
 const KEY = 'dns.A'
@@ -35,14 +35,15 @@ const NETWORKS: Record<EvmNetwork, { rpcs: string[]; registry: string }> = {
 
 const encoder = new TextEncoder()
 
-const PROBE_TIMEOUT = 2_500
+const cache = new Map<string, readonly string[]>()
+const down = new Map<string, number>()
+const DOWN_MS = 30_000
 
-type ResolvedHost = {
-  addresses: readonly string[]
-  addr(): string
+function usable(addresses: readonly string[]): readonly string[] {
+  const now = Date.now()
+  const alive = addresses.filter((address) => (down.get(address) ?? 0) <= now)
+  return alive.length > 0 ? alive : addresses
 }
-
-const cache = new Map<string, ResolvedHost>()
 
 function parse(relayUrl: string): URL | null {
   try {
@@ -52,26 +53,177 @@ function parse(relayUrl: string): URL | null {
   }
 }
 
-export function endpointOf(relayUrl: string): string {
+function hostOf(url: string): readonly string[] | null {
+  const parsed = parse(url)
+  if (!parsed) return null
+  for (const addresses of cache.values()) {
+    if (addresses.includes(parsed.hostname)) return addresses
+  }
+  return null
+}
+
+function endpointOf(relayUrl: string): string {
   const parsed = parse(relayUrl)
   if (!parsed || !unsNetwork(parsed.host)) return relayUrl
-  const resolved = cache.get(parsed.host)
-  if (!resolved) return relayUrl
-  parsed.hostname = resolved.addr()
+  const addresses = cache.get(parsed.host)
+  if (!addresses) return relayUrl
+  const alive = usable(addresses)
+  parsed.hostname = alive[Math.floor(Math.random() * alive.length)]!
   return parsed.toString()
 }
 
 function endpointFor(relayUrl: string, hash: string): string {
   const parsed = parse(relayUrl)
   if (!parsed || !unsNetwork(parsed.host)) return relayUrl
-  const resolved = cache.get(parsed.host)
-  if (!resolved) return relayUrl
+  const addresses = cache.get(parsed.host)
+  if (!addresses) return relayUrl
+  const alive = usable(addresses)
   const index = Number.parseInt(hash.slice(0, 8), 16)
-  parsed.hostname = resolved.addresses[Number.isFinite(index) ? index % resolved.addresses.length : 0]!
+  parsed.hostname = alive[Number.isFinite(index) ? index % alive.length : 0]!
   return parsed.toString()
 }
 
+function poolRetry(url: string): string | null {
+  const parsed = parse(url)
+  if (!parsed) return null
+  const addresses = hostOf(url)
+  if (!addresses) return null
+  const now = Date.now()
+  down.set(parsed.hostname, now + DOWN_MS)
+  const alive = addresses.filter((address) => address !== parsed.hostname && (down.get(address) ?? 0) <= now)
+  if (alive.length === 0) return null
+  parsed.hostname = alive[0]!
+  return parsed.toString()
+}
+
+export function reportEndpointHealth(url: string, reachable: boolean): void {
+  const parsed = parse(url)
+  if (!parsed || !hostOf(url)) return
+  if (reachable) down.delete(parsed.hostname)
+  else down.set(parsed.hostname, Date.now() + DOWN_MS)
+}
+
+const TRANSFER_TIMEOUT = 5_000
+const RETRY_MIN_DELAY = 250
+const RETRY_MAX_DELAY = 5_000
+
+function withTimeout(signal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+function retryDelay(attempt: number): number {
+  return Math.min(RETRY_MIN_DELAY * 2 ** Math.min(attempt - 1, 5), RETRY_MAX_DELAY)
+}
+
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      signal?.removeEventListener('abort', done)
+      window.clearTimeout(timer)
+      resolve()
+    }
+    const timer = window.setTimeout(done, ms)
+    signal?.addEventListener('abort', done)
+  })
+}
+
+async function withEndpointRetry<T>(start: () => string, perform: (target: string) => Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  let target = start()
+  let attempt = 0
+  for (;;) {
+    try {
+      const value = await perform(target)
+      reportEndpointHealth(target, true)
+      return value
+    } catch (error) {
+      reportEndpointHealth(target, false)
+      if (signal?.aborted) throw error
+      const next = poolRetry(target)
+      if (next) {
+        target = next
+        continue
+      }
+      attempt += 1
+      await sleep(retryDelay(attempt), signal)
+      if (signal?.aborted) throw error
+      target = start()
+    }
+  }
+}
+
+export function retryFetch(url: string, init: RequestInit = {}, timeoutMs = TRANSFER_TIMEOUT): Promise<Response> {
+  return withEndpointRetry(() => url, (target) => fetch(target, { ...init, signal: withTimeout(init.signal, timeoutMs) }), init.signal)
+}
+
+function uploadRequest(url: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    let timer: number | null = null
+    const clear = () => {
+      if (timer === null) return
+      window.clearTimeout(timer)
+      timer = null
+    }
+    const reset = () => {
+      clear()
+      timer = window.setTimeout(() => request.abort(), TRANSFER_TIMEOUT)
+    }
+    const onAbort = () => request.abort()
+    const settle = () => {
+      clear()
+      signal?.removeEventListener('abort', onAbort)
+    }
+    signal?.addEventListener('abort', onAbort)
+    request.open('POST', url)
+    request.responseType = 'arraybuffer'
+    request.upload.onprogress = reset
+    request.upload.onload = reset
+    request.onprogress = reset
+    request.onreadystatechange = reset
+    request.onload = () => {
+      settle()
+      if (request.status === 0) {
+        reject(new Error('upload failed'))
+        return
+      }
+      resolve(new Response(request.response as ArrayBuffer, {
+        status: request.status,
+        statusText: request.statusText,
+        headers: { 'content-type': request.getResponseHeader('content-type') ?? '' },
+      }))
+    }
+    request.onerror = request.onabort = () => {
+      settle()
+      reject(new Error('upload failed'))
+    }
+    reset()
+    request.send(body)
+  })
+}
+
+export function uploadRelay(relayUrl: string, path: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null): Promise<Response> {
+  return withEndpointRetry(() => `${endpointOf(relayUrl)}${path}`, (target) => uploadRequest(target, body, signal), signal)
+}
+
+export function fetchRelay(relayUrl: string, path: string, init?: RequestInit, timeoutMs = TRANSFER_TIMEOUT): Promise<Response> {
+  return withEndpointRetry(() => `${endpointOf(relayUrl)}${path}`, (target) => fetch(target, { ...init, signal: withTimeout(init?.signal, timeoutMs) }), init?.signal)
+}
+
+async function probeUrl(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TRANSFER_TIMEOUT) })
+    void response.body?.cancel()
+    return true
+  } catch {
+    return false
+  }
+}
+
 setEndpointResolver(endpointFor)
+setEndpointRetry(poolRetry)
+setEndpointReport(reportEndpointHealth)
+setEndpointProbe(probeUrl)
 
 const hexOf = (bytes: Uint8Array) => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 const word = (value: number) => value.toString(16).padStart(64, '0')
@@ -134,31 +286,6 @@ async function resolveAddresses(host: string, network: EvmNetwork): Promise<stri
   throw new Error(`resolve ${host}: no rpc responded`)
 }
 
-function createResolved(addresses: readonly string[]): ResolvedHost {
-  return {
-    addresses,
-    addr: () => addresses[Math.floor(Math.random() * addresses.length)]!,
-  }
-}
-
-function apiRoot(relayUrl: string, address: string): string {
-  const parsed = parse(relayUrl)
-  if (!parsed) return relayUrl
-  parsed.hostname = address
-  const path = parsed.pathname.replace(/\/$/, '')
-  parsed.pathname = path.endsWith('/api') ? `${path}/root` : `${path}/api/root`
-  return parsed.toString()
-}
-
-async function probe(relayUrl: string, address: string): Promise<boolean> {
-  try {
-    const response = await fetch(apiRoot(relayUrl, address), { signal: AbortSignal.timeout(PROBE_TIMEOUT) })
-    return response.ok
-  } catch {
-    return false
-  }
-}
-
 export async function preloadEndpoint(relayUrl: string): Promise<void> {
   const parsed = parse(relayUrl)
   if (!parsed) return
@@ -167,13 +294,7 @@ export async function preloadEndpoint(relayUrl: string): Promise<void> {
   if (network === 'solana' || network === 'sonic') throw new Error(`resolve ${parsed.host}: ${network} is not supported`)
   if (cache.has(parsed.host)) return
   const addresses = await resolveAddresses(parsed.host, network)
-  let usable = addresses
-  if (addresses.length > 1) {
-    const reachable = await Promise.all(addresses.map((address) => probe(relayUrl, address)))
-    const alive = addresses.filter((_, index) => reachable[index])
-    if (alive.length) usable = alive
-  }
-  cache.set(parsed.host, createResolved(usable))
+  cache.set(parsed.host, addresses)
 }
 
 export async function relayEndpoint(relayUrl: string): Promise<string> {

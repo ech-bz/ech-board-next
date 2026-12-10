@@ -11,6 +11,7 @@ import { SearchIcon } from '../icons/SearchIcon'
 import { XIcon } from '../icons/XIcon'
 import type { SourceRect } from './Gallery/context'
 import { DropdownMenu, type MenuItem } from './Menu/DropdownMenu'
+import { RetryImage } from './RetryImage'
 
 const mediaCardVariants = cva(
   'group relative flex-none h-media w-media overflow-hidden rounded-adj-md max-[899px]:h-media-mobile max-[899px]:w-media-mobile',
@@ -113,11 +114,11 @@ export function MediaBox(props: {
                       when={props.m.thumbUrl && !thumbnailFailed()}
                       fallback={<MusicIcon class={mediaAudioIconVariants()} />}
                     >
-                      <img
+                      <RetryImage
                         class={mediaAudioCoverVariants()}
                         src={props.m.thumbUrl}
                         alt=""
-                        onError={() => setFailedThumbnail(props.m.thumbUrl)}
+                        onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
                         loading="lazy"
                         decoding="async"
                         draggable={false}
@@ -143,12 +144,12 @@ export function MediaBox(props: {
             </div>
           }
         >
-          <img class={mediaThumbBlurVariants()} src={props.m.thumbUrl} alt="" aria-hidden="true" draggable={false} />
-          <img
+          <RetryImage class={mediaThumbBlurVariants()} src={props.m.thumbUrl} alt="" aria-hidden="true" draggable={false} onFinalError={(event) => { (event.currentTarget as HTMLImageElement).hidden = true }} />
+          <RetryImage
             class={mediaThumbVariants()}
             src={props.m.thumbUrl}
             alt=""
-            onError={() => setFailedThumbnail(props.m.thumbUrl)}
+            onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
             loading="lazy"
             decoding="async"
             draggable={false}

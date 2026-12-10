@@ -1,6 +1,8 @@
 import { cva } from 'class-variance-authority'
 import { createContext, createEffect, createMemo, createSignal, on, Show, useContext, type Accessor, type JSX } from 'solid-js'
 import { mediaText } from '../../model/content/postText'
+import { createMediaRetry } from '../effects/mediaRetry'
+import { RetryImage } from './RetryImage'
 import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
 import { observeAudioMediaSession } from '../effects/audioMediaSession'
 import { observeAudioPlayback } from '../effects/audioPlayback'
@@ -33,6 +35,7 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
   const [progress, setProgress] = createSignal(0)
   const [canSeek, setCanSeek] = createSignal(false)
   const source = createMemo(() => read.audioTrack()?.fullUrl)
+  const playback = createMediaRetry(source)
   const playing = createMemo(() => !!model.audio?.playing && !read.galleryInterruptsAudio())
   const mediaSessionMetadata = createMemo(() => {
     const track = read.audioTrack()
@@ -57,7 +60,7 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
     audio.currentTime = audio.duration * position
     updateProgress(audio)
   }
-  observeAudioPlayback(element, source, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, stop, () => playing() && controller.playAdjacentAudio(1))
+  observeAudioPlayback(element, playback.url, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, stop, () => playing() && controller.playAdjacentAudio(1))
   observeAudioMediaSession(element, mediaSessionMetadata, playing, read.audioHasAdjacentTracks, controller.setAudioPlaying, controller.playAdjacentAudio)
 
   createEffect(on(source, resetProgress))
@@ -77,7 +80,12 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
           const audio = event.currentTarget
           if (audio.paused && !audio.ended && !read.galleryInterruptsAudio()) stop()
         }}
-        onError={(event) => { if (event.currentTarget.error) stop() }}
+        onError={(event) => {
+          const element = event.currentTarget as HTMLAudioElement
+          void playback.retry().then((retried) => {
+            if (!retried && element.error) stop()
+          })
+        }}
       />
       <Show when={model.dialogs.audioPlaylist} keyed>
         {(target) => <AudioPlaylist forumId={target.forumId} threadId={target.threadId} />}
@@ -215,14 +223,14 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
                       <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-panel3 has-[img]:bg-shade has-[img]:text-scrim-fg" aria-hidden="true">
                         <Show when={media().thumbUrl !== failedCover() && media().thumbUrl} keyed>
                           {(src) => (
-                            <img
+                            <RetryImage
                               class="absolute inset-0 size-full object-cover object-center brightness-[0.4]"
                               src={src}
                               alt=""
                               loading="lazy"
                               decoding="async"
                               draggable={false}
-                              onError={() => setFailedCover(src)}
+                              onFinalError={() => setFailedCover(src)}
                             />
                           )}
                         </Show>

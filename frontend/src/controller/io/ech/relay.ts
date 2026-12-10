@@ -7,7 +7,7 @@ export { toHex as hex, fromHex as unhex } from '@mysten/bcs'
 
 import { SERVER_URL } from '../browser/relays'
 import { Identity } from '../crypto/identity'
-import { endpointOf, preloadEndpoint } from './resolve'
+import { fetchRelay, preloadEndpoint, retryFetch, uploadRelay } from './resolve'
 import type { BoardCursor } from '../../../model/entities/board'
 import {
   BoardCursorSchema,
@@ -71,7 +71,7 @@ export function connectionInfo(base: string, value: unknown): Relay {
 export async function connect(base = BASE): Promise<Relay> {
   base = base.replace(/\/$/, '')
   await preloadEndpoint(base)
-  const response = await fetch(`${endpointOf(base)}/root`)
+  const response = await fetchRelay(base, '/root')
   if (!response.ok) throw await responseError(response)
   return connectionInfo(base, await response.json())
 }
@@ -128,7 +128,7 @@ export async function submit(
     }
   }
   for (const txid of txids) onPrepared?.(txid)
-  const response = await fetch(`${endpointOf(relay.base)}/submit`, { method: 'POST', body: form })
+  const response = await uploadRelay(relay.base, '/submit', form)
   if (!response.ok) throw await responseError(response)
   const bytes = new Uint8Array(await response.arrayBuffer())
   const results = bcs.vector(bcs.byteVector()).parse(bytes)
@@ -136,7 +136,7 @@ export async function submit(
 }
 
 async function post(relay: Relay, endpoint: string, payload: Uint8Array, signal?: AbortSignal): Promise<Uint8Array> {
-  const response = await fetch(`${endpointOf(relay.base)}/${endpoint}`, {
+  const response = await fetchRelay(relay.base, `/${endpoint}`, {
     method: 'POST',
     body: payload.slice().buffer,
     signal,
@@ -311,14 +311,14 @@ export async function getContent(
   hash: string,
   path: ContentPath,
 ): Promise<Uint8Array | null> {
-  const response = await fetch(contentUrl(relay.base.replace(/\/api$/, ''), path, hash))
+  const response = await retryFetch(contentUrl(relay.base.replace(/\/api$/, ''), path, hash))
   if (response.status === 404) return null
   if (!response.ok) throw await responseError(response)
   return new Uint8Array(await response.arrayBuffer())
 }
 
 export async function getMediaMeta(relay: Relay, hash: string, path: ContentPath): Promise<Media | null> {
-  const response = await fetch(contentUrl(relay.base.replace(/\/api$/, ''), path, hash, 'metadata'))
+  const response = await retryFetch(contentUrl(relay.base.replace(/\/api$/, ''), path, hash, 'metadata'))
   if (response.status === 404) return null
   if (!response.ok) throw await responseError(response)
   return MediaMetaSchema.parse(new Uint8Array(await response.arrayBuffer()))
@@ -343,10 +343,7 @@ async function putBlob(
   endpoint: string,
   bytes: Uint8Array,
 ): Promise<string> {
-  const response = await fetch(`${endpointOf(relay.base)}/${endpoint}`, {
-    method: 'POST',
-    body: bytes.slice().buffer,
-  })
+  const response = await uploadRelay(relay.base, `/${endpoint}`, bytes.slice().buffer as ArrayBuffer)
   if (!response.ok) throw await responseError(response)
   return hex(new Uint8Array(await response.arrayBuffer()))
 }

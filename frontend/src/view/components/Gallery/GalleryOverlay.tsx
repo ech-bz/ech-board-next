@@ -1,6 +1,8 @@
 import { cva } from 'class-variance-authority'
 import { createEffect, createMemo, createSignal, on, onCleanup, Show, type JSX } from 'solid-js'
 import { mediaText } from '../../../model/content/postText'
+import { createMediaRetry } from '../../effects/mediaRetry'
+import { RetryImage } from '../RetryImage'
 import type { MediaReference } from '../../../model/entities/media'
 import { useForumController, useForumModel } from '../../bindings/forum'
 import { followGalleryThumbnail } from '../../effects/galleryThumbScroll'
@@ -67,14 +69,14 @@ function GalleryAudioCover(props: { src: string | undefined; thumbnail?: boolean
       }
     >
       {(src) => (
-        <img
+        <RetryImage
           class={props.thumbnail ? galleryThumbImgVariants() : 'size-full object-contain'}
           src={src}
           alt=""
           loading={props.thumbnail ? 'lazy' : undefined}
           decoding="async"
           draggable={false}
-          onError={() => setFailed(src)}
+          onFinalError={() => setFailed(src)}
         />
       )}
     </Show>
@@ -783,69 +785,75 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
           <IncrementalList each={props.items} revision={props.revision} key={(ref) => `${ref.postId}:${ref.hash}`}>
             {(reference, i) => (
               <Show when={props.media(reference())}>
-                {(m) => (
-                  <div class={gallerySlideVariants()}>
-                    <Show when={Math.abs(i() - cur()) <= 1}>
-                      <Show
-                        when={m().meta?.kind.type === 'audio'}
-                        fallback={
-                          <Show
-                            when={m().meta?.kind.type === 'video'}
-                            fallback={
-                              <Show
-                                when={m().meta?.kind.type === 'pdf'}
-                                fallback={
-                                  <img
-                                    ref={(el) => {
-                                      if (i() === cur()) activeMedia = el
-                                    }}
-                                    data-index={i()}
-                                    class={galleryMediaVariants()}
-                                    src={m().fullUrl}
-                                    alt=""
-                                    draggable={false}
-                                  />
-                                }
-                              >
-                                <a class={galleryPdfCardVariants()} href={m().fullUrl} target="_blank" rel="noreferrer">
-                                  PDF
-                                </a>
-                              </Show>
-                            }
-                          >
-                            <video
+                {(m) => {
+                  const media = createMediaRetry(() => m().fullUrl)
+                  return (
+                    <div class={gallerySlideVariants()}>
+                      <Show when={Math.abs(i() - cur()) <= 1}>
+                        <Show
+                          when={m().meta?.kind.type === 'audio'}
+                          fallback={
+                            <Show
+                              when={m().meta?.kind.type === 'video'}
+                              fallback={
+                                <Show
+                                  when={m().meta?.kind.type === 'pdf'}
+                                  fallback={
+                                    <RetryImage
+                                      ref={(el) => {
+                                        if (i() === cur()) activeMedia = el
+                                      }}
+                                      data-index={i()}
+                                      class={galleryMediaVariants()}
+                                      src={media.url()}
+                                      alt=""
+                                      draggable={false}
+                                      onFinalError={(event) => { (event.currentTarget as HTMLImageElement).hidden = true }}
+                                    />
+                                  }
+                                >
+                                  <a class={galleryPdfCardVariants()} href={m().fullUrl} target="_blank" rel="noreferrer">
+                                    PDF
+                                  </a>
+                                </Show>
+                              }
+                            >
+                              <video
+                                ref={(el) => {
+                                  if (i() === cur()) activeMedia = el
+                                }}
+                                data-index={i()}
+                                class={galleryMediaVariants()}
+                                src={media.url()}
+                                preload="auto"
+                                autoplay={i() === cur()}
+                                loop
+                                muted={muted()}
+                                playsinline
+                                onError={() => { void media.retry() }}
+                              />
+                            </Show>
+                          }
+                        >
+                          <GalleryAudioCard item={m()}>
+                            <audio
                               ref={(el) => {
                                 if (i() === cur()) activeMedia = el
                               }}
                               data-index={i()}
-                              class={galleryMediaVariants()}
-                              src={m().fullUrl}
+                              src={media.url()}
                               preload="auto"
                               autoplay={i() === cur()}
                               loop
                               muted={muted()}
-                              playsinline
+                              onError={() => { void media.retry() }}
                             />
-                          </Show>
-                        }
-                      >
-                        <GalleryAudioCard item={m()}>
-                          <audio
-                            ref={(el) => {
-                              if (i() === cur()) activeMedia = el
-                            }}
-                            data-index={i()}
-                            src={m().fullUrl}
-                            preload="auto"
-                            autoplay={i() === cur()}
-                            loop
-                            muted={muted()}
-                          />
-                        </GalleryAudioCard>
+                          </GalleryAudioCard>
+                        </Show>
                       </Show>
-                    </Show>
-                  </div>
-                )}
+                    </div>
+                  )
+                }}
               </Show>
             )}
           </IncrementalList>
@@ -921,7 +929,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                       fallback={
                         <Show
                           when={m().meta?.kind.type === 'pdf'}
-                          fallback={<img class={galleryThumbImgVariants()} src={m().thumbUrl} alt="" draggable={false} />}
+                          fallback={<RetryImage class={galleryThumbImgVariants()} src={m().thumbUrl} alt="" draggable={false} />}
                         >
                           <span class={galleryThumbPdfVariants()}>PDF</span>
                         </Show>

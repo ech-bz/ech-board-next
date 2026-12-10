@@ -14,6 +14,7 @@ import { Button } from './Button'
 import { Field } from './Field'
 import { IconButton } from './IconButton'
 import { Modal } from './Modal'
+import { RetryImage } from './RetryImage'
 
 const sectionVariants = cva('mb-4')
 const labelVariants = cva('mb-2 font-bold')
@@ -238,7 +239,7 @@ export function BoardSettingsModal(props: {
             <For each={props.canSoft ? reactions() : props.board.reactions}>
               {(reaction, index) => (
                 <div class={chipVariants()}>
-                  <img class={chipImgVariants()} src={model.resources.reactions[resourceKey(props.relayUrl, toHex(reaction).replace(/^0x/, ''))]?.preview ?? reactionUrl(props.relayUrl, toHex(reaction), props.board.id)} alt="" />
+                  <RetryImage class={chipImgVariants()} src={model.resources.reactions[resourceKey(props.relayUrl, toHex(reaction).replace(/^0x/, ''))]?.preview ?? reactionUrl(props.relayUrl, toHex(reaction), props.board.id)} alt="" />
                   <Show when={props.canSoft}>
                     <IconButton
                       size="xs"

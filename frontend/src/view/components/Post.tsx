@@ -30,6 +30,7 @@ import { PostMenu } from './PostMenu'
 import { PostPoll } from './PostPoll'
 import { PostRefLink } from './preview/PostRefLink'
 import { ReactionPicker } from './ReactionPicker'
+import { RetryImage } from './RetryImage'
 
 export interface PostViewCtx {
   relayUrl: string
@@ -344,7 +345,7 @@ function PostCard(props: PostBodyProps) {
                   onClick={() => void react(item.hex)}
                   class={reactionVariants({ active: item.hex === props.post.myReaction })}
                 >
-                  <img src={item.url} alt="" class={'size-5'} />
+                  <RetryImage src={item.url} alt="" class={'size-5'} />
                   {renderText(text().reactions[index()])}
                 </button>
               )}

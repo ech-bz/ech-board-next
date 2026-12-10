@@ -11,8 +11,8 @@ import { RealtimeClient, type Subscription } from '../io/ech/realtime'
 import { relayEndpoint } from '../io/ech/resolve'
 import type { EntityUpdate } from '../state/entities.types'
 
-const RETRY_MIN = 1_000
-const RETRY_MAX = 10_000
+const RETRY_MIN = 100
+const RETRY_MAX = 3_000
 
 export function createRealtime(model: ForumState, commit: Commit, gateway: ForumGateway, receive: Receive, prepare: PrepareEntities, isDisposed: () => boolean, restore: () => void) {
   let events = Promise.resolve()

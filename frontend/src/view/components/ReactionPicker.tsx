@@ -4,6 +4,7 @@ import { toHex } from '../../model/content/hex'
 import { reactionUrl } from '../../model/content/reactions'
 import { observeOverlayAnchor, overlayPosition, threadOverlayFor } from '../effects/threadOverlay'
 import { useI18n } from '../i18n'
+import { RetryImage } from './RetryImage'
 
 
 export function ReactionPicker(props: {
@@ -137,7 +138,7 @@ export function ReactionPicker(props: {
                             props.onPick(hex)
                           }}
                         >
-                          <img src={reactionUrl(props.relayUrl, hex, props.boardId)} alt="" class="size-5" />
+                          <RetryImage src={reactionUrl(props.relayUrl, hex, props.boardId)} alt="" class="size-5" />
                         </button>
                       )
                     }}

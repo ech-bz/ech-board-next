@@ -1,4 +1,5 @@
 import { connectionInfo, type Relay } from './relay'
+import { reportEndpointHealth } from './resolve'
 
 export type Subscription = { kind: 'forum' | 'thread' | 'board'; id: string }
 
@@ -25,10 +26,10 @@ export class RealtimeClient {
     const base = url.replace(/\/$/, '')
     const source = new EventSource(`${base}/sse/${subscription.kind}/${subscription.id}`)
     this.source = source
-    const ready = new Promise<void>((resolve, reject) => { this.pending = { resolve, reject } })
     this.timer = window.setTimeout(() => {
       if (this.source !== source) return
       this.timer = null
+      reportEndpointHealth(base, false)
       if (this.pending) {
         this.pending.reject(new Error('SSE connection timeout'))
         this.pending = null
@@ -37,12 +38,14 @@ export class RealtimeClient {
       this.source = null
       this.generation++
     }, READY_TIMEOUT)
+    const ready = new Promise<void>((resolve, reject) => { this.pending = { resolve, reject } })
     let connected = false
     source.addEventListener('append', (message) => {
       if (source === this.source && connected) this.handlers.onEvent((message as MessageEvent).data)
     })
     source.addEventListener('ready', (message) => {
       if (source !== this.source) return
+      reportEndpointHealth(base, true)
       if (this.timer !== null) {
         window.clearTimeout(this.timer)
         this.timer = null
@@ -65,6 +68,7 @@ export class RealtimeClient {
     })
     source.onerror = () => {
       if (source !== this.source) return
+      reportEndpointHealth(base, false)
       if (this.timer !== null) {
         window.clearTimeout(this.timer)
         this.timer = null
