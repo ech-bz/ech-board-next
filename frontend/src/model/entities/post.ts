@@ -15,6 +15,10 @@ export interface Poll {
   readonly choices: readonly Counter[]
 }
 
+export function postHasAttachments(post: Post): boolean {
+  return post.mediaHashes.length > 0 || post.art !== null || post.poll !== null
+}
+
 export interface Post extends Entity {
   readonly number: number
   readonly board: string

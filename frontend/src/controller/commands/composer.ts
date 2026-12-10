@@ -1,5 +1,6 @@
 import { createEffect, untrack } from 'solid-js'
 import { partsToEditText } from '../../model/content/posts'
+import { postHasAttachments } from '../../model/entities/post'
 import type { ForumQueries } from '../../model/selectors/queries'
 import type { ComposerChanges, ComposerMode } from '../../model/state/composer'
 import type { ForumState } from '../../model/state/forum'
@@ -59,7 +60,7 @@ export function createComposerCommands(model: ForumState, read: ForumQueries, co
       const editing = draft.editing
       if (!editing || model.operations.moderating) return
       const post = read.get(editing.postId, editing.forumId)
-      if (!post || !draft.text.trim()) return
+      if (!post || (!draft.text.trim() && !postHasAttachments(post))) return
       const revision = draft.revision
       const secrets = new Map(Object.entries(editing.secrets).map(([index, part]) => [Number(index), part]))
       const saved = await moderation.runPostEdit(post, editing.threadId, draft.text, secrets)

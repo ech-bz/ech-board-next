@@ -1,5 +1,6 @@
 import { cva } from 'class-variance-authority'
 import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from 'solid-js'
+import { postHasAttachments } from '../../../model/entities/post'
 import { type RoleKind } from '../../../model/rules/roles'
 import { canSubmitNewPost } from '../../../model/state/composer'
 import { useForumController, useForumModel, useForumQueries } from '../../bindings/forum'
@@ -56,6 +57,10 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
   const isThread = () => mode() === 'thread'
   const draft = () => model.drafts[mode()]
   const isEdit = () => draft().editing !== null
+  const editedPost = () => {
+    const editing = draft().editing
+    return editing ? read.get(editing.postId, editing.forumId) : undefined
+  }
   const text = () => draft().text
   const subject = () => draft().subject
   const name = () => draft().name
@@ -89,10 +94,13 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
 
   const visibleRoles = () => roles().filter((item) => item.selectable !== false)
 
-  const canSend = () =>
-    isEdit()
-      ? !model.operations.moderating && text().trim().length > 0
-      : !model.operations.posting && canSubmitNewPost(draft())
+  const canSend = () => {
+    if (isEdit()) {
+      const edited = editedPost()
+      return !model.operations.moderating && (text().trim().length > 0 || (!!edited && postHasAttachments(edited)))
+    }
+    return !model.operations.posting && canSubmitNewPost(draft())
+  }
 
   const addFiles = (incoming: FileList | File[]) => {
     const arr = Array.from(incoming).filter((file) => isAllowedMedia(file.type))
