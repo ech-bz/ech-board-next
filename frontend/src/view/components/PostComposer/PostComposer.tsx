@@ -17,6 +17,7 @@ import { XIcon } from '../../icons/XIcon'
 import { preserveComposerFocus } from '../../interactions/preserveComposerFocus'
 import { useNav } from '../../nav'
 import { IconButton } from '../IconButton'
+import { ProgressRing } from '../ProgressRing'
 import { FilePreview } from './FilePreview'
 import { OptionsPanel } from './OptionsPanel'
 
@@ -363,7 +364,9 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
             title={isEdit() ? t('mod.save') : t('postForm.submit')}
           >
             <Show when={isEdit() ? model.operations.moderating : model.operations.posting} fallback={<SendIcon />}>
-              <span class={spinnerVariants()} />
+              <Show when={!isEdit() && model.operations.uploadProgress !== null} fallback={<span class={spinnerVariants()} />}>
+                <ProgressRing progress={model.operations.uploadProgress ?? 0} />
+              </Show>
             </Show>
           </IconButton>
         </div>

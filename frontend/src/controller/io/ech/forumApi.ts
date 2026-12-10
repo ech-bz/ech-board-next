@@ -347,6 +347,7 @@ export class ForumApi {
     requests: UserRequests = relay.NO_REQUESTS,
     trip: string | null = null,
     powBits = 0,
+    onProgress?: (loaded: number, total: number) => void,
   ): Promise<{ txid: string; result: Uint8Array }> {
     const identity = this.identity
     const [first] = await relay.submit(
@@ -366,6 +367,7 @@ export class ForumApi {
         },
       ],
       onPrepared,
+      onProgress,
     )
     return first
   }

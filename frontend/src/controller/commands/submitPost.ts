@@ -55,17 +55,14 @@ export function composerForm(draft: ComposerDraft): PostFormState {
 
 export type Progress = (loaded: number, total: number) => void
 
-async function uploadAll(files: File[], stripExifOn: boolean, onProgress: Progress): Promise<{ hashes: string[]; blobs: Uint8Array[] }> {
+async function uploadAll(files: File[], stripExifOn: boolean): Promise<{ hashes: string[]; blobs: Uint8Array[] }> {
   const hashes: string[] = []
   const blobs: Uint8Array[] = []
-  let loaded = 0
   for (const file of files) {
     const raw = new Uint8Array(await file.arrayBuffer())
     const bytes = stripExifOn && file.type.startsWith('image/') ? await stripExif(raw) : raw
     hashes.push(relayApi.hex(blake2b(bytes, { dkLen: 32 })))
     blobs.push(bytes)
-    loaded += 1
-    onProgress(loaded, files.length)
   }
   return { hashes, blobs }
 }
@@ -104,20 +101,20 @@ async function append(
     requests: UserRequests
     trip: string | null
   },
+  onProgress?: Progress,
 ): Promise<{ txid: string; result: Uint8Array }> {
   try {
-    return await api.append(entry.call, entry.blobs, entry.tweak, undefined, entry.requests, entry.trip)
+    return await api.append(entry.call, entry.blobs, entry.tweak, undefined, entry.requests, entry.trip, 0, onProgress)
   } catch (error) {
     const bits = powBits(ctx)
     if (bits === 0 || !powRequired(error)) throw error
-    return await api.append(entry.call, [], entry.tweak, undefined, entry.requests, entry.trip, bits)
+    return await api.append(entry.call, [], entry.tweak, undefined, entry.requests, entry.trip, bits, onProgress)
   }
 }
 
 async function prepare(
   ctx: PostSubmitCtx,
   form: PostFormState,
-  onProgress: Progress,
   tweak: Uint8Array,
 ): Promise<{ textHash: string | null; media: string[]; nameHash: string | null; trip: string | null; postcount: boolean; art: boolean; ai: boolean; blobs: Uint8Array[]; poll: Poll | null }> {
   const api = await ctx.gateway.connect(ctx.relayUrl)
@@ -142,7 +139,7 @@ async function prepare(
     blobs.push(blob)
     hash = relayApi.hex(blake2b(blob, { dkLen: 32 }))
   }
-  const media = await uploadAll(form.files, form.stripExif, onProgress)
+  const media = await uploadAll(form.files, form.stripExif)
   blobs.push(...media.blobs)
   const name = splitName(form.name)
   const blob = textBlob(name.name)
@@ -177,7 +174,7 @@ export async function submitNewThread(
   _signal?: AbortSignal,
 ): Promise<{ thread: number } | null> {
   const tweak = postTweak(ctx.role)
-  const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, onProgress, tweak)
+  const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, tweak)
   const api = await ctx.gateway.connect(ctx.relayUrl)
   const topic = textBlob(subject)
   if (topic) blobs.push(topic.blob)
@@ -187,7 +184,7 @@ export async function submitNewThread(
     tweak,
     requests: { geo: form.withFlag, trip: trip !== null, postcount, art, ai },
     trip,
-  })
+  }, onProgress)
   return { thread: Number(ThreadKeySchema.parse(result.result).number) }
 }
 
@@ -198,7 +195,7 @@ export async function submitReply(
   _signal?: AbortSignal,
 ): Promise<{ post: number } | null> {
   const tweak = postTweak(ctx.role)
-  const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, onProgress, tweak)
+  const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, tweak)
   const api = await ctx.gateway.connect(ctx.relayUrl)
   const result = await append(ctx, api, {
     call: Calls.post.create_v2(ctx.boardId, EntityId.thread(ctx.slug, ctx.threadNumber), hash, media, nameHash, poll),
@@ -206,6 +203,6 @@ export async function submitReply(
     tweak,
     requests: { geo: form.withFlag, trip: trip !== null, postcount, art, ai },
     trip,
-  })
+  }, onProgress)
   return { post: Number(PostKeySchema.parse(result.result).number) }
 }

@@ -156,7 +156,7 @@ export function retryFetch(url: string, init: RequestInit = {}, timeoutMs = TRAN
   return withEndpointRetry(() => url, (target) => fetch(target, { ...init, signal: withTimeout(init.signal, timeoutMs) }), init.signal)
 }
 
-function uploadRequest(url: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null): Promise<Response> {
+function uploadRequest(url: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null, onProgress?: (loaded: number, total: number) => void): Promise<Response> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
     let timer: number | null = null
@@ -177,7 +177,10 @@ function uploadRequest(url: string, body: XMLHttpRequestBodyInit, signal?: Abort
     signal?.addEventListener('abort', onAbort)
     request.open('POST', url)
     request.responseType = 'arraybuffer'
-    request.upload.onprogress = reset
+    request.upload.onprogress = (event) => {
+      if (onProgress && event.total > 0) onProgress(event.loaded, event.total)
+      reset()
+    }
     request.upload.onload = reset
     request.onprogress = reset
     request.onreadystatechange = reset
@@ -202,8 +205,8 @@ function uploadRequest(url: string, body: XMLHttpRequestBodyInit, signal?: Abort
   })
 }
 
-export function uploadRelay(relayUrl: string, path: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null): Promise<Response> {
-  return withEndpointRetry(() => `${endpointOf(relayUrl)}${path}`, (target) => uploadRequest(target, body, signal), signal)
+export function uploadRelay(relayUrl: string, path: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null, onProgress?: (loaded: number, total: number) => void): Promise<Response> {
+  return withEndpointRetry(() => `${endpointOf(relayUrl)}${path}`, (target) => uploadRequest(target, body, signal, onProgress), signal)
 }
 
 export function fetchRelay(relayUrl: string, path: string, init?: RequestInit, timeoutMs = TRANSFER_TIMEOUT): Promise<Response> {
