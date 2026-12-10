@@ -127,6 +127,7 @@ export const en: Dict = {
   'postForm.name': 'name',
   'postForm.subject': 'subject',
   'postForm.submit': 'Submit',
+  'postForm.cancel': 'Cancel',
   'postForm.comment': 'Post text...',
   'postForm.commentOp': 'OP post text...',
   'postForm.addFile': 'Add file/ctrl-v',

@@ -102,13 +102,14 @@ async function append(
     trip: string | null
   },
   onProgress?: Progress,
+  signal?: AbortSignal,
 ): Promise<{ txid: string; result: Uint8Array }> {
   try {
-    return await api.append(entry.call, entry.blobs, entry.tweak, undefined, entry.requests, entry.trip, 0, onProgress)
+    return await api.append(entry.call, entry.blobs, entry.tweak, undefined, entry.requests, entry.trip, 0, onProgress, signal)
   } catch (error) {
     const bits = powBits(ctx)
     if (bits === 0 || !powRequired(error)) throw error
-    return await api.append(entry.call, [], entry.tweak, undefined, entry.requests, entry.trip, bits, onProgress)
+    return await api.append(entry.call, [], entry.tweak, undefined, entry.requests, entry.trip, bits, onProgress, signal)
   }
 }
 
@@ -171,7 +172,7 @@ export async function submitNewThread(
   form: PostFormState,
   subject: string,
   onProgress: Progress,
-  _signal?: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<{ thread: number } | null> {
   const tweak = postTweak(ctx.role)
   const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, tweak)
@@ -184,7 +185,7 @@ export async function submitNewThread(
     tweak,
     requests: { geo: form.withFlag, trip: trip !== null, postcount, art, ai },
     trip,
-  }, onProgress)
+  }, onProgress, signal)
   return { thread: Number(ThreadKeySchema.parse(result.result).number) }
 }
 
@@ -192,7 +193,7 @@ export async function submitReply(
   ctx: PostSubmitCtx & { threadId: string; threadNumber: number },
   form: PostFormState,
   onProgress: Progress,
-  _signal?: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<{ post: number } | null> {
   const tweak = postTweak(ctx.role)
   const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, tweak)
@@ -203,6 +204,6 @@ export async function submitReply(
     tweak,
     requests: { geo: form.withFlag, trip: trip !== null, postcount, art, ai },
     trip,
-  }, onProgress)
+  }, onProgress, signal)
   return { post: Number(PostKeySchema.parse(result.result).number) }
 }

@@ -348,6 +348,7 @@ export class ForumApi {
     trip: string | null = null,
     powBits = 0,
     onProgress?: (loaded: number, total: number) => void,
+    signal?: AbortSignal,
   ): Promise<{ txid: string; result: Uint8Array }> {
     const identity = this.identity
     const [first] = await relay.submit(
@@ -368,6 +369,7 @@ export class ForumApi {
       ],
       onPrepared,
       onProgress,
+      signal,
     )
     return first
   }

@@ -358,14 +358,21 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
           <IconButton
             size="lg"
             variant="glass"
-            disabled={!canSend()}
+            class="group"
+            disabled={!model.operations.posting && !canSend()}
             onPointerDown={preserveComposerFocus}
-            onClick={submit}
-            title={isEdit() ? t('mod.save') : t('postForm.submit')}
+            onClick={() => {
+              if (!isEdit() && model.operations.posting) store.cancelPosting()
+              else submit()
+            }}
+            aria-label={!isEdit() && model.operations.posting ? t('postForm.cancel') : isEdit() ? t('mod.save') : t('postForm.submit')}
           >
             <Show when={isEdit() ? model.operations.moderating : model.operations.posting} fallback={<SendIcon />}>
-              <Show when={!isEdit() && model.operations.uploadProgress !== null} fallback={<span class={spinnerVariants()} />}>
-                <ProgressRing progress={model.operations.uploadProgress ?? 0} />
+              <Show when={!isEdit()} fallback={<span class={spinnerVariants()} />}>
+                <span class="relative grid size-6 place-items-center">
+                  <XIcon class="hidden group-hover:block" width={24} height={24} />
+                  <ProgressRing class="absolute inset-0" progress={model.operations.uploadProgress ?? 0.25} />
+                </span>
               </Show>
             </Show>
           </IconButton>

@@ -108,6 +108,7 @@ export async function submit(
   entries: Submission[],
   onPrepared?: (txid: string) => void,
   onProgress?: (loaded: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ txid: string; result: Uint8Array }[]> {
   const form = new FormData()
   const txids: string[] = []
@@ -129,7 +130,7 @@ export async function submit(
     }
   }
   for (const txid of txids) onPrepared?.(txid)
-  const response = await uploadRelay(relay.base, '/submit', form, undefined, onProgress)
+  const response = await uploadRelay(relay.base, '/submit', form, signal, onProgress)
   if (!response.ok) throw await responseError(response)
   const bytes = new Uint8Array(await response.arrayBuffer())
   const results = bcs.vector(bcs.byteVector()).parse(bytes)

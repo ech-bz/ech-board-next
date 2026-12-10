@@ -125,6 +125,7 @@ export const ru = {
   'postForm.name': 'имя',
   'postForm.subject': 'тема',
   'postForm.submit': 'Отправить',
+  'postForm.cancel': 'Отменить',
   'postForm.comment': 'Текст поста...',
   'postForm.commentOp': 'Текст ОП-поста...',
   'postForm.addFile': 'Добавить файл/ctrl-v',
