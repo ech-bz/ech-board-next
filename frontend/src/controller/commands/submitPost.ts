@@ -18,6 +18,22 @@ import * as relayApi from '../io/ech/relay'
 import type { EntityUpdate } from '../state/entities.types'
 
 const text = new TextEncoder()
+const HASH_CHUNK = 4 * 1024 * 1024
+
+function yieldToMain(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler
+  if (scheduler?.yield) return scheduler.yield()
+  return new Promise((resolve) => window.setTimeout(resolve, 0))
+}
+
+async function hashBytes(bytes: Uint8Array): Promise<string> {
+  const hash = blake2b.create({ dkLen: 32 })
+  for (let offset = 0; offset < bytes.length; offset += HASH_CHUNK) {
+    hash.update(bytes.subarray(offset, offset + HASH_CHUNK))
+    await yieldToMain()
+  }
+  return relayApi.hex(hash.digest())
+}
 
 function postTweak(role?: RoleOption): Uint8Array {
   return role?.tweak ?? randomTweak()
@@ -61,7 +77,7 @@ async function uploadAll(files: File[], stripExifOn: boolean): Promise<{ hashes:
   for (const file of files) {
     const raw = new Uint8Array(await file.arrayBuffer())
     const bytes = stripExifOn && file.type.startsWith('image/') ? await stripExif(raw) : raw
-    hashes.push(relayApi.hex(blake2b(bytes, { dkLen: 32 })))
+    hashes.push(await hashBytes(bytes))
     blobs.push(bytes)
   }
   return { hashes, blobs }
