@@ -11,7 +11,7 @@ export function createReactionCommands(commit: Commit) {
   return {
     async stageReaction(relayUrl: string, file: File) {
       const { hash, preview, bytes } = await stageReaction(file)
-      commit({ type: 'reactionUpload.set', value: { key: resourceKey(relayUrl, hash.replace(/^0x/, '')), value: { preview, bytes } } })
+      commit({ type: 'reactionUpload.set', value: { key: resourceKey(relayUrl, hash), value: { preview, bytes } } })
       return hash
     },
     async copyReactions(reactions: Uint8Array[]) {

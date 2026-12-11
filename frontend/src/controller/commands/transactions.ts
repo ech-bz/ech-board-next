@@ -31,7 +31,8 @@ export function createTransactionCommands(model: ForumState, commit: Commit, gat
     historyRequest = request
     write({ ...feed, loading: older ? 'older' : 'latest' })
     try {
-      const page = await fetchTransactionHistory(relayUrl, older ? feed.next : null, request.signal)
+      const api = await gateway.connect(relayUrl)
+      const page = await fetchTransactionHistory(api.relay.endpoint, older ? feed.next : null, request.signal)
       if (request.signal.aborted || activeRoot() !== root) return
       const entries = page.entries.map((entry) => ({
         txid: toHex(entry.txid).slice(2),
@@ -85,7 +86,7 @@ export function createTransactionCommands(model: ForumState, commit: Commit, gat
     try {
       const api = await gateway.connect(relayUrl)
       if (!current()) return
-      const tx = (await api.transactions([txid], request.signal)).get(`0x${txid}`)
+      const tx = (await api.transactions([txid], request.signal)).get(txid)
       if (current()) {
         write(tx ? { txid, status: 'ready', data: formatDebugValue(tx) } : { txid, status: 'missing' })
       }

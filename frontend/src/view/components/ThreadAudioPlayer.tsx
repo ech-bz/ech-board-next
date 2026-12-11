@@ -35,7 +35,7 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
   const [progress, setProgress] = createSignal(0)
   const [canSeek, setCanSeek] = createSignal(false)
   const source = createMemo(() => read.audioTrack()?.fullUrl)
-  const playback = createMediaRetry(source)
+  const playback = createMediaRetry(source, undefined)
   const playing = createMemo(() => !!model.audio?.playing && !read.galleryInterruptsAudio())
   const mediaSessionMetadata = createMemo(() => {
     const track = read.audioTrack()
@@ -225,7 +225,8 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
                           {(src) => (
                             <RetryImage
                               class="absolute inset-0 size-full object-cover object-center brightness-[0.4]"
-                              src={src}
+                              src={() => src}
+                              relay={media().relay}
                               alt=""
                               loading="lazy"
                               decoding="async"

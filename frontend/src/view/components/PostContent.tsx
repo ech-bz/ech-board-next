@@ -178,7 +178,7 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
   }
   if ('ReplyTo' in p) {
     const num = p.ReplyTo.post
-    const targetForumId = toHex(p.ReplyTo.forum).replace(/^0x/, '')
+    const targetForumId = toHex(p.ReplyTo.forum)
     const quotedId = () => opts.postId(p.ReplyTo.board, num, targetForumId)
     const mine = () => !!opts.refContext.replySuffix?.(p.ReplyTo)
     const label = () => render(postPartText(p, true, opts.refContext), offset)

@@ -8,7 +8,7 @@ import type { PrepareEntities, Receive } from '../ingestion/receive'
 import { pageSnapshot } from '../ingestion/snapshot'
 import type { RealtimeEvent } from '../io/ech/protocol/events'
 import { RealtimeClient, type Subscription } from '../io/ech/realtime'
-import { relayEndpoint } from '../io/ech/resolve'
+import type { RelayEndpoint } from '../../model/content/url'
 import type { EntityUpdate } from '../state/entities.types'
 
 const RETRY_MIN = 100
@@ -64,7 +64,7 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
   }
   const client = new RealtimeClient({
     onReady(relay) {
-      commit({ type: 'relay.set', value: { key: relay.base.replace(/\/api$/, ''), value: relay } })
+      commit({ type: 'relay.set', value: { key: relay.base, value: relay } })
     },
     onEvent(event) {
       if (model.realtime.phase === 'loading') commit({ type: 'realtime.enqueue', value: event })
@@ -96,11 +96,10 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
   return {
     client,
     receiveEvent,
-    async begin(relayUrl: string, subscription: Subscription) {
+    async begin(relay: RelayEndpoint, subscription: Subscription) {
       events = Promise.resolve()
-      const endpoint = await relayEndpoint(relayUrl)
       commit({ type: 'realtime.set', value: { phase: 'loading', events: [] } })
-      await client.begin(endpoint, subscription)
+      await client.begin(relay, subscription)
       commit({ type: 'navigation.patch', value: { reconnecting: false } })
       return client.revision
     },

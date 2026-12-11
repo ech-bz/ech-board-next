@@ -2,6 +2,7 @@ import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { PostText, PostTextSpan } from '../../model/content/postText'
+import { reactionUrl } from '../../model/content/reactions'
 import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
 import { referenceKey } from '../../model/selectors/forum'
@@ -345,7 +346,12 @@ function PostCard(props: PostBodyProps) {
                   onClick={() => void react(item.hex)}
                   class={reactionVariants({ active: item.hex === props.post.myReaction })}
                 >
-                  <RetryImage src={item.url} alt="" class={'size-5'} />
+                  <RetryImage
+                    src={(relay) => reactionUrl(relay, item.hex, props.ctx.boardId)}
+                    relay={model.relays[props.ctx.relayUrl]?.endpoint}
+                    alt=""
+                    class={'size-5'}
+                  />
                   {renderText(text().reactions[index()])}
                 </button>
               )}

@@ -1,5 +1,5 @@
 import { connectionInfo, type Relay } from './relay'
-import { reportEndpointHealth } from './resolve'
+import type { RelayEndpoint } from '../../../model/content/url'
 
 export type Subscription = { kind: 'forum' | 'thread' | 'board'; id: string }
 
@@ -18,18 +18,29 @@ export class RealtimeClient {
   private timer: number | null = null
   private generation = 0
   private pending: { resolve: () => void; reject: (error: Error) => void } | null = null
+  private closed = false
 
   constructor(private handlers: RealtimeHandlers) { }
 
-  begin(url: string, subscription: Subscription): Promise<void> {
+  async begin(relay: RelayEndpoint, subscription: Subscription): Promise<void> {
     this.close()
-    const base = url.replace(/\/$/, '')
+    this.closed = false
+    const base = relay.endpointOf().replace(/\/$/, '')
+    try {
+      await this.open(relay, base, subscription)
+    } catch (error) {
+      if (!this.closed) this.handlers.onDrop()
+      throw error
+    }
+  }
+
+  private async open(relay: RelayEndpoint, base: string, subscription: Subscription): Promise<void> {
     const source = new EventSource(`${base}/sse/${subscription.kind}/${subscription.id}`)
     this.source = source
     this.timer = window.setTimeout(() => {
       if (this.source !== source) return
       this.timer = null
-      reportEndpointHealth(base, false)
+      relay.report(base, false)
       if (this.pending) {
         this.pending.reject(new Error('SSE connection timeout'))
         this.pending = null
@@ -45,13 +56,13 @@ export class RealtimeClient {
     })
     source.addEventListener('ready', (message) => {
       if (source !== this.source) return
-      reportEndpointHealth(base, true)
+      relay.report(base, true)
       if (this.timer !== null) {
         window.clearTimeout(this.timer)
         this.timer = null
       }
       try {
-        this.handlers.onReady(connectionInfo(`${base}/api`, JSON.parse((message as MessageEvent).data)))
+        this.handlers.onReady(connectionInfo(relay.url, JSON.parse((message as MessageEvent).data), relay))
       } catch (error) {
         const failure = error instanceof Error ? error : new Error(String(error))
         this.pending?.reject(failure)
@@ -68,16 +79,23 @@ export class RealtimeClient {
     })
     source.onerror = () => {
       if (source !== this.source) return
-      reportEndpointHealth(base, false)
+      relay.report(base, false)
       if (this.timer !== null) {
         window.clearTimeout(this.timer)
         this.timer = null
       }
+      const wasConnected = connected
       connected = false
       this.generation++
-      this.pending?.reject(new Error('SSE connection interrupted'))
+      const pending = this.pending
       this.pending = null
-      this.handlers.onDrop()
+      pending?.reject(new Error('SSE connection interrupted'))
+      if (wasConnected) {
+        this.handlers.onDrop()
+        return
+      }
+      source.close()
+      this.source = null
     }
     return ready
   }
@@ -85,6 +103,7 @@ export class RealtimeClient {
   get revision(): number { return this.generation }
 
   close(): void {
+    this.closed = true
     this.generation++
     if (this.timer !== null) {
       window.clearTimeout(this.timer)

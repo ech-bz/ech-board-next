@@ -101,6 +101,6 @@ function Row(props: { label: string; children: JSX.Element }) {
 }
 
 function short(value: string) {
-  const clean = value.replace(/^0x/, '')
+  const clean = value
   return `${clean.slice(0, 12)}…${clean.slice(-8)}`
 }

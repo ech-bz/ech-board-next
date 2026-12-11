@@ -1,4 +1,4 @@
-import type { ContentPath } from '../../model/content/url'
+import type { ContentPath } from '../../model/content/content'
 import { EntityId } from '../io/ech/protocol/entityId'
 import { toHex } from '../../model/content/hex'
 import type { EntityUpdate } from '../state/entities.types'

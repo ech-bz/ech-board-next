@@ -76,7 +76,10 @@ export function postFields(model: ForumState, root: string, id: string) {
       return items.filter((ref) => !scope().entities.posts[ref.postId]?.deleted)
     },
     refsRevision: () => model.references[referenceKey(root, numberKey(post().board, post().number))]?.revision ?? 0,
-    media: () => postMedia(post(), scope()),
+    media: () => {
+      const relay = model.relays[scope().relayUrl]?.endpoint
+      return relay ? postMedia(post(), scope(), relay) : []
+    },
     pollTitle: () => {
       const hash = post().poll?.titleHash
       const bytes = hash ? scope().contents[toHex(hash)] : null
@@ -107,14 +110,14 @@ export function postFields(model: ForumState, root: string, id: string) {
         if (value > 0) counts.set(hex, value)
       }
       if (selected && available.has(selected) && !counts.has(selected)) counts.set(selected, 1)
-      return [...counts].sort((a, b) => b[1] - a[1]).map(([hex, count]) => ({ hex, count, url: reactionUrl(scope().relayUrl, hex, boardId()) }))
+      return [...counts].sort((a, b) => b[1] - a[1]).map(([hex, count]) => ({ hex, count, url: reactionUrl(model.relays[scope().relayUrl]?.endpoint, hex, boardId()) }))
     },
     reactionGlyph: () => {
       const hashes = board()?.reactions ?? []
       if (!hashes.length) return null
       const digest = blake2b(fromHex(id), { dkLen: 32 })
       const shard = new DataView(digest.buffer, digest.byteOffset + 24, 8).getBigUint64(0, false)
-      return reactionUrl(scope().relayUrl, toHex(hashes[Number(shard % BigInt(hashes.length))]), boardId())
+      return reactionUrl(model.relays[scope().relayUrl]?.endpoint, toHex(hashes[Number(shard % BigInt(hashes.length))]), boardId())
     },
     myReaction: () => {
       const base = post().myReactionBase

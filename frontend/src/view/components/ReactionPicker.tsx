@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { toHex } from '../../model/content/hex'
 import { reactionUrl } from '../../model/content/reactions'
+import { useForumModel } from '../bindings/forum'
 import { observeOverlayAnchor, overlayPosition, threadOverlayFor } from '../effects/threadOverlay'
 import { useI18n } from '../i18n'
 import { RetryImage } from './RetryImage'
@@ -16,6 +17,7 @@ export function ReactionPicker(props: {
   onPick: (hex: string) => void
 }) {
   const { t } = useI18n()
+  const model = useForumModel()
   const [open, setOpen] = createSignal(false)
   let button: HTMLButtonElement | undefined
   let closeTimer: number | null = null
@@ -138,7 +140,12 @@ export function ReactionPicker(props: {
                             props.onPick(hex)
                           }}
                         >
-                          <RetryImage src={reactionUrl(props.relayUrl, hex, props.boardId)} alt="" class="size-5" />
+                          <RetryImage
+                            src={(relay) => reactionUrl(relay, hex, props.boardId)}
+                            relay={model.relays[props.relayUrl]?.endpoint}
+                            alt=""
+                            class="size-5"
+                          />
                         </button>
                       )
                     }}

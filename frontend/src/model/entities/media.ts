@@ -1,3 +1,6 @@
+import type { ContentPath } from '../content/content'
+import type { RelayEndpoint } from '../content/url'
+
 export type MediaKind =
   | { type: 'image'; width: number; height: number }
   | { type: 'video'; width: number; height: number; durationMs: number | null }
@@ -13,6 +16,8 @@ export interface Media {
 export interface MediaInfo {
   thumbUrl: string | undefined
   fullUrl: string
+  relay: RelayEndpoint
+  path: ContentPath
   meta: Media | null
   postId: string
   threadId: string

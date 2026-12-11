@@ -56,7 +56,9 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
         : route.page === 'transactions'
           ? { kind: 'forum' as const, id: EntityId.forum() }
           : { kind: 'board' as const, id: EntityId.board(route.slug) }
-      const revision = await realtime.begin(context.relayUrl, subscription)
+      const connected = await gateway.connect(context.relayUrl)
+      if (isDisposed() || request !== generation) return null
+      const revision = await realtime.begin(connected.relay.endpoint, subscription)
       if (isDisposed() || request !== generation) return null
       if (route.page === 'thread') {
         const data = await gateway.readThread(context.relayUrl, route.slug, route.threadNum)

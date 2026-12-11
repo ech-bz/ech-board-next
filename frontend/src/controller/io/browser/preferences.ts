@@ -1,4 +1,5 @@
 import { postHideRuleInput, preparePostHideRule, type PostHideRule, type PostHideRuleInput } from '../../../model/rules/postHiding'
+import { cleanHex } from '../../../model/content/hex'
 import { APPEARANCES, initialPreferences, type Preferences } from '../../../model/state/preferences'
 
 const keys: Record<keyof Preferences, string> = {
@@ -54,14 +55,14 @@ export function loadPreferences(): Preferences {
   }
   try {
     const hidden: unknown = JSON.parse(read('hiddenThreads') ?? '[]')
-    if (Array.isArray(hidden)) preferences.hiddenThreads = hidden.filter((value): value is string => typeof value === 'string')
+    if (Array.isArray(hidden)) preferences.hiddenThreads = hidden.filter((value): value is string => typeof value === 'string').map(cleanHex)
   } catch { }
   try {
     const hidden: unknown = JSON.parse(read('hiddenPosts') ?? '{}')
     if (hidden && typeof hidden === 'object' && !Array.isArray(hidden)) {
       preferences.hiddenPosts = Object.fromEntries(Object.entries(hidden).flatMap(([root, posts]) =>
         posts && typeof posts === 'object' && !Array.isArray(posts)
-          ? [[root, Object.fromEntries(Object.entries(posts).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'))]]
+          ? [[cleanHex(root), Object.fromEntries(Object.entries(posts).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean').map(([id, value]) => [cleanHex(id), value]))]]
           : [],
       ))
     }

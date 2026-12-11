@@ -1,5 +1,8 @@
 import { responseError } from './errors'
-import { contentUrl, type ContentPath } from '../../../model/content/url'
+import { contentUrl, type ContentPath } from '../../../model/content/content'
+import type { RelayEndpoint } from '../../../model/content/url'
+import { IcannRelayEndpoint } from './icann'
+import { isUnsHost, UnsRelayEndpoint } from './uns'
 import type { BcsType } from '@mysten/bcs'
 import { bcs, toHex as hex, fromHex as unhex } from '@mysten/bcs'
 import { blake2b } from '@noble/hashes/blake2'
@@ -7,7 +10,7 @@ export { toHex as hex, fromHex as unhex } from '@mysten/bcs'
 
 import { SERVER_URL } from '../browser/relays'
 import { Identity } from '../crypto/identity'
-import { fetchRelay, preloadEndpoint, retryFetch, uploadRelay } from './resolve'
+import { fetchRelay, retryFetch, uploadRelay } from './transport'
 import type { BoardCursor } from '../../../model/entities/board'
 import {
   BoardCursorSchema,
@@ -44,10 +47,11 @@ import {
 
 const CONTENT_TYPE = 'application/octet-stream'
 export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, art: false, ai: false }
-const BASE = `${SERVER_URL}/api`
+const BASE = SERVER_URL
 
 export type Relay = {
   base: string
+  endpoint: RelayEndpoint
   root: Uint8Array
   program: Uint8Array
 }
@@ -57,7 +61,7 @@ export type Access = {
   decrypt?: Esid[]
 }
 
-export function connectionInfo(base: string, value: unknown): Relay {
+export function connectionInfo(base: string, value: unknown, endpoint: RelayEndpoint): Relay {
   if (!value || typeof value !== 'object' || !('root' in value) || !('program' in value)
     || typeof value.root !== 'string' || typeof value.program !== 'string') {
     throw new Error('Server did not provide root and program. Update ech-board-server.')
@@ -65,15 +69,25 @@ export function connectionInfo(base: string, value: unknown): Relay {
   const root = unhex(value.root)
   const program = unhex(value.program)
   if (root.length !== 32 || program.length !== 32) throw new Error('Invalid relay connection info')
-  return { base: base.replace(/\/$/, ''), root, program }
+  return { base: base.replace(/\/$/, ''), endpoint, root, program }
+}
+
+function relayEndpoint(base: string): Promise<RelayEndpoint> {
+  let host: string | null = null
+  try {
+    host = new URL(base).host
+  } catch { }
+  return host !== null && isUnsHost(host)
+    ? UnsRelayEndpoint.create(base)
+    : IcannRelayEndpoint.create(base)
 }
 
 export async function connect(base = BASE): Promise<Relay> {
   base = base.replace(/\/$/, '')
-  await preloadEndpoint(base)
-  const response = await fetchRelay(base, '/root')
+  const endpoint = await relayEndpoint(base)
+  const response = await fetchRelay(endpoint, '/api/root')
   if (!response.ok) throw await responseError(response)
-  return connectionInfo(base, await response.json())
+  return connectionInfo(base, await response.json(), endpoint)
 }
 
 export function txid(relay: Relay, user: UserPart): string {
@@ -130,7 +144,7 @@ export async function submit(
     }
   }
   for (const txid of txids) onPrepared?.(txid)
-  const response = await uploadRelay(relay.base, '/submit', form, signal, onProgress)
+  const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress)
   if (!response.ok) throw await responseError(response)
   const bytes = new Uint8Array(await response.arrayBuffer())
   const results = bcs.vector(bcs.byteVector()).parse(bytes)
@@ -138,7 +152,7 @@ export async function submit(
 }
 
 async function post(relay: Relay, endpoint: string, payload: Uint8Array, signal?: AbortSignal): Promise<Uint8Array> {
-  const response = await fetchRelay(relay.base, `/${endpoint}`, {
+  const response = await fetchRelay(relay.endpoint, `/api/${endpoint}`, {
     method: 'POST',
     body: payload.slice().buffer,
     signal,
@@ -175,13 +189,13 @@ export function parseResources<T>(bytes: Uint8Array, schema: BcsType<any, any, a
   return {
     view: parsed.view as T,
     contents: new Map(
-      Array.from(parsed.contents, ([hash, bytes]) => [`0x${hex(hash)}`, bytes]),
+      Array.from(parsed.contents, ([hash, bytes]) => [hex(hash), bytes]),
     ),
     attachments: new Map(
-      Array.from(parsed.attachments, ([hash, media]) => [`0x${hex(hash)}`, media]),
+      Array.from(parsed.attachments, ([hash, media]) => [hex(hash), media]),
     ),
     transactions: new Map(
-      Array.from(parsed.transactions, ([hash, tx]) => [`0x${hex(hash)}`, tx]),
+      Array.from(parsed.transactions, ([hash, tx]) => [hex(hash), tx]),
     ),
   }
 }
@@ -208,7 +222,7 @@ export async function readTransactions(relay: Relay, txids: Uint8Array[], signal
   const payload = bcs.vector(bcs.bytes(32)).serialize(txids).toBytes()
   const bytes = await post(relay, 'transactions', payload, signal)
   const parsed = bcs.map(bcs.bytes(32), TxSchema).parse(bytes)
-  return new Map(Array.from(parsed, ([hash, tx]) => [`0x${hex(hash)}`, tx]))
+  return new Map(Array.from(parsed, ([hash, tx]) => [hex(hash), tx]))
 }
 
 export async function readMetadata(
@@ -313,14 +327,14 @@ export async function getContent(
   hash: string,
   path: ContentPath,
 ): Promise<Uint8Array | null> {
-  const response = await retryFetch(contentUrl(relay.base.replace(/\/api$/, ''), path, hash))
+  const response = await retryFetch(relay.endpoint, () => contentUrl(relay.endpoint, path, hash))
   if (response.status === 404) return null
   if (!response.ok) throw await responseError(response)
   return new Uint8Array(await response.arrayBuffer())
 }
 
 export async function getMediaMeta(relay: Relay, hash: string, path: ContentPath): Promise<Media | null> {
-  const response = await retryFetch(contentUrl(relay.base.replace(/\/api$/, ''), path, hash, 'metadata'))
+  const response = await retryFetch(relay.endpoint, () => contentUrl(relay.endpoint, path, hash, 'metadata'))
   if (response.status === 404) return null
   if (!response.ok) throw await responseError(response)
   return MediaMetaSchema.parse(new Uint8Array(await response.arrayBuffer()))
@@ -345,7 +359,7 @@ async function putBlob(
   endpoint: string,
   bytes: Uint8Array,
 ): Promise<string> {
-  const response = await uploadRelay(relay.base, `/${endpoint}`, bytes.slice().buffer as ArrayBuffer)
+  const response = await uploadRelay(relay.endpoint, `/api/${endpoint}`, bytes.slice().buffer as ArrayBuffer)
   if (!response.ok) throw await responseError(response)
   return hex(new Uint8Array(await response.arrayBuffer()))
 }

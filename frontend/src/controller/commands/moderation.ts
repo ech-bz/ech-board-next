@@ -178,7 +178,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       const target = txid.trim().replace(/^0x/i, '').toLowerCase()
       if (!/^[0-9a-f]{64}$/.test(target)) throw new Error('invalid txid')
       const api = await gateway.connect(env.relayUrl)
-      const tx = (await api.transactions([target])).get(`0x${target}`)
+      const tx = (await api.transactions([target])).get(target)
       if (!tx) throw new Error('transaction not found')
       const author = txSender(tx)
       if (author === null) throw new Error('transaction has no user author')
@@ -373,7 +373,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       if (!signable(role)) throw new Error('no role for board settings')
       const hashes = values.map(toHex)
       const api = await gateway.connect(env.relayUrl)
-      const keys = hashes.map((hash) => resourceKey(env.relayUrl, hash.replace(/^0x/, '')))
+      const keys = hashes.map((hash) => resourceKey(env.relayUrl, hash))
       const uploads = keys.flatMap((key, index) => {
         const bytes = model.resources.reactions[key]?.bytes
         return bytes ? [{ hash: hashes[index], bytes }] : []

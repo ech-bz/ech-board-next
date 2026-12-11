@@ -239,7 +239,12 @@ export function BoardSettingsModal(props: {
             <For each={props.canSoft ? reactions() : props.board.reactions}>
               {(reaction, index) => (
                 <div class={chipVariants()}>
-                  <RetryImage class={chipImgVariants()} src={model.resources.reactions[resourceKey(props.relayUrl, toHex(reaction).replace(/^0x/, ''))]?.preview ?? reactionUrl(props.relayUrl, toHex(reaction), props.board.id)} alt="" />
+                    <RetryImage
+                      class={chipImgVariants()}
+                      src={(relay) => model.resources.reactions[resourceKey(props.relayUrl, toHex(reaction))]?.preview ?? reactionUrl(relay, toHex(reaction), props.board.id)}
+                      relay={model.relays[props.relayUrl]?.endpoint}
+                      alt=""
+                    />
                   <Show when={props.canSoft}>
                     <IconButton
                       size="xs"

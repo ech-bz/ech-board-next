@@ -10,8 +10,6 @@ import { EntityId } from './io/ech/protocol/entityId'
 import type { Media, Resources } from './io/ech/protocol/transactions'
 import * as relay from './io/ech/relay'
 
-export const clean = (s: string) => s.replace(/^0x/, '')
-
 export interface ForumViewData {
   relayUrl: string
   forumId: string
@@ -81,8 +79,8 @@ function mergeBans(pages: Map<BanScope, Uint8Array[]>[]): Map<BanScope, Uint8Arr
 
 function resources(pages: Resources<unknown>[]) {
   return {
-    contentMap: new Map(pages.flatMap((page) => [...page.contents].flatMap(([hash, bytes]) => bytes ? [['0x' + clean(hash), bytes] as const] : []))),
-    mediaMeta: new Map(pages.flatMap((page) => [...page.attachments].flatMap(([hash, media]) => media ? [['0x' + clean(hash), media] as const] : []))),
+    contentMap: new Map(pages.flatMap((page) => [...page.contents].flatMap(([hash, bytes]) => bytes ? [[hash, bytes] as const] : []))),
+    mediaMeta: new Map(pages.flatMap((page) => [...page.attachments].flatMap(([hash, media]) => media ? [[hash, media] as const] : []))),
     transactions: new Map(pages.flatMap((page) => [...page.transactions])),
   }
 }
@@ -91,12 +89,12 @@ export function createForumGateway(model: ForumState, commit: Commit) {
   const pending = new Map<string, Promise<ForumApi>>()
 
   async function connect(base: string): Promise<ForumApi> {
-    const key = base.replace(/\/$/, '').replace(/\/api$/, '')
+    const key = base.replace(/\/$/, '')
     const known = model.relays[key]
     if (known) return new ForumApi(known, model.session)
     const running = pending.get(key)
     if (running) return running
-    const request = relay.connect(`${key}/api`).then((value) => {
+    const request = relay.connect(key).then((value) => {
       commit({ type: 'relay.set', value: { key, value } })
       return new ForumApi(model.relays[key] ?? value, model.session)
     }).finally(() => pending.delete(key))
@@ -111,7 +109,7 @@ export function createForumGateway(model: ForumState, commit: Commit) {
       api,
       data,
       context: {
-        relayUrl: api.relay.base.replace(/\/api$/, ''),
+        relayUrl: api.relay.base,
         forumId: relay.hex(api.root),
         forum: data.forum.view,
         boards: data.boards.view.boards,

@@ -16,7 +16,7 @@ export interface RefContext {
 }
 
 export function replyLabel(reply: ReplyTarget, ctx?: RefContext): string {
-  const forum = toHex(reply.forum).replace(/^0x/, '')
+  const forum = toHex(reply.forum)
   if (ctx && forum === ctx.forumId) {
     return reply.board === ctx.board ? String(reply.post) : `/${reply.board}/${reply.post}`
   }

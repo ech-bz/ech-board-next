@@ -1,4 +1,5 @@
-import type { ContentPath } from '../../../model/content/url'
+import type { ContentPath } from '../../../model/content/content'
+import { cleanHex } from '../../../model/content/hex'
 import { bcs } from '@mysten/bcs'
 
 import type { Poll } from '../../../model/entities/post'
@@ -21,11 +22,10 @@ export type Call = {
   decryptions: Esid[]
 }
 
-const clean = (value: string) => value.replace(/^0x/, '')
 const optionalHash = (value: string | null): Uint8Array | null =>
-  value === null ? null : relay.unhex(clean(value))
-const hashBytes = (value: string): Uint8Array => relay.unhex(clean(value))
-const esidBytes = (value: string): Esid => EsidField.parse(relay.unhex(clean(value)))
+  value === null ? null : relay.unhex(cleanHex(value))
+const hashBytes = (value: string): Uint8Array => relay.unhex(cleanHex(value))
+const esidBytes = (value: string): Esid => EsidField.parse(relay.unhex(cleanHex(value)))
 const encodePoll = (poll: Poll): typeof PollSchema.$inferInput => ({
   title_hash: poll.titleHash,
   choices: poll.choices.map(({ hash, count }) => [hash, count]),
@@ -43,7 +43,7 @@ const tuple = (...fields: Parameters<typeof bcs.tuple>[0]) =>
   bcs.tuple(fields)
 
 const withId = (id: string, args: Uint8Array): Uint8Array => {
-  const bytes = relay.unhex(clean(id))
+  const bytes = relay.unhex(cleanHex(id))
   const out = new Uint8Array(32 + args.length)
   out.set(bytes)
   out.set(args, 32)
@@ -405,12 +405,12 @@ export class ForumApi {
   }
 
   async loadContent(hash: string | Uint8Array, path: ContentPath): Promise<Uint8Array | null> {
-    const key = typeof hash === 'string' ? clean(hash) : relay.hex(hash)
+    const key = typeof hash === 'string' ? cleanHex(hash) : relay.hex(hash)
     return relay.getContent(this.relay, key, path)
   }
 
   async loadAttachment(hash: string | Uint8Array, path: ContentPath): Promise<Media | null> {
-    const key = typeof hash === 'string' ? clean(hash) : relay.hex(hash)
+    const key = typeof hash === 'string' ? cleanHex(hash) : relay.hex(hash)
     return relay.getMediaMeta(this.relay, key, path)
   }
 
@@ -444,7 +444,7 @@ export class ForumApi {
     const page = await relay.readPost(
       this.relay,
       this.identity,
-      relay.unhex(clean(id)),
+      relay.unhex(cleanHex(id)),
       this.access(),
     )
     return page

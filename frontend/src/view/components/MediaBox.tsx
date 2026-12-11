@@ -2,6 +2,8 @@ import { cva } from 'class-variance-authority'
 import { createSignal, Show, type JSX } from 'solid-js'
 import type { PostMediaText, PostTextSpan } from '../../model/content/postText'
 import { fromHex } from '../../model/content/hex'
+import { contentUrl } from '../../model/content/content'
+import type { RelayEndpoint } from '../../model/content/url'
 import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
 import { useEntityActions } from '../entityActions'
@@ -62,6 +64,7 @@ export function MediaBox(props: {
   const isDocument = () => kind()?.type === 'pdf'
   const isGif = () => props.m.meta?.mime === 'image/gif'
   const isImage = () => kind()?.type === 'image'
+const thumbnail = (relay: RelayEndpoint) => contentUrl(relay, props.m.path, props.m.hash, 'thumbnail')
   const thumbnailWidth = () => {
     const media = kind()
     if (unavailable() || media?.type !== 'image' && media?.type !== 'video') return undefined
@@ -116,7 +119,8 @@ export function MediaBox(props: {
                     >
                       <RetryImage
                         class={mediaAudioCoverVariants()}
-                        src={props.m.thumbUrl}
+                        src={thumbnail}
+                        relay={props.m.relay}
                         alt=""
                         onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
                         loading="lazy"
@@ -144,10 +148,11 @@ export function MediaBox(props: {
             </div>
           }
         >
-          <RetryImage class={mediaThumbBlurVariants()} src={props.m.thumbUrl} alt="" aria-hidden="true" draggable={false} onFinalError={(event) => { (event.currentTarget as HTMLImageElement).hidden = true }} />
+          <RetryImage class={mediaThumbBlurVariants()} src={thumbnail} relay={props.m.relay} alt="" aria-hidden="true" draggable={false} onFinalError={(element) => { element.hidden = true }} />
           <RetryImage
             class={mediaThumbVariants()}
-            src={props.m.thumbUrl}
+            src={thumbnail}
+            relay={props.m.relay}
             alt=""
             onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
             loading="lazy"

@@ -1,6 +1,8 @@
 import { cva } from 'class-variance-authority'
 import { createEffect, createMemo, createSignal, on, onCleanup, Show, type JSX } from 'solid-js'
 import { mediaText } from '../../../model/content/postText'
+import { contentUrl } from '../../../model/content/content'
+import type { RelayEndpoint } from '../../../model/content/url'
 import { createMediaRetry } from '../../effects/mediaRetry'
 import { RetryImage } from '../RetryImage'
 import type { MediaReference } from '../../../model/entities/media'
@@ -56,7 +58,7 @@ const galleryAudioPlaceholderVariants = cva('flex size-full items-center justify
 const galleryThumbPdfVariants = cva('flex size-full items-center justify-center bg-bg text-xs font-bold text-fg')
 const galleryPdfCardVariants = cva('pointer-events-auto flex max-h-full max-w-full flex-col items-center justify-center rounded-adj-lg bg-panel1 px-10 py-8 text-2xl font-bold text-accent no-underline')
 
-function GalleryAudioCover(props: { src: string | undefined; thumbnail?: boolean }) {
+function GalleryAudioCover(props: { src: string | undefined; relay: RelayEndpoint; thumbnail?: boolean }) {
   const [failed, setFailed] = createSignal<string>()
   return (
     <Show
@@ -71,7 +73,8 @@ function GalleryAudioCover(props: { src: string | undefined; thumbnail?: boolean
       {(src) => (
         <RetryImage
           class={props.thumbnail ? galleryThumbImgVariants() : 'size-full object-contain'}
-          src={src}
+          src={() => props.src!}
+          relay={props.relay}
           alt=""
           loading={props.thumbnail ? 'lazy' : undefined}
           decoding="async"
@@ -91,7 +94,7 @@ function GalleryAudioCard(props: { item: GalleryItem; children: JSX.Element }) {
       <div class={galleryAudioCardVariants()}>
         {props.children}
         <div class={galleryAudioFrameVariants()}>
-          <GalleryAudioCover src={props.item.thumbUrl} />
+          <GalleryAudioCover src={props.item.thumbUrl} relay={props.item.relay} />
         </div>
         <div class="w-full shrink-0">
           <div class={galleryAudioTitleVariants()} title={text().audioTitle}>{text().audioTitle}</div>
@@ -786,7 +789,7 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
             {(reference, i) => (
               <Show when={props.media(reference())}>
                 {(m) => {
-                  const media = createMediaRetry(() => m().fullUrl)
+                  const media = createMediaRetry(() => contentUrl(m().relay, m().path, m().hash), m().relay)
                   return (
                     <div class={gallerySlideVariants()}>
                       <Show when={Math.abs(i() - cur()) <= 1}>
@@ -805,10 +808,11 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                                       }}
                                       data-index={i()}
                                       class={galleryMediaVariants()}
-                                      src={media.url()}
+                                      src={(relay) => contentUrl(relay, m().path, m().hash)}
+                                      relay={m().relay}
                                       alt=""
                                       draggable={false}
-                                      onFinalError={(event) => { (event.currentTarget as HTMLImageElement).hidden = true }}
+                                      onFinalError={(element) => { element.hidden = true }}
                                     />
                                   }
                                 >
@@ -929,13 +933,13 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                       fallback={
                         <Show
                           when={m().meta?.kind.type === 'pdf'}
-                          fallback={<RetryImage class={galleryThumbImgVariants()} src={m().thumbUrl} alt="" draggable={false} />}
+                          fallback={<RetryImage class={galleryThumbImgVariants()} src={() => m().thumbUrl!} relay={m().relay} alt="" draggable={false} />}
                         >
                           <span class={galleryThumbPdfVariants()}>PDF</span>
                         </Show>
                       }
                     >
-                      <GalleryAudioCover src={m().thumbUrl} thumbnail />
+                      <GalleryAudioCover src={m().thumbUrl} relay={m().relay} thumbnail />
                     </Show>
                     <Show when={m().meta?.kind.type === 'video'}>
                       <span class={galleryThumbPlayVariants()}>

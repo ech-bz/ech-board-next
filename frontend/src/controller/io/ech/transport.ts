@@ -1,0 +1,105 @@
+import type { RelayEndpoint } from '../../../model/content/url'
+
+const TRANSFER_TIMEOUT = 5_000
+const RETRY_MIN_DELAY = 250
+const RETRY_MAX_DELAY = 5_000
+
+function withTimeout(signal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+function retryDelay(attempt: number): number {
+  return Math.min(RETRY_MIN_DELAY * 2 ** Math.min(attempt - 1, 5), RETRY_MAX_DELAY)
+}
+
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      signal?.removeEventListener('abort', done)
+      window.clearTimeout(timer)
+      resolve()
+    }
+    const timer = window.setTimeout(done, ms)
+    signal?.addEventListener('abort', done)
+  })
+}
+
+async function withEndpointRetry<T>(relay: RelayEndpoint, start: () => string, perform: (target: string) => Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  let attempt = 0
+  for (;;) {
+    const target = start()
+    try {
+      const value = await perform(target)
+      relay.report(target, true)
+      return value
+    } catch (error) {
+      relay.report(target, false)
+      if (signal?.aborted) throw error
+      attempt += 1
+      await sleep(retryDelay(attempt), signal)
+      if (signal?.aborted) throw error
+    }
+  }
+}
+
+export function retryFetch(relay: RelayEndpoint, url: () => string, init: RequestInit = {}, timeoutMs = TRANSFER_TIMEOUT): Promise<Response> {
+  return withEndpointRetry(relay, url, (target) => fetch(target, { ...init, signal: withTimeout(init.signal, timeoutMs) }), init.signal)
+}
+
+function uploadRequest(url: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null, onProgress?: (loaded: number, total: number) => void): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    let timer: number | null = null
+    const clear = () => {
+      if (timer === null) return
+      window.clearTimeout(timer)
+      timer = null
+    }
+    const reset = () => {
+      clear()
+      timer = window.setTimeout(() => request.abort(), TRANSFER_TIMEOUT)
+    }
+    const onAbort = () => request.abort()
+    const settle = () => {
+      clear()
+      signal?.removeEventListener('abort', onAbort)
+    }
+    signal?.addEventListener('abort', onAbort)
+    request.open('POST', url)
+    request.responseType = 'arraybuffer'
+    request.upload.onprogress = (event) => {
+      if (onProgress && event.total > 0) onProgress(event.loaded, event.total)
+      reset()
+    }
+    request.upload.onload = reset
+    request.onprogress = reset
+    request.onreadystatechange = reset
+    request.onload = () => {
+      settle()
+      if (request.status === 0) {
+        reject(new Error('upload failed'))
+        return
+      }
+      resolve(new Response(request.response as ArrayBuffer, {
+        status: request.status,
+        statusText: request.statusText,
+        headers: { 'content-type': request.getResponseHeader('content-type') ?? '' },
+      }))
+    }
+    request.onerror = request.onabort = () => {
+      settle()
+      reject(new Error('upload failed'))
+    }
+    reset()
+    request.send(body)
+  })
+}
+
+export function uploadRelay(relay: RelayEndpoint, path: string, body: XMLHttpRequestBodyInit, signal?: AbortSignal | null, onProgress?: (loaded: number, total: number) => void): Promise<Response> {
+  return withEndpointRetry(relay, () => `${relay.endpointOf()}${path}`, (target) => uploadRequest(target, body, signal, onProgress), signal)
+}
+
+export function fetchRelay(relay: RelayEndpoint, path: string, init?: RequestInit, timeoutMs = TRANSFER_TIMEOUT): Promise<Response> {
+  return withEndpointRetry(relay, () => `${relay.endpointOf()}${path}`, (target) => fetch(target, { ...init, signal: withTimeout(init?.signal, timeoutMs) }), init?.signal)
+}

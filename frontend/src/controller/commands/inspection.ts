@@ -54,7 +54,8 @@ export function createInspectionCommands(model: ForumState, commit: Commit, gate
       const request = begin(`snapshot:${key}`)
       commit({ type: 'snapshot.set', value: { key, value: { data: null, loading: true, error: null } } })
       try {
-        const snapshot = await fetchEntitySnapshot(relayUrl, kind, id)
+        const api = await gateway.connect(relayUrl)
+        const snapshot = await fetchEntitySnapshot(api.relay.endpoint, kind, id)
         if (!current(`snapshot:${key}`, request)) return
         commit({ type: 'snapshot.set', value: { key, value: { data: { id: snapshot.id, hex: toHex(snapshot.bytes), entity: formatDebugValue(snapshot.entity) }, loading: false, error: null } } })
       } catch (error) {
@@ -71,9 +72,9 @@ export function createInspectionCommands(model: ForumState, commit: Commit, gate
       const items = more ? previous.items.slice() : []
       commit({ type: 'history.set', value: { key, value: { items, next: more ? previous.next : null, loading: !more, loadingMore: more, error: null } } })
       try {
-        const page = await fetchHistory(relayUrl, kind, id, more ? previous.next : null)
-        if (!current(`history:${key}`, request)) return
         const api = await gateway.connect(relayUrl)
+        const page = await fetchHistory(api.relay.endpoint, kind, id, more ? previous.next : null)
+        if (!current(`history:${key}`, request)) return
         const lastNumber = items.at(-1)?.number ?? null
         const firstNumber = more ? (lastNumber === null ? null : lastNumber - 1n) : page.length
         const entries = page.entries.map((tx, index) => convertHistory(tx, firstNumber === null ? null : firstNumber - BigInt(index), api.txid(tx.user)))

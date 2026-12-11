@@ -1,5 +1,6 @@
-import { contentUrl } from './url'
+import { contentUrl } from './content'
+import type { RelayEndpoint } from './url'
 
-export function reactionUrl(relayUrl: string, hex: string, boardId: string): string {
-  return contentUrl(relayUrl, [boardId], hex)
+export function reactionUrl(relay: RelayEndpoint | undefined, hex: string, boardId: string): string {
+  return relay ? contentUrl(relay, [boardId], hex) : ''
 }
