@@ -74,21 +74,25 @@ pub fn routes(config: &mut web::ServiceConfig) {
         .route("/api/transactions", web::post().to(transactions))
         .route("/api/content", web::post().to(assets::content_put))
         .route("/api/media", web::post().to(assets::media_put))
-        .route(
-            "/content/forum/{hash}",
-            web::get().to(assets::forum_content_get),
+        .service(
+            web::resource("/content/forum/{hash}")
+                .route(web::get().to(assets::forum_content_get))
+                .route(web::head().to(assets::forum_content_get)),
         )
-        .route(
-            "/content/{board}/{hash}",
-            web::get().to(assets::content_get),
+        .service(
+            web::resource("/content/{board}/{hash}")
+                .route(web::get().to(assets::content_get))
+                .route(web::head().to(assets::content_get)),
         )
-        .route(
-            "/content/{board}/{thread}/{hash}",
-            web::get().to(assets::content_get),
+        .service(
+            web::resource("/content/{board}/{thread}/{hash}")
+                .route(web::get().to(assets::content_get))
+                .route(web::head().to(assets::content_get)),
         )
-        .route(
-            "/content/{board}/{thread}/{post}/{hash}",
-            web::get().to(assets::content_get),
+        .service(
+            web::resource("/content/{board}/{thread}/{post}/{hash}")
+                .route(web::get().to(assets::content_get))
+                .route(web::head().to(assets::content_get)),
         );
 }
 

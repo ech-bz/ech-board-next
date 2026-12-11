@@ -151,7 +151,7 @@ async fn media(app: &App, key: Key, req: &HttpRequest) -> Result<HttpResponse, D
         .await?
         .ok_or(DomainError::NotFound)?;
     let etag = etag(&key.hash);
-    let range = match requested_range(req, meta.size, &etag) {
+    let range = match requested_range(req, meta.size) {
         Ok(range) => range,
         Err(()) => {
             return Ok(HttpResponse::RangeNotSatisfiable()
@@ -188,14 +188,7 @@ async fn media(app: &App, key: Key, req: &HttpRequest) -> Result<HttpResponse, D
     ))
 }
 
-fn requested_range(req: &HttpRequest, size: u64, etag: &str) -> Result<Option<Range<u64>>, ()> {
-    if req
-        .headers()
-        .get(header::IF_RANGE)
-        .is_some_and(|value| value.to_str().ok() != Some(etag))
-    {
-        return Ok(None);
-    }
+fn requested_range(req: &HttpRequest, size: u64) -> Result<Option<Range<u64>>, ()> {
     let Some(value) = req.headers().get(header::RANGE) else {
         return Ok(None);
     };
