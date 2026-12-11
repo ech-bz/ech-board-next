@@ -312,6 +312,7 @@ export const ru = {
   'ban.scopeForum': 'Форум',
   'ban.duration': 'Длительность',
   'ban.reason': 'Причина',
+  'ban.dur15m': '15 минут',
   'ban.dur1h': '1 час',
   'ban.dur1d': '1 день',
   'ban.dur7d': '7 дней',

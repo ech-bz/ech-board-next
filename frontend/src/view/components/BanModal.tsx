@@ -14,6 +14,7 @@ const rowVariants = cva('flex flex-wrap items-center gap-2')
 const errorVariants = cva('mt-1 text-sm text-danger')
 
 const DURATIONS: { key: MessageKey; ms: number }[] = [
+  { key: 'ban.dur15m', ms: 15 * 60_000 },
   { key: 'ban.dur1h', ms: 3600_000 },
   { key: 'ban.dur1d', ms: 86400_000 },
   { key: 'ban.dur7d', ms: 7 * 86400_000 },
@@ -38,7 +39,7 @@ export function BanModal(props: {
 }) {
   const { t } = useI18n()
   const [scope, setScope] = createSignal<BanScope>('thread')
-  const [durationIdx, setDurationIdx] = createSignal(2)
+  const [durationIdx, setDurationIdx] = createSignal(3)
   const [reason, setReason] = createSignal('')
   const [txid, setTxid] = createSignal(props.txid ?? '')
   const scopes = () =>

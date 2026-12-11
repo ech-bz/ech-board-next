@@ -314,6 +314,7 @@ export const en: Dict = {
   'ban.scopeForum': 'Forum',
   'ban.duration': 'Duration',
   'ban.reason': 'Reason',
+  'ban.dur15m': '15 minutes',
   'ban.dur1h': '1 hour',
   'ban.dur1d': '1 day',
   'ban.dur7d': '7 days',
