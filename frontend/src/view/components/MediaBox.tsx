@@ -39,7 +39,7 @@ const mediaInfoVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 f
 const mediaAudioThumbVariants = cva('absolute inset-0 flex items-center justify-center bg-shade text-scrim-fg')
 const mediaAudioBackdropVariants = cva('pointer-events-none absolute inset-0 flex items-center justify-center opacity-20')
 const mediaAudioCoverVariants = cva('size-full object-contain')
-const mediaAudioIconVariants = cva('size-26 max-[899px]:size-18')
+const mediaAudioIconVariants = cva('absolute size-26 max-[899px]:size-18')
 const mediaAudioInfoVariants = cva('relative flex w-full min-w-0 flex-col items-center gap-1 px-2 py-2 text-center')
 const mediaAudioTitleVariants = cva('w-full truncate text-xl leading-tight max-[899px]:text-lg')
 const mediaAudioArtistVariants = cva('w-full truncate text-lg leading-tight opacity-75 max-[899px]:text-md')
@@ -56,6 +56,7 @@ export function MediaBox(props: {
   const { t } = useI18n()
   const actions = useEntityActions()
   const [failedThumbnail, setFailedThumbnail] = createSignal<string>()
+  const audioNote = () => <MusicIcon class={mediaAudioIconVariants()} />
   const kind = () => props.m.meta?.kind
   const isVideo = () => kind()?.type === 'video'
   const isAudio = () => kind()?.type === 'audio'
@@ -115,12 +116,14 @@ const thumbnail = (relay: RelayEndpoint) => contentUrl(relay, props.m.path, prop
                   <div class={mediaAudioBackdropVariants()} aria-hidden="true">
                     <Show
                       when={props.m.thumbUrl && !thumbnailFailed()}
-                      fallback={<MusicIcon class={mediaAudioIconVariants()} />}
+                      fallback={audioNote()}
                     >
                       <RetryImage
                         class={mediaAudioCoverVariants()}
                         src={thumbnail}
                         relay={props.m.relay}
+                        loadingPlaceholder={audioNote()}
+                        stopOnNotFound
                         alt=""
                         onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
                         loading="lazy"
@@ -148,11 +151,12 @@ const thumbnail = (relay: RelayEndpoint) => contentUrl(relay, props.m.path, prop
             </div>
           }
         >
-          <RetryImage class={mediaThumbBlurVariants()} src={thumbnail} relay={props.m.relay} alt="" aria-hidden="true" draggable={false} onFinalError={(element) => { element.hidden = true }} />
+          <RetryImage class={mediaThumbBlurVariants()} src={thumbnail} relay={props.m.relay} loadingPlaceholder={null} alt="" aria-hidden="true" draggable={false} onFinalError={(element) => { element.hidden = true }} />
           <RetryImage
             class={mediaThumbVariants()}
             src={thumbnail}
             relay={props.m.relay}
+            loadingPlaceholder={null}
             alt=""
             onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
             loading="lazy"

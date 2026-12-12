@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js'
+import { createEffect, createSignal, onCleanup, untrack, type Accessor } from 'solid-js'
 import type { RelayEndpoint } from '../../model/content/url'
 
 const RETRY_MIN_DELAY = 250
@@ -27,14 +27,28 @@ function pending(media: Media): boolean {
   return !lazy || nearby(media)
 }
 
+async function isNotFound(url: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(LOAD_TIMEOUT)]),
+    })
+    return response.status === 404
+  } catch {
+    return false
+  }
+}
+
 export function createMediaRetry(
   source: Accessor<string | undefined>,
   relay: RelayEndpoint | undefined,
   element?: () => Media | undefined,
+  options?: { stopOnNotFound: Accessor<boolean | undefined>; onFinalError: () => void },
 ) {
   const [url, setUrl] = createSignal(source())
   let attempt = 0
-  let busy = false
+  let activeRetry: AbortController | undefined
   let timer: number | null = null
 
   const stop = () => {
@@ -43,32 +57,52 @@ export function createMediaRetry(
     timer = null
   }
 
+  const cancel = () => {
+    stop()
+    activeRetry?.abort()
+    activeRetry = undefined
+  }
+
   createEffect(() => {
-    setUrl(source())
+    const next = source()
+    if (next === untrack(url)) return
+    cancel()
     attempt = 0
+    setUrl(next)
   })
 
   const onLoad = () => {
-    stop()
+    cancel()
     const current = url()
     if (current) relay?.report(current, true)
   }
 
   const retry = async (): Promise<boolean> => {
-    if (busy) return true
+    if (activeRetry) return true
     const current = url()
-    if (!current) return false
-    busy = true
+    if (!current) {
+      options?.onFinalError()
+      return false
+    }
+    const request = new AbortController()
+    activeRetry = request
     stop()
     try {
+      const missing = options?.stopOnNotFound() && await isNotFound(current, request.signal)
+      if (request.signal.aborted) return true
+      if (missing) {
+        options?.onFinalError()
+        return false
+      }
       attempt += 1
       relay?.report(current, false)
       await new Promise((resolve) => window.setTimeout(resolve, retryDelay(attempt)))
+      if (request.signal.aborted) return true
       const next = source() ?? ''
       setUrl(next && next !== current ? next : bust(current, attempt))
       return true
     } finally {
-      busy = false
+      if (activeRetry === request) activeRetry = undefined
     }
   }
 
@@ -91,7 +125,7 @@ export function createMediaRetry(
     watch()
   })
 
-  onCleanup(stop)
+  onCleanup(cancel)
 
   return { url, onLoad, retry }
 }
