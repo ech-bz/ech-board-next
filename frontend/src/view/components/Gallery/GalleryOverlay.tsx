@@ -170,6 +170,11 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   let track: HTMLDivElement | undefined
   let activeMedia: HTMLElement | null = null
   const activeVisual = () => activeMedia instanceof HTMLAudioElement ? activeMedia.parentElement : activeMedia
+  const thumbnailVisibility = new WeakMap<Element, (visible: boolean) => void>()
+  const thumbnailObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) thumbnailVisibility.get(entry.target)?.(entry.isIntersecting)
+  })
+  onCleanup(() => thumbnailObserver.disconnect())
 
   let transform = { scale: 1, x: 0, y: 0 }
   let pinch: { dist: number; scale: number; tx: number; ty: number; fx: number; fy: number; lfx: number; lfy: number } | null = null
@@ -922,32 +927,45 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
           <IncrementalList each={props.items} revision={props.revision} key={(ref) => `${ref.postId}:${ref.hash}`}>
             {(reference, i) => (
               <Show when={props.media(reference())}>
-                {(m) => (
-                  <button
-                    aria-current={i() === cur() ? 'true' : undefined}
-                    class={galleryThumbVariants({ active: i() === cur() })}
-                    onClick={() => select(i())}
-                  >
-                    <Show
-                      when={m().meta?.kind.type === 'audio'}
-                      fallback={
-                        <Show
-                          when={m().meta?.kind.type === 'pdf'}
-                          fallback={<RetryImage class={galleryThumbImgVariants()} src={() => m().thumbUrl!} relay={m().relay} alt="" draggable={false} />}
-                        >
-                          <span class={galleryThumbPdfVariants()}>PDF</span>
-                        </Show>
-                      }
+                {(m) => {
+                  const [visible, setVisible] = createSignal(false)
+                  return (
+                    <button
+                      ref={(button) => {
+                        thumbnailVisibility.set(button, setVisible)
+                        thumbnailObserver.observe(button)
+                        onCleanup(() => {
+                          thumbnailObserver.unobserve(button)
+                          thumbnailVisibility.delete(button)
+                        })
+                      }}
+                      aria-current={i() === cur() ? 'true' : undefined}
+                      class={galleryThumbVariants({ active: i() === cur() })}
+                      onClick={() => select(i())}
                     >
-                      <GalleryAudioCover src={m().thumbUrl} relay={m().relay} thumbnail />
-                    </Show>
-                    <Show when={m().meta?.kind.type === 'video'}>
-                      <span class={galleryThumbPlayVariants()}>
-                        <PlayIcon />
-                      </span>
-                    </Show>
-                  </button>
-                )}
+                      <Show when={thumbs() && visible()}>
+                        <Show
+                          when={m().meta?.kind.type === 'audio'}
+                          fallback={
+                            <Show
+                              when={m().meta?.kind.type === 'pdf'}
+                              fallback={<RetryImage class={galleryThumbImgVariants()} src={() => m().thumbUrl!} relay={m().relay} alt="" draggable={false} />}
+                            >
+                              <span class={galleryThumbPdfVariants()}>PDF</span>
+                            </Show>
+                          }
+                        >
+                          <GalleryAudioCover src={m().thumbUrl} relay={m().relay} thumbnail />
+                        </Show>
+                      </Show>
+                      <Show when={m().meta?.kind.type === 'video'}>
+                        <span class={galleryThumbPlayVariants()}>
+                          <PlayIcon />
+                        </span>
+                      </Show>
+                    </button>
+                  )
+                }}
               </Show>
             )}
           </IncrementalList>
