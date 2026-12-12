@@ -46,6 +46,7 @@ import {
 } from './protocol/transactions'
 
 const CONTENT_TYPE = 'application/octet-stream'
+const GENERATION_RESPONSE_TIMEOUT = 30_000
 export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, art: false, ai: false }
 const BASE = SERVER_URL
 
@@ -144,7 +145,10 @@ export async function submit(
     }
   }
   for (const txid of txids) onPrepared?.(txid)
-  const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress)
+  const responseTimeout = entries.some(({ requests }) => requests.ai || requests.art)
+    ? GENERATION_RESPONSE_TIMEOUT
+    : undefined
+  const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout)
   if (!response.ok) throw await responseError(response)
   const bytes = new Uint8Array(await response.arrayBuffer())
   const results = bcs.vector(bcs.byteVector()).parse(bytes)
