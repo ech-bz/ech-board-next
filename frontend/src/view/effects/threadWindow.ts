@@ -2,6 +2,7 @@ import { createEffect, createSignal, on, onCleanup, type Accessor } from 'solid-
 import { threadVisibleBounds } from './scroll'
 
 const estimatedHeight = 160
+const renderBuffer = 2_000
 const emptyIds: readonly string[] = []
 
 interface ObservedPost {
@@ -101,18 +102,10 @@ export function createThreadWindow(
     if (y <= 0) origin = 0
     const length = heights.length
     const visible = node.clientHeight || 600
-    const overscan = Math.max(600, visible * 1.5)
     const relativeY = y - origin
     const total = heights.before(length)
-    let start = from
-    let end = to
-    const canExtendTop = start > 0 && heights.before(start - 1) + origin >= 0
-    if (reposition || replace || end === 0 ||
-      canExtendTop && heights.before(start) > relativeY - overscan / 2 ||
-      end < length && heights.before(end) < relativeY + visible + overscan / 2) {
-      start = length ? heights.at(Math.max(0, relativeY - overscan)) : 0
-      end = length ? heights.at(relativeY + visible + overscan) + 1 : 0
-    }
+    let start = length ? heights.at(Math.max(0, relativeY - renderBuffer)) : 0
+    const end = length ? heights.at(relativeY + visible + renderBuffer) + 1 : 0
     let clearOrigin = false
     if (origin < 0 && heights.before(start) + origin < 0) {
       const candidate = heights.at(-origin)
