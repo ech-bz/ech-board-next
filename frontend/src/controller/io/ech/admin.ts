@@ -14,8 +14,8 @@ const HISTORY_LIMIT = 64
 export async function fetchTransactionHistory(relay: RelayEndpoint, from: string | null, signal: AbortSignal) {
   const query = from ? `?from=${encodeURIComponent(from)}` : ''
   const response = await fetchRelay(relay, `/api/history/transactions${query}`, { signal, cache: 'no-store' })
-  if (!response.ok) throw await responseError(response)
-  return TransactionHistoryPageSchema.parse(new Uint8Array(await response.arrayBuffer()))
+  if (!response.ok) throw responseError(response)
+  return TransactionHistoryPageSchema.parse(response.bytes)
 }
 
 export async function fetchHistory(
@@ -27,14 +27,14 @@ export async function fetchHistory(
   if (kind === 'author') {
     const page = cursor ? `&from=${encodeURIComponent(cursor)}` : ''
     const response = await fetchRelay(relay, `/api/history/author/${encodeURIComponent(id)}?limit=32${page}`)
-    if (!response.ok) throw await responseError(response)
-    const result = AuthorHistoryPageSchema.parse(new Uint8Array(await response.arrayBuffer()))
+    if (!response.ok) throw responseError(response)
+    const result = AuthorHistoryPageSchema.parse(response.bytes)
     return { entries: result.entries, next: result.next === null ? null : toHex(result.next), length: result.length }
   }
   const page = cursor ? `&before=${cursor}` : ""
   const response = await fetchRelay(relay, `/api/debug/history/${kind}/${id}?limit=${HISTORY_LIMIT}${page}`)
-  if (!response.ok) throw await responseError(response)
-  const result = HistoryPageSchema.parse(new Uint8Array(await response.arrayBuffer()))
+  if (!response.ok) throw responseError(response)
+  const result = HistoryPageSchema.parse(response.bytes)
   return { entries: result.entries, next: result.next === null ? null : result.next.toString(), length: result.length }
 }
 export async function fetchBans(
@@ -60,7 +60,7 @@ export interface EntitySnapshot {
 
 export async function fetchEntitySnapshot(relay: RelayEndpoint, kind: EntityKind, entityId: string): Promise<EntitySnapshot> {
   const response = await fetchRelay(relay, `/api/debug/entity/${kind}/${entityId}`)
-  if (!response.ok) throw await responseError(response)
-  const bytes = new Uint8Array(await response.arrayBuffer())
+  if (!response.ok) throw responseError(response)
+  const { bytes } = response
   return { id: entityId, bytes, entity: decodeEntity(kind, bytes) }
 }

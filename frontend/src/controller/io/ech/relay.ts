@@ -87,8 +87,8 @@ export async function connect(base = BASE): Promise<Relay> {
   base = base.replace(/\/$/, '')
   const endpoint = await relayEndpoint(base)
   const response = await fetchRelay(endpoint, '/api/root')
-  if (!response.ok) throw await responseError(response)
-  return connectionInfo(base, await response.json(), endpoint)
+  if (!response.ok) throw responseError(response)
+  return connectionInfo(base, JSON.parse(new TextDecoder().decode(response.bytes)), endpoint)
 }
 
 export function txid(relay: Relay, user: UserPart): string {
@@ -149,9 +149,8 @@ export async function submit(
     ? GENERATION_RESPONSE_TIMEOUT
     : undefined
   const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout)
-  if (!response.ok) throw await responseError(response)
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  const results = bcs.vector(bcs.byteVector()).parse(bytes)
+  if (!response.ok) throw responseError(response)
+  const results = bcs.vector(bcs.byteVector()).parse(response.bytes)
   return txids.map((txid, index) => ({ txid, result: results[index] }))
 }
 
@@ -161,9 +160,8 @@ async function post(relay: Relay, endpoint: string, payload: Uint8Array, signal?
     body: payload.slice().buffer,
     signal,
   })
-  if (!response.ok) throw await responseError(response)
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  return bytes
+  if (!response.ok) throw responseError(response)
+  return response.bytes
 }
 
 async function read<T>(
@@ -333,15 +331,15 @@ export async function getContent(
 ): Promise<Uint8Array | null> {
   const response = await retryFetch(relay.endpoint, () => contentUrl(relay.endpoint, path, hash))
   if (response.status === 404) return null
-  if (!response.ok) throw await responseError(response)
-  return new Uint8Array(await response.arrayBuffer())
+  if (!response.ok) throw responseError(response)
+  return response.bytes
 }
 
 export async function getMediaMeta(relay: Relay, hash: string, path: ContentPath): Promise<Media | null> {
   const response = await retryFetch(relay.endpoint, () => contentUrl(relay.endpoint, path, hash, 'metadata'))
   if (response.status === 404) return null
-  if (!response.ok) throw await responseError(response)
-  return MediaMetaSchema.parse(new Uint8Array(await response.arrayBuffer()))
+  if (!response.ok) throw responseError(response)
+  return MediaMetaSchema.parse(response.bytes)
 }
 
 export async function putContent(
@@ -364,8 +362,8 @@ async function putBlob(
   bytes: Uint8Array,
 ): Promise<string> {
   const response = await uploadRelay(relay.endpoint, `/api/${endpoint}`, bytes.slice().buffer as ArrayBuffer)
-  if (!response.ok) throw await responseError(response)
-  return hex(new Uint8Array(await response.arrayBuffer()))
+  if (!response.ok) throw responseError(response)
+  return hex(response.bytes)
 }
 
 function u64(value: number): number[] {
