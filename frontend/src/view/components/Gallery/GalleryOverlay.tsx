@@ -168,6 +168,8 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
   let carousel: HTMLDivElement | undefined
   let track: HTMLDivElement | undefined
   let activeMedia: HTMLElement | null = null
+  let selectedPlayer: HTMLMediaElement | null = null
+  const resumeTimes = new WeakMap<HTMLMediaElement, number>()
   const activeVisual = () => activeMedia instanceof HTMLAudioElement ? activeMedia.parentElement : activeMedia
   const thumbnailVisibility = new WeakMap<Element, (visible: boolean) => void>()
   const thumbnailObserver = new IntersectionObserver((entries) => {
@@ -657,11 +659,26 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
         if (!stage) return
         const media = Array.from(stage.querySelectorAll<HTMLMediaElement>('video, audio'))
         const active = stage.querySelector<HTMLElement>(`[data-index="${index}"]`)
+        const previous = selectedPlayer
         activeMedia = active
+        selectedPlayer = active instanceof HTMLMediaElement ? active : null
         resetTransform()
         for (const v of media) {
-          if (v === active) v.play().catch(() => undefined)
-          else v.pause()
+          if (v === selectedPlayer) {
+            const resumeTime = resumeTimes.get(v)
+            if (resumeTime !== undefined) {
+              v.currentTime = resumeTime
+              resumeTimes.delete(v)
+            }
+            v.play().catch(() => undefined)
+          } else {
+            const wasDownloading = v === previous && v.networkState === HTMLMediaElement.NETWORK_LOADING
+            v.pause()
+            if (wasDownloading) {
+              resumeTimes.set(v, v.currentTime)
+              v.load()
+            }
+          }
         }
       },
     ),
@@ -832,8 +849,8 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                                 }}
                                 data-index={i()}
                                 class={galleryMediaVariants()}
+                                preload={i() === cur() ? 'auto' : 'metadata'}
                                 src={media.url()}
-                                preload="auto"
                                 autoplay={i() === cur()}
                                 loop
                                 muted={muted()}
@@ -849,8 +866,8 @@ export function GalleryOverlay(props: { items: readonly MediaReference[]; revisi
                                 if (i() === cur()) activeMedia = el
                               }}
                               data-index={i()}
+                              preload={i() === cur() ? 'auto' : 'metadata'}
                               src={media.url()}
-                              preload="auto"
                               autoplay={i() === cur()}
                               loop
                               muted={muted()}
