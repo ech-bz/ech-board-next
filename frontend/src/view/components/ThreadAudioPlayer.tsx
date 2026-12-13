@@ -227,6 +227,7 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
                               class="absolute inset-0 size-full object-cover object-center brightness-[0.4]"
                               src={() => src}
                               relay={media().relay}
+                              stopOnNotFound
                               alt=""
                               loading="lazy"
                               decoding="async"
