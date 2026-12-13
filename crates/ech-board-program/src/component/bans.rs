@@ -63,10 +63,9 @@ impl Bans {
     pub fn ban(&self, ban: Ban, now: u64) -> Result<()> {
         let sid = Context::sid(&Self::target_author(ban.target)?)?;
         let mut records = self.read(&sid)?;
-        if records
-            .iter()
-            .any(|entry| entry.expires.is_none_or(|expires| expires > now))
-        {
+        if records.iter().any(|entry| {
+            entry.target == ban.target && entry.expires.is_none_or(|expires| expires > now)
+        }) {
             return Err(ForumError::AlreadyBanned);
         }
         self.targets.insert(&ban.target, &sid)?;
