@@ -46,7 +46,7 @@ import {
 } from './protocol/transactions'
 
 const CONTENT_TYPE = 'application/octet-stream'
-const GENERATION_RESPONSE_TIMEOUT = 30_000
+const EXTENDED_RESPONSE_TIMEOUT = 30_000
 export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, art: false, ai: false }
 const BASE = SERVER_URL
 
@@ -115,6 +115,7 @@ export type Submission = {
   trip: string | null
   powBits?: number
   blobs?: Uint8Array[]
+  hasAttachments?: boolean
 }
 
 export async function submit(
@@ -145,8 +146,8 @@ export async function submit(
     }
   }
   for (const txid of txids) onPrepared?.(txid)
-  const responseTimeout = entries.some(({ requests }) => requests.ai || requests.art)
-    ? GENERATION_RESPONSE_TIMEOUT
+  const responseTimeout = entries.some(({ requests, hasAttachments }) => hasAttachments || requests.ai || requests.art)
+    ? EXTENDED_RESPONSE_TIMEOUT
     : undefined
   const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout)
   if (!response.ok) throw responseError(response)

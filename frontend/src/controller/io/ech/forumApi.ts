@@ -20,6 +20,7 @@ export type Call = {
   function: string
   args: Uint8Array
   decryptions: Esid[]
+  hasAttachments?: boolean
 }
 
 const optionalHash = (value: string | null): Uint8Array | null =>
@@ -188,8 +189,8 @@ export const Calls = {
       name: string | null,
       poll: Poll | null,
       selfAdmin: boolean,
-    ) =>
-      call('thread.create_v2', ThreadCreateV2Arguments.serialize({
+    ) => ({
+      ...call('thread.create_v2', ThreadCreateV2Arguments.serialize({
         board: hashBytes(id),
         topic_hash: optionalHash(topic),
         text_hash: optionalHash(textHash),
@@ -198,6 +199,8 @@ export const Calls = {
         poll: poll === null ? null : encodePoll(poll),
         self_admin: selfAdmin,
       }).toBytes()),
+      hasAttachments: media.length > 0,
+    }),
     set_closed: (id: string, value: boolean) =>
       call('thread.set_closed', withId(id, tuple(bcs.bool()).serialize([value]).toBytes())),
     set_pinned: (id: string, value: boolean) =>
@@ -271,8 +274,8 @@ export const Calls = {
       media: string[],
       name: string | null,
       poll: Poll | null,
-    ) =>
-      call('post.create_v2', PostCreateV2Arguments.serialize({
+    ) => ({
+      ...call('post.create_v2', PostCreateV2Arguments.serialize({
         board: hashBytes(id),
         thread: hashBytes(threadId),
         text_hash: optionalHash(textHash),
@@ -280,6 +283,8 @@ export const Calls = {
         name_hash: optionalHash(name),
         poll: poll === null ? null : encodePoll(poll),
       }).toBytes()),
+      hasAttachments: media.length > 0,
+    }),
     get: (id: string) => call('post.get', withId(id, new Uint8Array())),
     set_text: (id: string, value: string | null) =>
       call(
@@ -365,6 +370,7 @@ export class ForumApi {
           trip,
           powBits,
           blobs: blobs.map((blob) => blob.bytes),
+          hasAttachments: operation.hasAttachments,
         },
       ],
       onPrepared,
