@@ -35,13 +35,13 @@ export function createTransactionCommands(model: ForumState, commit: Commit, gat
       const page = await fetchTransactionHistory(api.relay.endpoint, older ? feed.next : null, request.signal)
       if (request.signal.aborted || activeRoot() !== root) return
       const entries = page.entries.map((entry) => ({
-        txid: toHex(entry.txid).slice(2),
+        txid: toHex(entry.txid),
         time: entry.time === null ? null : Number(entry.time),
         function: entry.function,
       }))
       write({
         entries: older ? [...feed.entries, ...entries] : entries,
-        next: page.next ? toHex(page.next).slice(2) : null,
+        next: page.next ? toHex(page.next) : null,
         loading: null,
         paused: feed.paused || (older && entries.length > 0),
         error: null,
