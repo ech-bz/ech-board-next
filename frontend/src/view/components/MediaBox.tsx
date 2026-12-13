@@ -156,12 +156,13 @@ export function MediaBox(props: {
             </div>
           }
         >
-          <RetryImage class={mediaThumbBlurVariants()} loading="lazy" decoding="async" src={thumbnail} relay={props.m.relay} loadingPlaceholder={null} alt="" aria-hidden="true" draggable={false} onFinalError={(element) => { element.hidden = true }} />
+          <RetryImage class={mediaThumbBlurVariants()} loading="lazy" decoding="async" src={thumbnail} relay={props.m.relay} loadingPlaceholder={null} stopOnNotFound alt="" aria-hidden="true" draggable={false} onFinalError={(element) => { element.hidden = true }} />
           <RetryImage
             class={mediaThumbVariants()}
             src={thumbnail}
             relay={props.m.relay}
             loadingPlaceholder={null}
+            stopOnNotFound
             alt=""
             onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
             loading="lazy"
