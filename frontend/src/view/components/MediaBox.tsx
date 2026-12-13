@@ -1,11 +1,12 @@
 import { cva } from 'class-variance-authority'
-import { createSignal, Show, type JSX } from 'solid-js'
+import { createSignal, Show, useContext, type JSX } from 'solid-js'
 import type { PostMediaText, PostTextSpan } from '../../model/content/postText'
 import { fromHex } from '../../model/content/hex'
 import { contentUrl } from '../../model/content/content'
 import type { RelayEndpoint } from '../../model/content/url'
 import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
+import { MediaStripMeasurements } from '../interactions/mediaStrip'
 import { useEntityActions } from '../entityActions'
 import { useI18n } from '../i18n'
 import { MusicIcon } from '../icons/MusicIcon'
@@ -46,6 +47,12 @@ const mediaAudioArtistVariants = cva('w-full truncate text-lg leading-tight opac
 const mediaPdfLabelVariants = cva('text-base font-bold tracking-wide')
 const mediaSearchVariants = cva('absolute right-0 top-0 z-control flex')
 
+export function thumbnailLayoutWidth(item: MediaInfo) {
+  const kind = item.meta?.kind
+  if (item.banned || kind?.type !== 'image' && kind?.type !== 'video') return undefined
+  return `${Math.max(1, Math.round(Math.min(kind.width, 220, kind.width * 220 / kind.height)))}px`
+}
+
 export function MediaBox(props: {
   m: MediaInfo
   post: Post
@@ -65,12 +72,10 @@ export function MediaBox(props: {
   const isDocument = () => kind()?.type === 'pdf'
   const isGif = () => props.m.meta?.mime === 'image/gif'
   const isImage = () => kind()?.type === 'image'
-const thumbnail = (relay: RelayEndpoint) => contentUrl(relay, props.m.path, props.m.hash, 'thumbnail')
-  const thumbnailWidth = () => {
-    const media = kind()
-    if (unavailable() || media?.type !== 'image' && media?.type !== 'video') return undefined
-    const { width, height } = media
-    return `${Math.max(1, Math.round(Math.min(width, 220, width * 220 / height)))}px`
+  const thumbnail = (relay: RelayEndpoint) => contentUrl(relay, props.m.path, props.m.hash, 'thumbnail')
+  const thumbnailWidth = () => unavailable() ? undefined : thumbnailLayoutWidth(props.m)
+  if (useContext(MediaStripMeasurements)) {
+    return <a data-media="" class={mediaCardVariants()} style={{ '--nat-w': thumbnailWidth() }} />
   }
   const searchItems = (): MenuItem[] =>
     isImage() && !unavailable() && !props.m.art
@@ -151,7 +156,7 @@ const thumbnail = (relay: RelayEndpoint) => contentUrl(relay, props.m.path, prop
             </div>
           }
         >
-          <RetryImage class={mediaThumbBlurVariants()} src={thumbnail} relay={props.m.relay} loadingPlaceholder={null} alt="" aria-hidden="true" draggable={false} onFinalError={(element) => { element.hidden = true }} />
+          <RetryImage class={mediaThumbBlurVariants()} loading="lazy" decoding="async" src={thumbnail} relay={props.m.relay} loadingPlaceholder={null} alt="" aria-hidden="true" draggable={false} onFinalError={(element) => { element.hidden = true }} />
           <RetryImage
             class={mediaThumbVariants()}
             src={thumbnail}

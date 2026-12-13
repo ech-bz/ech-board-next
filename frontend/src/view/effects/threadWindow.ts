@@ -1,48 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from 'solid-js'
 import { threadVisibleBounds } from './scroll'
-
-const estimatedHeight = 160
-const renderBuffer = 2_000
-const emptyIds: readonly string[] = []
-
-interface ObservedPost {
-  id: string
-  size?: number
-}
-
-class PostHeights {
-  private readonly sums = [0]
-
-  get length() { return this.sums.length - 1 }
-
-  before(index: number) {
-    let height = 0
-    for (let i = index; i > 0; i -= i & -i) height += this.sums[i]
-    return height
-  }
-
-  append(height: number) {
-    const i = this.sums.length
-    this.sums.push(height + this.before(i - 1) - this.before(i - (i & -i)))
-  }
-
-  change(index: number, delta: number) {
-    for (let i = index + 1; i < this.sums.length; i += i & -i) this.sums[i] += delta
-  }
-
-  at(offset: number) {
-    let index = 0
-    let step = 2 ** Math.floor(Math.log2(this.sums.length))
-    for (; step >= 1; step /= 2) {
-      const next = index + step
-      if (next <= this.length && this.sums[next] <= offset) {
-        offset -= this.sums[next]
-        index = next
-      }
-    }
-    return Math.min(index, Math.max(0, this.length - 1))
-  }
-}
+import type { ThreadPostListHandle } from '../components/ThreadPostList'
 
 function markerHeight(index: number) {
   return index === 0 ? 26 : 18
@@ -52,224 +10,158 @@ export function createThreadWindow(
   ids: Accessor<readonly string[]>,
   revision: Accessor<number>,
   markerIndex: Accessor<number | null>,
-  positionOf: (id: string) => number,
-  scroller: Accessor<HTMLElement | undefined>,
+  view: Accessor<ThreadPostListHandle | undefined>,
   column: Accessor<HTMLElement | undefined>,
+  measureHost: Accessor<HTMLElement | undefined>,
+  measure: (host: HTMLElement, ids: readonly string[], sizes: Map<string, number>) => void,
   canPinBottom: () => boolean,
 ) {
-  const [layout, setLayout] = createSignal({ ids: emptyIds, top: 0, bottom: 0, markerId: null as string | null, firstMarker: false })
-  const measured = new Map<string, number>()
-  const observed = new Map<Element, ObservedPost>()
-  let source = emptyIds
-  let heights = new PostHeights()
-  let revisionSeen: number | undefined
+  const [layout, setLayout] = createSignal({ markerId: null as string | null, firstMarker: false })
+  const [count, setCount] = createSignal(0)
+  const sizes = new Map<string, number>()
   let marker: number | null = null
-  let from = 0
-  let to = 0
-  let origin = 0
-  let rendered = layout()
-  let pendingScroll: number | null = null
-
-  const position = (id: string) => {
-    const index = positionOf(id)
-    return index >= 0 && source[index] === id ? index : -1
-  }
-  const postTop = (index: number) => heights.before(index) + (index === marker ? markerHeight(index) : 0)
-
-  const viewportOffset = (node: HTMLElement) => {
+  let width = 0
+  let disposed = false
+  let queued = false
+  const scroller = () => view()?.dom.viewport
+  const inset = (node: HTMLElement) => {
     const content = column()
-    const inset = Number.parseFloat(getComputedStyle(node).scrollPaddingTop) || 0
-    const padding = content ? Number.parseFloat(getComputedStyle(content).paddingTop) || 0 : 0
-    return inset - padding
+    return (parseFloat(getComputedStyle(node).scrollPaddingTop) || 0)
+      - (content ? parseFloat(getComputedStyle(content).paddingTop) || 0 : 0)
   }
 
-  const anchorAt = (node: HTMLElement, y: number) => {
-    const offset = y - origin + viewportOffset(node)
-    const index = heights.at(offset)
-    const id = rendered.ids[index - from]
-    for (const [row, post] of observed) {
-      if (post.id !== id) continue
-      const card = row.lastElementChild
-      const gap = card ? Math.max(0, row.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom) : 0
-      return { index: heights.at(offset + gap), offset, gap }
-    }
-    return { index, offset, gap: 0 }
-  }
-
-  const publish = (y: number, replace = false, reposition = false) => {
-    const node = scroller()
-    if (!node) return
-    if (y <= 0) origin = 0
-    const length = heights.length
-    const visible = node.clientHeight || 600
-    const relativeY = y - origin
-    const total = heights.before(length)
-    let start = length ? heights.at(Math.max(0, relativeY - renderBuffer)) : 0
-    const end = length ? heights.at(relativeY + visible + renderBuffer) + 1 : 0
-    let clearOrigin = false
-    if (origin < 0 && heights.before(start) + origin < 0) {
-      const candidate = heights.at(-origin)
-      const firstWithRoom = heights.before(candidate) + origin >= 0 ? candidate : candidate + 1
-      if (firstWithRoom <= heights.at(relativeY + viewportOffset(node))) start = firstWithRoom
-      else clearOrigin = true
-    } else if (origin > 0 && start === 0 && relativeY + viewportOffset(node) <= 0) {
-      clearOrigin = true
-    }
-    if (clearOrigin) {
-      y = Math.max(0, relativeY)
-      origin = 0
-      reposition = true
-    }
-    const next = {
-      ids: replace || start !== from || end !== to ? source.slice(start, end) : rendered.ids,
-      top: heights.before(start) + origin,
-      bottom: total - heights.before(end),
-      markerId: marker === null ? null : source[marker],
-      firstMarker: marker === 0,
-    }
-    from = start
-    to = end
-    if (next.ids !== rendered.ids || next.top !== rendered.top || next.bottom !== rendered.bottom
-      || next.markerId !== rendered.markerId || next.firstMarker !== rendered.firstMarker) {
-      rendered = next
-      setLayout(next)
-    }
-    if (reposition) pendingScroll = y
-  }
-
-  const atBottom = (node: HTMLElement, y: number) => y > 0 && y >= node.scrollHeight - node.clientHeight - 0.5
-
-  const applyScroll = (pinBottom = false) => {
-    const node = scroller()
-    if (!node) return
-    const y = pinBottom ? node.scrollHeight - node.clientHeight : pendingScroll
-    pendingScroll = null
-    if (y !== null && Math.abs(y - node.scrollTop) > 0.5) node.scrollTop = y
-  }
-
-  const update = () => {
-    const node = scroller()
-    if (!node || pendingScroll !== null) return
+  const cardTop = (index: number) => (view()?.sizes.cache.getOffset(index) ?? 0) + (index === marker ? markerHeight(index) : 0)
+  const anchor = (node: HTMLElement, preserveBottom = true) => {
     const y = node.scrollTop
-    const pinBottom = canPinBottom() && to < heights.length && atBottom(node, y)
-    publish(y)
-    applyScroll(pinBottom && to === heights.length)
+    const index = view()?.sizes.cache.indexAtOffset(y + inset(node)) ?? 0
+    const pin = preserveBottom && canPinBottom() && y > 0 && y >= node.scrollHeight - node.clientHeight - 1
+    return { id: view()?.list.getItemAt(index)?.id, offset: y - cardTop(index), y, pin }
   }
-
-  const recordHeight = (element: Element, size: number) => {
-    const post = observed.get(element)
-    if (!post) return false
-    post.size = size
-    const index = position(post.id)
-    if (index < 0) return false
-    const height = size - (index === marker ? markerHeight(index) : 0)
-    if (height <= 0) return false
-    const delta = height - (measured.get(post.id) ?? estimatedHeight)
-    measured.set(post.id, height)
-    if (!delta) return false
-    heights.change(index, delta)
-    return true
+  const restore = (node: HTMLElement, previous: ReturnType<typeof anchor>) => {
+    const index = previous.id ? view()?.list.getIndexById(previous.id) ?? -1 : -1
+    if (previous.pin) node.scrollTop = node.scrollHeight
+    else if (index >= 0 && previous.y > 0) node.scrollTop = cardTop(index) + previous.offset
   }
-
-  const observer = new ResizeObserver((entries) => {
+  const rebuild = () => {
+    queued = false
+    if (disposed) return
     const node = scroller()
-    if (!node) return
-    const y = node.scrollTop
-    const anchor = anchorAt(node, y)
-    const previous = heights.before(anchor.index)
-    const successor = anchor.index + 1
-    const previousEnd = heights.before(successor)
-    let changed = false
-    let growth = 0
-    for (const entry of entries) {
-      const box = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height
-      const size = observed.get(entry.target)?.size
-      if (size !== undefined) growth += box - size
-      if (recordHeight(entry.target, box)) changed = true
+    const host = measureHost()
+    const list = view()?.list
+    if (!node || !host || !list) return
+    const nextWidth = host.getBoundingClientRect().width
+    if (!nextWidth) return
+    const next = ids()
+    const previous = anchor(node, next.length <= list.total)
+    if (width !== nextWidth) sizes.clear()
+    width = nextWidth
+    const missing = next.filter(id => !sizes.has(id))
+    if (missing.length) measure(host, missing, sizes)
+    marker = markerIndex()
+    const height = (id: string, index: number) => sizes.get(id)! + (index === marker ? markerHeight(index) : 0)
+    setLayout({ markerId: marker === null ? null : next[marker], firstMarker: marker === 0 })
+    if (next.length !== list.total || next.some((id, i) => list.items[i].id !== id)) {
+      const current = new Set(next)
+      for (const id of sizes.keys()) if (!current.has(id)) sizes.delete(id)
+      list.setItems(next.map((id, i) => ({ id, height: height(id, i) })))
+    } else {
+      list.items.forEach((item, i) => {
+        const size = height(item.id, i)
+        if (item.height === size) return
+        item.height = size
+        list.remeasureItem(i)
+      })
     }
-    if (!changed) return
-    const edgeBeforeResize = node.scrollHeight - node.clientHeight - growth
-    const wasAtBottom = growth > 0 && edgeBeforeResize > 0 && y > 0 && y >= edgeBeforeResize - 0.5
-    const pinBottom = canPinBottom() && to === heights.length && (wasAtBottom || atBottom(node, y))
-    const compensation = previous - heights.before(anchor.index)
-    const nextEnd = heights.before(successor)
-    const anchorLeavesViewport = previousEnd - anchor.gap > anchor.offset
-      && nextEnd + compensation - anchor.gap <= anchor.offset
-    origin += successor < heights.length && anchorLeavesViewport ? previousEnd - nextEnd : compensation
-    publish(y)
-    applyScroll(pinBottom)
+    restore(node, previous)
+    setCount(next.length)
+  }
+  const schedule = () => {
+    if (queued || disposed) return
+    queued = true
+    queueMicrotask(rebuild)
+  }
+  const invalidate = (id?: string) => {
+    if (id === undefined) sizes.clear()
+    else sizes.delete(id)
+    schedule()
+  }
+
+  createEffect(on([ids, () => ids().length, revision, markerIndex, measureHost, view], schedule))
+  createEffect(() => {
+    const host = measureHost()
+    if (!host) return
+    let resizeTimer: number | undefined
+    const observer = new ResizeObserver(([entry]) => {
+      clearTimeout(resizeTimer)
+      if (entry.contentRect.width !== width) resizeTimer = window.setTimeout(schedule, width ? 100 : 0)
+    })
+    observer.observe(host)
+    onCleanup(() => { clearTimeout(resizeTimer); observer.disconnect() })
   })
 
-  createEffect(on([ids, () => ids().length, revision, markerIndex, scroller], ([next, length, nextRevision, nextMarker, node]) => {
-    const replace = source !== next || revisionSeen !== nextRevision || length < heights.length
-    const y = node?.scrollTop ?? 0
-    const oldMarker = marker
-    const nextMarkerIndex = nextMarker !== null && nextMarker >= 0 && nextMarker < length ? nextMarker : null
-    const oldIndex = node && (replace || oldMarker !== nextMarkerIndex) ? anchorAt(node, y).index : -1
-    const oldId = rendered.ids[oldIndex - from]
-    const oldTop = oldId ? postTop(oldIndex) : 0
-    source = next
-    revisionSeen = nextRevision
-    marker = nextMarkerIndex
-    if (replace) heights = new PostHeights()
-    else if (oldMarker !== null && marker !== oldMarker) heights.change(oldMarker, -markerHeight(oldMarker))
-    for (let index = heights.length; index < length; index++) heights.append(measured.get(next[index]) ?? estimatedHeight)
-    if (marker !== null && (replace || marker !== oldMarker)) heights.change(marker, markerHeight(marker))
-    const newIndex = oldId ? position(oldId) : -1
-    if (newIndex >= 0) origin += oldTop - postTop(newIndex)
-    if (!length) origin = 0
-    publish(y, replace)
-    if (pendingScroll !== null) queueMicrotask(applyScroll)
-  }))
-
-  onCleanup(() => observer.disconnect())
+  const recordHeight = (element: Element, size: number, beforeChange?: () => void) => {
+    const list = view()?.list
+    const index = Number(element.parentElement?.dataset.index)
+    const item = list?.getItemAt(index)
+    if (!list || !item || !size || item.height === size) return false
+    beforeChange?.()
+    sizes.set(item.id, size - (index === marker ? markerHeight(index) : 0))
+    item.height = size
+    list.remeasureItem(index)
+    return true
+  }
+  const observer = new ResizeObserver(entries => {
+    const node = scroller()
+    if (!node) return
+    let previous: ReturnType<typeof anchor> | undefined
+    const capture = () => { previous ??= anchor(node) }
+    for (const entry of entries) recordHeight(entry.target, entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height, capture)
+    if (previous) restore(node, previous)
+  })
+  onCleanup(() => {
+    disposed = true
+    observer.disconnect()
+  })
   return {
+    count,
     layout,
-    update,
+    invalidate,
     lastReadPost(readCount: number) {
       const node = scroller()
       if (!node) return null
       const { top, bottom } = threadVisibleBounds(node)
-      let index = readCount - 1
-      let id: string | null = null
-      for (const [row, post] of observed) {
-        const next = position(post.id)
-        if (next <= index) continue
-        const card = row.lastElementChild
-        if (card?.tagName !== 'ARTICLE') continue
-        const end = card.getBoundingClientRect().bottom
-        if (end <= top || end > bottom + 1) continue
-        index = next
-        id = post.id
+      const content = column()
+      if (!content) return null
+      const y = bottom - content.getBoundingClientRect().top
+        - (parseFloat(getComputedStyle(content).paddingTop) || 0)
+      const current = view()!
+      const last = current.sizes.cache.indexAtOffset(y)
+      for (let i = last; i >= readCount; i--) {
+        const card = current.dom.renderedElement(i)?.firstElementChild?.lastElementChild
+        if (!card || !card.isConnected) break
+        const rect = card.getBoundingClientRect()
+        if (rect.bottom <= top) break
+        if (card.tagName === 'ARTICLE' && rect.bottom <= bottom + 1) return current.list.getItemAt(i)?.id ?? null
       }
-      return id
+      return null
     },
     measureRow(element: HTMLElement) {
-      if (recordHeight(element, element.getBoundingClientRect().height)) update()
+      const node = scroller()
+      if (!node) return
+      const previous = anchor(node)
+      if (recordHeight(element, element.getBoundingClientRect().height)) restore(node, previous)
     },
-    observe(id: string, element: HTMLElement) {
-      observed.set(element, { id })
+    observe(element: HTMLElement) {
       observer.observe(element, { box: 'border-box' })
-      onCleanup(() => {
-        observer.unobserve(element)
-        observed.delete(element)
-      })
+      onCleanup(() => observer.unobserve(element))
     },
     jumpTo(id: string) {
       const node = scroller()
-      const content = column()
-      const index = position(id)
-      if (!node || !content || index < 0) return
-      const style = getComputedStyle(content)
-      const padding = Number.parseFloat(style.paddingTop) || 0
-      const inset = Number.parseFloat(getComputedStyle(node).scrollPaddingTop) || 0
-      const total = heights.before(heights.length)
-      const bottomPadding = Number.parseFloat(style.paddingBottom) || 0
-      const edge = Math.max(0, total + padding + bottomPadding - node.clientHeight)
-      const top = postTop(index) + padding - inset - 4
-      origin = 0
-      publish(Math.max(0, Math.min(top, edge)), false, true)
-      applyScroll()
+      const index = view()?.list.getIndexById(id) ?? -1
+      if (!node || index < 0) return
+      const y = cardTop(index) - inset(node) - 4
+      view()?.list.scrollToIndex(index, 'start')
+      node.scrollTop = y
     },
   }
 }

@@ -222,7 +222,7 @@ export function observeSnowfall(layer: HTMLDivElement) {
   if (composer) resizeObserver.observe(composer)
   const composerInput = composer?.querySelector('[data-composer-content] textarea')
   if (composerInput) resizeObserver.observe(composerInput)
-  postObserver.observe(page, { childList: true, subtree: true })
+  postObserver.observe(page.querySelector('[data-thread-posts]') ?? page, { childList: true, subtree: true })
   document.addEventListener('scroll', onScroll, { capture: true, passive: true })
   document.addEventListener('visibilitychange', update)
   motion.addEventListener('change', update)

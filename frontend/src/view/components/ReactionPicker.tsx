@@ -8,6 +8,8 @@ import { useI18n } from '../i18n'
 import { RetryImage } from './RetryImage'
 
 
+const coarsePointer = window.matchMedia('(pointer: coarse)')
+
 export function ReactionPicker(props: {
   glyph: string | null
   relayUrl: string
@@ -21,7 +23,7 @@ export function ReactionPicker(props: {
   const [open, setOpen] = createSignal(false)
   let button: HTMLButtonElement | undefined
   let closeTimer: number | null = null
-  const canHover = !window.matchMedia('(pointer: coarse)').matches
+  const canHover = !coarsePointer.matches
 
   const clearCloseTimer = () => {
     if (closeTimer != null) {

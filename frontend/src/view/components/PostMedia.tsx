@@ -15,7 +15,7 @@ const mediaRowVariants = cva('flex select-none items-center gap-1 overflow-x-aut
     },
   },
 })
-const mediaTrackVariants = cva('mt-1.5 h-1 w-full overflow-hidden rounded-adj-sm bg-chip')
+export const mediaTrackVariants = cva('mt-1.5 h-1 w-full overflow-hidden rounded-adj-sm bg-chip')
 const mediaThumbVariants = cva('relative h-1 rounded-adj-sm bg-toggle-track transition-colors duration-150 hover:bg-track before:absolute before:-inset-y-1 before:inset-x-0 before:content-[""]')
 
 export function PostMedia(props: {
@@ -24,7 +24,7 @@ export function PostMedia(props: {
   renderText: (span: PostTextSpan | undefined) => JSX.Element
   onOpen: (media: MediaInfo, rect?: SourceRect) => void
 }) {
-  const { setMediaEl, mediaDragging, mediaMask, mediaThumbGeom, onMediaPointerDown, onMediaPointerMove, onMediaPointerUp, onThumbPointerDown, onThumbPointerMove, onThumbPointerUp } = createMediaStrip()
+  const { setMediaEl, mediaDragging, mediaMask, mediaThumbGeom, onMediaPointerDown, onMediaPointerMove, onMediaPointerUp, onThumbPointerDown, onThumbPointerMove, onThumbPointerUp } = createMediaStrip(props.post)
   return (
     <div class={mediaWrapVariants()}>
       <div

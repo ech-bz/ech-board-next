@@ -20,7 +20,6 @@ export function createThreadScroll(
   scroller: Accessor<HTMLElement | undefined>,
   content: Accessor<HTMLElement | undefined>,
   scrollToPost: (number: number, search: boolean) => void,
-  onViewportChange: () => void,
 ) {
   const [viewport, setViewport] = createSignal<ViewportObservation>({ y: 0, edge: 0, visible: false, total: 0, reloadSequence: revision() })
   let frame = 0
@@ -32,11 +31,12 @@ export function createThreadScroll(
   let lastEdge: number | null = null
   let attemptedFrom: number | null = null
   let previousHash = ''
+  let recordScroll: ReturnType<typeof observeThreadViewport>
 
   const canAnchor = () => !intent && document.visibilityState === 'visible'
 
   const schedule = () => {
-    if (!frame) frame = requestAnimationFrame(update)
+    if (!frame) frame = requestAnimationFrame(tick)
   }
   const request = (next: ScrollIntent) => {
     intent = next
@@ -55,12 +55,19 @@ export function createThreadScroll(
     stopFollowing()
     request({ target: 'post', number, search })
   }
-  const update = () => {
+  const tick = () => {
     frame = 0
+    const previousY = viewport().y
+    update()
+    if (viewport().y !== previousY) schedule()
+  }
+  const update = () => {
     const node = scroller()
     if (!node) return
     const y = node.scrollTop
-    const edge = Math.max(0, node.scrollHeight - node.clientHeight)
+    const height = node.clientHeight
+    recordScroll?.(y, height)
+    const edge = Math.max(0, node.scrollHeight - height)
     const visible = document.visibilityState === 'visible'
     const grew = lastEdge !== null && edge > lastEdge
     const previous = viewport()
@@ -85,8 +92,8 @@ export function createThreadScroll(
     }
     const target = next.target === 'top' ? 0 : edge
     const delta = target - y
-    if (Math.abs(delta) <= 1 || attemptedFrom === y) { intent = null; attemptedFrom = null; return }
-    if (!next.animated) {
+    if (delta === 0 || attemptedFrom === y) { intent = null; attemptedFrom = null; return }
+    if (!next.animated || Math.abs(delta) > 150) {
       intent = null
       attemptedFrom = null
       node.scrollTo(0, target)
@@ -101,6 +108,7 @@ export function createThreadScroll(
     const target = event.target
     if (target instanceof HTMLElement && (target.matches('input, textarea') || target.isContentEditable)) return
     if (event instanceof KeyboardEvent && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return
+    if (!following && !intent) return
     const node = scroller()
     if (node) stopFollowingAwayFromEnd(node)
   }
@@ -121,10 +129,7 @@ export function createThreadScroll(
   createEffect(() => {
     const node = scroller()
     const column = content()
-    if (node) observeThreadViewport(node, column, canAnchor, () => {
-      onViewportChange()
-      schedule()
-    }, schedule)
+    recordScroll = node && observeThreadViewport(node, column, canAnchor, schedule)
   })
   window.addEventListener('wheel', yieldScroll, { passive: true })
   window.addEventListener('touchstart', yieldScroll, { passive: true })
@@ -147,8 +152,10 @@ export function createThreadScroll(
     if (missed) { stopFollowing(); schedule(); return }
     if (count > previous && following && document.visibilityState === 'visible') {
       const now = performance.now()
-      request({ target: 'bottom', animated: count - previous === 1 && now - lastFollowAt > 250 })
+      const animated = count - previous === 1 && now - lastFollowAt > 250
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
       lastFollowAt = now
+      request({ target: 'bottom', animated })
     } else schedule()
   })
   createEffect(() => {

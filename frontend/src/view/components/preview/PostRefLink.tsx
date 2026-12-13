@@ -1,6 +1,8 @@
 import { onCleanup, type JSX } from 'solid-js'
 import { usePostTooltip, type PostTooltipTarget } from './usePostTooltip'
 
+const coarsePointer = window.matchMedia('(pointer: coarse)')
+
 const OPEN_DELAY = 50
 
 export function PostRefLink(props: {
@@ -11,7 +13,7 @@ export function PostRefLink(props: {
   onClick?: (e: MouseEvent) => void
 }) {
   const { open, isOpen } = usePostTooltip()
-  const coarse = window.matchMedia('(pointer: coarse)').matches
+  const coarse = coarsePointer.matches
   let timer: number | null = null
   const cancel = () => {
     if (timer != null) {

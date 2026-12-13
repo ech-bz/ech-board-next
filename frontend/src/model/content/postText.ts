@@ -66,7 +66,7 @@ export function mediaText(media: MediaInfo, audio: PostTextLocale['audio']) {
   }
 }
 
-function postTime(createdAt: number, months: readonly string[]) {
+export function postTime(createdAt: number, months: readonly string[]) {
   if (!createdAt) return ''
   const date = new Date(createdAt)
   const pad = (n: number) => String(n).padStart(2, '0')

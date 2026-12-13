@@ -279,6 +279,7 @@ main:has(> .thread-viewport) {
 }
 
 .thread-viewport {
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   height: 100%;
 }
@@ -306,19 +307,43 @@ main:has(> .thread-viewport) {
       min-height: 100lvh;
     }
 
-    .thread-viewport .glass-fade,
-    .thread-viewport > [data-thread-scroll] [data-keyboard-layer-off] {
+    .thread-viewport .glass-fade {
       will-change: auto;
     }
   }
 }
 
-.thread-viewport > [data-thread-scroll] {
-  grid-area: 1 / 1 / -1 / 2;
+.thread-list-host {
+  grid-area: 1 / 1 / -1 / -1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.thread-vlist, .thread-vlist-viewport {
+  position: relative;
+  height: 100%;
+  width: 100%;
+}
+
+.thread-vlist-viewport {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
   scroll-padding-block: var(--thread-header-height, 0px) var(--thread-composer-height, 0px);
 }
 
-.thread-viewport > [data-thread-scroll] > [data-post-column] {
+.thread-vlist-content {
+  position: relative;
+  width: 100%;
+}
+
+.thread-vlist-item {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.thread-viewport [data-thread-scroll] > [data-post-column] {
   padding-block: calc(var(--thread-header-height, 0px) + 10px) var(--thread-composer-height, 0px);
 }
 

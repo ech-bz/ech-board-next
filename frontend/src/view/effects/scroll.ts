@@ -24,9 +24,16 @@ export function threadVisibleBounds(scroller: HTMLElement) {
 
 export function firstVisibleThreadPost(scroller: HTMLElement | undefined) {
   if (!scroller) return
-  const { top } = threadVisibleBounds(scroller)
-  const element = [...scroller.querySelectorAll<HTMLElement>('article[data-post]')]
-    .find((post) => post.getBoundingClientRect().bottom > top)
+  const { top, bottom } = threadVisibleBounds(scroller)
+  let element: HTMLElement | undefined
+  let firstTop = Infinity
+  for (const post of scroller.querySelectorAll<HTMLElement>('article[data-post]')) {
+    const rect = post.getBoundingClientRect()
+    if (rect.bottom > top && rect.top < bottom && rect.top < firstTop) {
+      element = post
+      firstTop = rect.top
+    }
+  }
   if (element) return { element, number: Number(element.id.slice('post-'.length)), top }
 }
 

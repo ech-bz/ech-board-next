@@ -53,6 +53,7 @@ const COMMANDS = new Set(['@art', '@ai'])
 const SEPARATORS_RE = /([ \t\n\r\f\v]+)/
 
 function renderTextWithLinks(text: string, render: RenderText, offset?: number): JSX.Element[] {
+  if (!text.includes('@') && !/https?:\/\//i.test(text)) return [render(text, offset)]
   const out: JSX.Element[] = []
   for (const chunk of text.split(SEPARATORS_RE)) {
     if (COMMANDS.has(chunk)) {

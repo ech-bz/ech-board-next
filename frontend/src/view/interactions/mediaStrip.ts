@@ -1,12 +1,21 @@
-import { createEffect, createSignal, onCleanup } from 'solid-js'
+import { createContext, createEffect, createSignal, onCleanup, useContext } from 'solid-js'
+
+import type { Post } from '../../model/entities/post'
+
+export type StripSize = { client: number; scroll: number }
+export const ThreadMediaSizes = createContext<WeakMap<Post, StripSize>>()
+export const MediaStripMeasurements = createContext<Set<() => void>>()
+
+const coarsePointer = window.matchMedia('(pointer: coarse)')
 
 const MEDIA_FADE = 48
 const MEDIA_THUMB_MIN = 24
 
-export function createMediaStrip() {
+export function createMediaStrip(post: Post) {
+  const initial = useContext(ThreadMediaSizes)?.get(post)
+  const measurements = useContext(MediaStripMeasurements)
   const [mediaEl, setMediaEl] = createSignal<HTMLDivElement | null>(null)
-  const coarsePointer = window.matchMedia('(pointer: coarse)')
-  const [mediaBox, setMediaBox] = createSignal({ left: 0, client: 0, scroll: 0 })
+  const [mediaBox, setMediaBox] = createSignal({ left: 0, client: initial?.client ?? 0, scroll: initial?.scroll ?? 0 })
   const [mediaDragging, setMediaDragging] = createSignal(false)
   let mediaDrag: { x: number; left: number; moved: boolean } | null = null
   let mediaThumbDrag: { x: number; left: number } | null = null
@@ -14,7 +23,7 @@ export function createMediaStrip() {
   const mediaMax = () => Math.max(0, mediaBox().scroll - mediaBox().client)
   const syncMediaBox = () => {
     const el = mediaEl()
-    if (!el) return
+    if (!el?.isConnected) return
     const scroll = el.scrollWidth
     const max = Math.max(0, scroll - el.clientWidth)
     setMediaBox({ left: Math.min(Math.max(el.scrollLeft, 0), max), client: el.clientWidth, scroll })
@@ -94,12 +103,16 @@ export function createMediaStrip() {
   createEffect(() => {
     const el = mediaEl()
     if (!el) return
+    if (measurements) {
+      measurements.add(syncMediaBox)
+      onCleanup(() => measurements.delete(syncMediaBox))
+      return
+    }
     const observer = new ResizeObserver(syncMediaBox)
     observer.observe(el)
     el.addEventListener('scroll', syncMediaBox, { passive: true })
     el.addEventListener('click', onMediaClickCapture, true)
     window.addEventListener('resize', syncMediaBox)
-    syncMediaBox()
     onCleanup(() => {
       observer.disconnect()
       el.removeEventListener('scroll', syncMediaBox)

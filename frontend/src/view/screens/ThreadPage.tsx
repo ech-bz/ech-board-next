@@ -1,10 +1,10 @@
 import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createMemo, createSignal, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, mapArray, on, onCleanup, Show, type Accessor } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import { canPostAction } from '../../model/rules/permissions'
 import { useForumController, useForumModel, useForumQueries, usePage } from '../bindings/forum'
-import { IncrementalList } from '../components/IncrementalList'
+import { ThreadPostList, type ThreadPostListHandle } from '../components/ThreadPostList'
 import type { MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
 import { Post } from '../components/Post'
@@ -15,21 +15,24 @@ import { ThreadAudioBar } from '../components/ThreadAudioPlayer'
 import { ThreadSearch } from '../components/ThreadSearch'
 import { scrollToThreadMatch } from '../effects/scroll'
 import { createThreadScroll } from '../effects/threadScroll'
+import { createThreadPostMeasurer } from '../effects/threadMeasurements'
 import { createThreadWindow } from '../effects/threadWindow'
 import { createThreadUnread } from '../effects/unread'
 import { useEntityActions } from '../entityActions'
 import { useI18n } from '../i18n'
+import { ThreadMediaSizes, type StripSize } from '../interactions/mediaStrip'
+import type { Post as PostModel } from '../../model/entities/post'
 import { createThreadSearch } from '../interactions/threadSearch'
 import { useNav } from '../nav'
-import { PostSelectionProvider } from '../postSelection/PostSelectionProvider'
+import { PostSelectionProvider, usePostSelection } from '../postSelection/PostSelectionProvider'
 import { ThreadSelectionMenu } from '../postSelection/ThreadSelectionMenu'
 import { threadModItems } from '../threadModItems'
 
-const screenVariants = cva('thread-viewport grid min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)]')
-const scrollVariants = cva('min-h-0 min-w-0 overflow-y-auto overscroll-y-contain focus:outline-hidden [overflow-anchor:none]')
+const emptyPostIds: readonly string[] = []
+const screenVariants = cva('thread-viewport grid min-w-0 grid-rows-[auto_minmax(0,1fr)]')
 const menuTriggerVariants = cva('ml-auto px-1 py-2 hover:bg-hover')
 const listVariants = cva('relative min-h-full pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] min-[900px]:pl-4 min-[900px]:pr-3.5')
-const markerVariants = cva('mb-3 w-full border-t-2 border-dashed border-accent will-change-transform', {
+const markerVariants = cva('mb-3 w-full border-t-2 border-dashed border-accent', {
   variants: { first: { true: 'mt-3', false: 'mt-1' } },
 })
 
@@ -70,7 +73,7 @@ function ThreadBody(props: {
   threadMenu: () => ReturnType<typeof threadModItems>
   onEdit: (id: string) => void
 }) {
-  const { t, showDeleted } = useI18n()
+  const { t, showDeleted, postTextLocale } = useI18n()
   const model = useForumModel()
   const read = useForumQueries()
   const nav = useNav()
@@ -80,35 +83,40 @@ function ThreadBody(props: {
     return !!audio && audio.forumId === model.page.forumId && audio.threadId === page()?.id
   }
   const location = useLocation()
-  const posts = () => read.postsOf(showDeleted())
+  const posts = () => page() && read.info() ? read.postsOf(showDeleted()) : emptyPostIds
   const list = read.threadPosts
   const heading = () => read.threadTitle() || `#${props.threadNum}`
   const sub = () => (read.threadTitle() ? `/${props.slug}/ - ${t('ui.threadLabel', { n: props.threadNum })}` : `/${props.slug}/`)
   const back = () => nav.back()
-  const [scroller, setScroller] = createSignal<HTMLDivElement>()
+  const [virtualList, setVirtualList] = createSignal<ThreadPostListHandle>()
+  const scroller = () => virtualList()?.dom.viewport
   const [postColumn, setPostColumn] = createSignal<HTMLDivElement>()
+  const [measureHost, setMeasureHost] = createSignal<HTMLDivElement>()
+  const selection = usePostSelection()
   const [expanded, setExpanded] = createStore<Record<string, true | undefined>>({})
   const scroll = createThreadScroll(
-    () => posts().length, read.resyncSeq, () => location.hash, scroller, postColumn,
+    () => postWindow.count(), read.resyncSeq, () => location.hash, scroller, postColumn,
     (number, search) => {
       const id = read.postId(props.slug, number, props.forumId)
       if (!id || search && scrollToThreadMatch(scroller(), number, postWindow.measureRow)) return
       postWindow.jumpTo(id)
       if (search) scrollToThreadMatch(scroller(), number, postWindow.measureRow)
     },
-    () => postWindow.update(),
   )
   const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport, (readCount) => postWindow.lastReadPost(readCount))
+  const mediaSizes = new WeakMap<PostModel, StripSize>()
   const postWindow = createThreadWindow(
     posts,
     () => list()?.revision ?? 0,
     unread.markerIndex,
-    (id) => {
-      const position = list()?.positions[id]
-      return position ? (showDeleted() ? position.readyCount : position.visibleCount) - 1 : -1
-    },
-    scroller,
+    virtualList,
     postColumn,
+    measureHost,
+    createThreadPostMeasurer({
+      getPost: read.get, locale: postTextLocale, renderPost, mediaSizes,
+      context: (post, locale) => read.postRefContext(props.forumId, post, locale),
+      canUseTemplates: () => !search.open(),
+    }),
     scroll.canAnchor,
   )
   const marker = createMemo(() => postWindow.layout().markerId)
@@ -116,6 +124,53 @@ function ThreadBody(props: {
     const post = read.get(id)
     if (post) scroll.post(post.number, true)
   }, scroller, (id) => !!expanded[id])
+
+  function renderPost(id: Accessor<string>) {
+    return (
+      <Post
+        id={id()}
+        forumId={props.forumId}
+        threadId={page()!.id}
+        threadClosed={page()!.closed}
+        threadBroom={page()!.opAdmin}
+        slug={props.slug}
+        threadNum={props.threadNum}
+        onEdit={props.onEdit}
+        searchText={search.textOf(id())}
+        searchMatches={search.matchesOf(id())}
+        activeMatch={search.match()?.postId === id() ? search.match() : undefined}
+        expansion={{
+          get expanded() { return !!expanded[id()] },
+          toggle: () => setExpanded(id(), expanded[id()] ? undefined : true),
+        }}
+      />
+    )
+  }
+
+  createEffect(mapArray(posts, id => {
+    const post = () => read.get(id)
+    createEffect(on(() => {
+      const current = post()
+      if (current) return [current.sequence, current.refsRevision, current.relNum, current.role, current.name,
+        current.locallyVisible, current.locallyHidden, current.parts, current.media, current.reactions, current.aiText, current.pollTitle,
+        current.pollChoices, current.voteStatus, expanded[id]]
+    }, () => postWindow.invalidate(id), { defer: true }))
+  }))
+  const invalidateLayout = () => postWindow.invalidate()
+  createEffect(on(() => [model.preferences.lang, model.preferences.expandFolds, model.preferences.postOutline,
+    model.preferences.appearance, selection?.canSelect(), read.resyncSeq()], invalidateLayout, { defer: true }))
+  document.fonts.addEventListener('loadingdone', invalidateLayout)
+  const mediaBreakpoint = window.matchMedia('(min-width: 900px)')
+  mediaBreakpoint.addEventListener('change', invalidateLayout)
+  const appearanceLoaded = (event: Event) => {
+    if (event.target instanceof HTMLLinkElement && event.target.hasAttribute('data-appearance')) invalidateLayout()
+  }
+  document.addEventListener('load', appearanceLoaded, true)
+  onCleanup(() => {
+    document.fonts.removeEventListener('loadingdone', invalidateLayout)
+    mediaBreakpoint.removeEventListener('change', invalidateLayout)
+    document.removeEventListener('load', appearanceLoaded, true)
+  })
 
   return (
     <section class={screenVariants()}>
@@ -155,39 +210,29 @@ function ThreadBody(props: {
           </Show>
         }
       />
-      <div ref={setScroller} data-thread-scroll="" class={scrollVariants()} tabIndex={0} role="region" aria-label={heading()}>
-        <div ref={setPostColumn} data-post-column="" class={listVariants()}>
-          <div aria-hidden="true" style={{ height: `${postWindow.layout().top}px` }} />
-          <IncrementalList each={postWindow.layout().ids} revision={0} key={(id) => id}>
-            {(id) => (
-              <div class="flow-root" ref={(node) => postWindow.observe(id(), node)}>
-                <Show when={marker() === id()}>
-                  <div class={markerVariants({ first: postWindow.layout().firstMarker })} />
-                </Show>
-                <Post
-                  id={id()}
-                  forumId={props.forumId}
-                  threadId={page()!.id}
-                  threadClosed={page()!.closed}
-                  threadBroom={page()!.opAdmin}
-                  slug={props.slug}
-                  threadNum={props.threadNum}
-                  onEdit={props.onEdit}
-                  searchText={search.textOf(id())}
-                  searchMatches={search.matchesOf(id())}
-                  activeMatch={search.match()?.postId === id() ? search.match() : undefined}
-                  expansion={{
-                    get expanded() { return !!expanded[id()] },
-                    toggle: () => setExpanded(id(), expanded[id()] ? undefined : true),
-                  }}
-                />
-              </div>
-            )}
-          </IncrementalList>
-          <div aria-hidden="true" style={{ height: `${postWindow.layout().bottom}px` }} />
-          <div data-thread-overlays="" class="pointer-events-none absolute inset-0 overflow-clip" />
-        </div>
-      </div>
+      <ThreadMediaSizes.Provider value={mediaSizes}>
+        <ThreadPostList
+          observe={postWindow.observe}
+          label={heading}
+          ready={setVirtualList}
+          column={(
+            <div ref={setPostColumn} data-post-column="" class={listVariants()}>
+              <div ref={setMeasureHost} inert aria-hidden="true" class="invisible pointer-events-none h-0 overflow-hidden [contain:strict]" />
+              <div data-thread-posts="" />
+              <div data-thread-overlays="" class="pointer-events-none absolute inset-0 overflow-clip" />
+            </div>
+          ) as HTMLElement}
+        >
+          {id => (
+            <>
+              <Show when={marker() === id}>
+                <div class={markerVariants({ first: postWindow.layout().firstMarker })} />
+              </Show>
+              {renderPost(() => id)}
+            </>
+          )}
+        </ThreadPostList>
+      </ThreadMediaSizes.Provider>
       <PostComposer
         mode="reply"
         slug={props.slug}

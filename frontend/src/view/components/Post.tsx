@@ -1,6 +1,6 @@
 import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show, useContext } from 'solid-js'
 import type { PostText, PostTextSpan } from '../../model/content/postText'
 import { reactionUrl } from '../../model/content/reactions'
 import type { MediaInfo } from '../../model/entities/media'
@@ -8,7 +8,7 @@ import type { Post } from '../../model/entities/post'
 import { referenceKey } from '../../model/selectors/forum'
 import type { ThreadSearchMatch } from '../../model/selectors/queries'
 import { resourceKey } from '../../model/state/resources'
-import { useForumController, useForumModel, useForumQueries, usePostModel, useStaticInfo } from '../bindings/forum'
+import { useForumController, useForumModel, useForumQueries, usePostSource, useStaticInfo } from '../bindings/forum'
 import { useComposerBridge } from '../composerBridge'
 import { observePostGrowth } from '../effects/postGrowth'
 import { useErrors } from '../errors'
@@ -16,6 +16,7 @@ import { useI18n } from '../i18n'
 import { BroomIcon } from '../icons/BroomIcon'
 import { LockIcon } from '../icons/LockIcon'
 import { PinIcon } from '../icons/PinIcon'
+import { MediaStripMeasurements } from '../interactions/mediaStrip'
 import { createPostSwipe } from '../interactions/postSwipe'
 import { useNav } from '../nav'
 import { usePostSelection } from '../postSelection/PostSelectionProvider'
@@ -39,8 +40,9 @@ export interface PostViewCtx {
   boardId: string
 }
 
-const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-1.5 will-change-transform', {
+const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-1.5', {
   variants: {
+    threadRow: { true: 'isolate', false: 'will-change-transform' },
     variant: {
       default: 'bg-panel1 [--post-bg:var(--color-panel1)]',
       op: 'bg-panel1 w-auto [--post-bg:var(--color-panel1)]',
@@ -102,6 +104,7 @@ export function PostBody(props: PostBodyProps) {
 }
 
 function PostCard(props: PostBodyProps) {
+  const measuring = !!useContext(MediaStripMeasurements)
   const { threadPath } = useRoutes()
   const location = useLocation()
   const linkState = (href: string) => {
@@ -193,6 +196,7 @@ function PostCard(props: PostBodyProps) {
       class={postVariants({
         variant: props.post.op ? 'op' : props.post.mine ? 'mine' : props.post.repliedMine ? 'repliedMine' : 'default',
         selected: selected(),
+        threadRow: !!props.expansion,
         tooltip: !!props.tooltip,
       })}
       style={{ 'border-width': 'var(--post-border-width, 0px)', 'border-color': 'var(--post-border, var(--color-glass2))' }}
@@ -220,14 +224,14 @@ function PostCard(props: PostBodyProps) {
                 </span>
               )}
             </Show>
-            <span>
+            <span data-post-name="">
               {renderText(text().name)}
             <Show when={text().trip.value}>
               <span class={'whitespace-nowrap text-success'}>{renderText(text().trip)}</span>
               </Show>
             </span>
             <Show when={props.post.flagUrl}>{(url) => <img class={'h-3.5 w-auto flex-none rounded-xs'} src={url()} alt="" />}</Show>
-            <span class={'whitespace-nowrap'}>{renderText(text().time)}</span>
+            <span data-post-time="" class={'whitespace-nowrap'}>{renderText(text().time)}</span>
           </Show>
           <Show when={link(props.post.number)} fallback={<span class={'whitespace-nowrap text-postnum'}>{renderText(text().number)}</span>}>
             {(href) => (
@@ -252,7 +256,7 @@ function PostCard(props: PostBodyProps) {
           </Show>
           <Show when={!props.post.locallyHidden} fallback={<span class={'min-w-0 break-words font-normal text-secondary'}>{renderText(text().status)}</span>}>
             <Show when={!props.post.hidden && props.post.relNum !== null}>
-              <span class={'text-quote'}>{renderText(text().status)}</span>
+              <span data-post-ordinal="" class={'text-quote'}>{renderText(text().status)}</span>
             </Show>
             <Show when={props.post.hidden}>
               <span class={'text-xs font-semibold uppercase tracking-wide text-danger'}>{renderText(text().status)}</span>
@@ -331,13 +335,13 @@ function PostCard(props: PostBodyProps) {
           {(poll) => <PostPoll post={props.post} forumId={props.ctx.forumId} text={poll()} renderText={renderText} />}
         </Show>
         <Show when={text().counts.value}>
-          <div class={'mt-5 text-secondary italic'}>{renderText(text().counts)}</div>
+          <div data-post-counts="" class={'mt-5 text-secondary italic'}>{renderText(text().counts)}</div>
         </Show>
         <Show when={text().banned.value}>
           <div class={'mt-5 text-warn italic'}>{renderText(text().banned)}</div>
         </Show>
         <Show when={props.post.reactions.length > 0}>
-          <div class={'mt-2 flex flex-wrap items-center gap-1.5'}>
+          <div data-post-reactions="" class={'mt-2 flex flex-wrap items-center gap-1.5'}>
             <For each={props.post.reactions}>
               {(item, index) => (
                 <button
@@ -346,19 +350,21 @@ function PostCard(props: PostBodyProps) {
                   onClick={() => void react(item.hex)}
                   class={reactionVariants({ active: item.hex === props.post.myReaction })}
                 >
-                  <RetryImage
-                    src={(relay) => reactionUrl(relay, item.hex, props.ctx.boardId)}
-                    relay={model.relays[props.ctx.relayUrl]?.endpoint}
-                    alt=""
-                    class={'size-5'}
-                  />
+                  <Show when={!measuring} fallback={<span class="size-5" />}>
+                    <RetryImage
+                      src={(relay) => reactionUrl(relay, item.hex, props.ctx.boardId)}
+                      relay={model.relays[props.ctx.relayUrl]?.endpoint}
+                      alt=""
+                      class={'size-5'}
+                    />
+                  </Show>
                   {renderText(text().reactions[index()])}
                 </button>
               )}
             </For>
           </div>
         </Show>
-        <Show when={staticInfo()}>
+        <Show when={!measuring && staticInfo()}>
           {(info) => (
             <ReactionPicker
               glyph={props.post.reactionGlyph}
@@ -371,7 +377,7 @@ function PostCard(props: PostBodyProps) {
           )}
         </Show>
         <Show when={props.post.refs.length > 0}>
-          <div class={'mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary'}>
+          <div data-post-refs="" class={'mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary'}>
             <IncrementalList each={props.post.refs} revision={props.post.refsRevision} key={(ref) => referenceKey(ref.forumId ?? props.ctx.forumId, ref.postId)}>
               {(ref, index) => (
                 <Show when={ref().board && ref().threadNumber !== undefined ? threadPath(ref().forumId ?? props.ctx.forumId, ref().board!, ref().threadNumber!, ref().number) : link(ref().number)} fallback={<span class={'cursor-pointer text-accent'}>{renderText(text().refs[index()])}</span>}>
@@ -415,7 +421,7 @@ export function Post(props: {
   activeMatch?: ThreadSearchMatch
 }) {
   const read = useForumQueries()
-  const post = usePostModel(props.id)
+  const post = usePostSource(() => props.id)
   return (
     <Show when={post()}>
       {(rec) => (
