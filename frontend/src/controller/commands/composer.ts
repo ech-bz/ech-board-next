@@ -15,7 +15,7 @@ export function createComposerCommands(model: ForumState, read: ForumQueries, co
     commit({
       type: 'draft.patch', value: {
         mode, value: {
-          text: '', name: '', files: [], withFlag: false, optionsOpen: mode === 'thread', editing: null, poll: null,
+          text: '', name: '', sendAsKind: 'anonymous', files: [], withFlag: false, optionsOpen: mode === 'thread', editing: null, poll: null,
           ...(mode === 'thread' ? { subject: '', selfAdmin: false } : {}),
         }
       }
