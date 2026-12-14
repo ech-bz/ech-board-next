@@ -85,6 +85,7 @@ interface PostBodyProps {
   threadClosed: boolean
   threadBroom: boolean
   pinned?: boolean
+  topic?: string
   slug?: string
   threadNum?: number
   boardPage?: boolean
@@ -199,7 +200,7 @@ function PostCard(props: PostBodyProps) {
       })}
       style={{ 'border-width': 'var(--post-border-width, 0px)', 'border-color': 'var(--post-border, var(--color-glass2))' }}
     >
-      <div class={'flex items-center gap-1.5 text-sm text-secondary'} classList={{ 'mb-1.5': !props.post.locallyHidden && hasBody() }}>
+      <div class={'flex items-center gap-1.5 text-sm leading-none text-secondary [&_*]:leading-none'} classList={{ 'mb-1.5': !props.post.locallyHidden && hasBody() }}>
         <Show when={selectable()}>
           <span
             role="checkbox"
@@ -215,6 +216,9 @@ function PostCard(props: PostBodyProps) {
         </Show>
         <div class={'flex min-w-0 flex-1 flex-wrap items-center gap-1.5'}>
           <Show when={!props.post.locallyHidden}>
+            <Show when={props.topic}>
+              {(topic) => <h2 class="min-w-0 text-xl font-bold text-fg [overflow-wrap:anywhere]">{topic()}</h2>}
+            </Show>
             <Show when={props.post.role}>
               {(role) => (
                 <span class={'whitespace-nowrap'} style={{ color: ROLE_STYLE[role()!].color, 'font-weight': ROLE_STYLE[role()!].bold ? 700 : 400 }}>

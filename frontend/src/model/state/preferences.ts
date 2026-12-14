@@ -3,6 +3,8 @@ import type { PostHideRule } from '../rules/postHiding'
 export type Lang = 'ru' | 'en'
 export type Theme = 'light' | 'dark'
 
+export const PREVIEW_REPLY_COUNTS = [0, 1, 2, 3] as const
+
 export const APPEARANCES: { id: string; label: string; file?: string; theme: Theme; enabled?: boolean }[] = [
   { id: 'default_dark', label: 'Default D', file: 'default_dark.css', theme: 'dark' },
   { id: 'default_light', label: 'Default L', file: 'default_light.css', theme: 'light' },
@@ -30,6 +32,7 @@ export interface Preferences {
   radius: number
   showDeleted: boolean
   hideThreadsCompletely: boolean
+  previewReplies: (typeof PREVIEW_REPLY_COUNTS)[number]
   expandFolds: boolean
   showSnow: boolean
   postOutline: boolean
@@ -44,4 +47,4 @@ export interface Preferences {
   tripcodes: string[]
 }
 
-export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', radius: 1, showDeleted: false, hideThreadsCompletely: false, expandFolds: false, showSnow: true, postOutline: false, muted: true, volume: 1, audioMuted: false, audioVolume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })
+export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', radius: 1, showDeleted: false, hideThreadsCompletely: false, previewReplies: 3, expandFolds: false, showSnow: true, postOutline: false, muted: true, volume: 1, audioMuted: false, audioVolume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })

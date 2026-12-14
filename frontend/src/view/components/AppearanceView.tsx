@@ -1,5 +1,6 @@
 import { cva } from 'class-variance-authority'
 import { For } from 'solid-js'
+import { PREVIEW_REPLY_COUNTS } from '../../model/state/preferences'
 import { useForumController, useForumModel } from '../bindings/forum'
 import { haptic } from '../effects/haptic'
 import { useI18n, type Lang } from '../i18n'
@@ -56,6 +57,21 @@ export function AppearanceView() {
           checked={!hideThreadsCompletely()}
           onChange={(e) => setHideThreadsCompletely(!e.currentTarget.checked)}
         />
+      </label>
+      <label class={settingRowVariants()}>
+        <span>{t('settings.previewReplies')}</span>
+        <Field
+          as="select"
+          bordered
+          select
+          value={String(model.preferences.previewReplies)}
+          onInput={(e) => {
+            const previewReplies = PREVIEW_REPLY_COUNTS[e.currentTarget.selectedIndex]
+            if (previewReplies !== undefined) controller.updatePreferences({ previewReplies })
+          }}
+        >
+          <For each={PREVIEW_REPLY_COUNTS}>{(count) => <option value={count}>{count}</option>}</For>
+        </Field>
       </label>
       <label class={settingRowVariants()}>
         <span>{t('settings.expandFolds')}</span>

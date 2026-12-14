@@ -183,6 +183,7 @@ export const en: Dict = {
   'ui.about': 'About',
   'settings.showDeleted': 'Show deleted',
   'settings.showHidden': 'Show hidden',
+  'settings.previewReplies': 'Replies in thread previews',
   'settings.hideRules.matchAll': 'A rule hides a post when all specified conditions match. Names and tripcodes match exactly.',
   'settings.hideRules.add': 'Add rule',
   'settings.hideRules.title': 'Rule name',

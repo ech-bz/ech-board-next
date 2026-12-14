@@ -19,10 +19,15 @@ export function threadFields(model: ForumState, root: string, id: string) {
     }),
     roles: () => rolesFor(scope(), scope().boardIds[thread().board], id),
     opId: () => scope().postIds[numberKey(thread().board, thread().number)] ?? null,
-    replyIds: () => thread().lastPosts.flatMap((number) => {
-      const id = scope().postIds[numberKey(thread().board, number)]
-      return id && (model.preferences.showDeleted || !scope().entities.posts[id]?.deleted) ? [id] : []
-    }),
+    replyIds: () => {
+      const limit = model.preferences.previewReplies
+      if (limit === 0) return []
+      return thread().lastPosts.flatMap((number) => {
+        const id = scope().postIds[numberKey(thread().board, number)]
+        const post = scope().entities.posts[id]
+        return post?.locallyVisible && (model.preferences.showDeleted || !post.deleted) ? [id] : []
+      }).slice(-limit)
+    },
     topic: () => {
       const hash = thread().topicHash
       const bytes = hash ? scope().contents[toHex(hash)] : null
@@ -37,6 +42,9 @@ export function threadFields(model: ForumState, root: string, id: string) {
     locallyHidden: () => model.preferences.hiddenThreads.includes(id),
     isPinned: () => thread().pinned || (scope().entities.boards[scope().boardIds[thread().board]]?.pinned.includes(thread().number) ?? false),
     opAdmin: () => optionalIdentityKey(thread().admin) !== null && optionalIdentityKey(thread().admin) === op()?.author,
-    skipped: () => Math.max(0, thread().postCount - thread().deletedCount - 1 - thread().replyIds.length),
+    skipped: () => {
+      const deleted = model.preferences.showDeleted ? 0 : thread().deletedCount
+      return Math.max(0, thread().postCount - deleted - 1 - thread().replyIds.length)
+    },
   }
 }

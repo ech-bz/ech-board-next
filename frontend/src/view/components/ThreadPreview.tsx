@@ -7,13 +7,11 @@ import { useRoutes } from '../route'
 import { Button } from './Button'
 import { PostBody } from './Post'
 
-const sectionVariants = cva('mb-6 pr-3.5')
-const hiddenLabelVariants = cva('cursor-pointer px-0.5 py-1 text-lg italic text-secondary')
-const separatorVariants = cva('mt-6 h-px bg-separator opacity-50')
-const topicRowVariants = cva('flex items-center gap-2 px-0.5 pb-2')
-const topicVariants = cva('min-w-0 flex-1 text-xl font-bold [overflow-wrap:anywhere]')
+const sectionVariants = cva('pr-3.5')
+const separatorVariants = cva('my-3 -ml-[var(--board-list-padding-left)] -mr-[var(--board-list-padding-right)] h-px bg-separator bg-clip-content px-2')
+const hiddenLabelVariants = cva('cursor-pointer px-0.5 text-lg leading-none italic text-secondary')
 const postsColumnVariants = cva('flex w-fit max-w-full flex-col')
-const actionRowVariants = cva('flex items-center gap-2 pb-2 max-w-post')
+const actionRowVariants = cva('flex items-center gap-2 max-w-post')
 const skippedVariants = cva('text-sm text-secondary')
 const spacerVariants = cva('flex-1')
 
@@ -60,16 +58,10 @@ export function ThreadPreview(props: {
                     {row().title ? ` (${row().title})` : ''}
                   </em>
                 </div>
-                <div class={separatorVariants()} />
               </section>
             }
           >
             <section class={sectionVariants()} data-post-column="">
-              <Show when={row().topic}>
-                <div class={topicRowVariants()}>
-                  <div class={topicVariants()}>{row().topic}</div>
-                </div>
-              </Show>
               <div class={postsColumnVariants()}>
                 <Show when={opView()}>
                   {(view) => (
@@ -79,6 +71,7 @@ export function ThreadPreview(props: {
                       threadClosed={row().closed}
                       threadBroom={row().opAdmin}
                       pinned={row().isPinned}
+                      topic={row().topic}
                       slug={props.slug}
                       threadNum={row().number}
                       boardPage
@@ -107,12 +100,14 @@ export function ThreadPreview(props: {
                   </Button>
                 </div>
               </div>
-              {row().replyIds.map((id) => (
-                <ThreadPreviewReply id={id} row={row()} slug={props.slug} />
-              ))}
-              <div class={separatorVariants()} />
+              <div class="pl-2 has-[article]:mt-2 min-[900px]:pl-4">
+                {row().replyIds.map((id) => (
+                  <ThreadPreviewReply id={id} row={row()} slug={props.slug} />
+                ))}
+              </div>
             </section>
           </Show>
+          <div class={separatorVariants()} />
         </Show>
       )}
     </Show>

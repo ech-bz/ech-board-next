@@ -20,8 +20,14 @@ const pageVariants = cva('flex min-h-screen min-w-0 flex-col')
 const screenVariants = cva('flex min-h-dvh flex-col')
 const headerIconBtnVariants = cva('px-1 py-2 hover:bg-hover')
 const boardMenuTriggerVariants = cva('px-1 py-2 hover:bg-hover')
-const listVariants = cva('px-6 pb-12 pt-4')
-const listMobileVariants = cva('pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1.25rem+env(safe-area-inset-right,0px))] pb-[calc(var(--mobile-tab)+80px)] pt-2.5')
+const listVariants = cva('pl-[var(--board-list-padding-left)] pr-[var(--board-list-padding-right)]', {
+  variants: {
+    mobile: {
+      false: 'pb-12 pt-4 [--board-list-padding-left:1.5rem] [--board-list-padding-right:1.5rem]',
+      true: 'pb-[calc(var(--mobile-tab)+80px)] pt-2.5 [--board-list-padding-left:calc(1rem+env(safe-area-inset-left,0px))] [--board-list-padding-right:calc(1.25rem+env(safe-area-inset-right,0px))]',
+    },
+  },
+})
 const sentinelVariants = cva('h-px')
 const moreVariants = cva('py-3 text-center text-md text-secondary')
 
@@ -72,7 +78,7 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
           </>
         }
       />
-      <div class={mobile() ? listMobileVariants() : listVariants()}>
+      <div class={listVariants({ mobile: mobile() })}>
         <For each={rows()}>
           {(id) => (
             <ThreadPreview

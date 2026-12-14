@@ -181,6 +181,7 @@ export const ru = {
   'ui.about': 'О приложении',
   'settings.showDeleted': 'Показывать удалённые',
   'settings.showHidden': 'Показывать скрытые',
+  'settings.previewReplies': 'Ответов в превью треда',
   'settings.hideRules.matchAll': 'Правило скрывает пост, когда совпадают все заданные условия. Имя и трипкод сравниваются целиком.',
   'settings.hideRules.add': 'Добавить правило',
   'settings.hideRules.title': 'Название правила',
