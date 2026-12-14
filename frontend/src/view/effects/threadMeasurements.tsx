@@ -15,7 +15,7 @@ function templateKey(post: Post) {
     || !post.parts || post.parts.some(part => !('ReplyTo' in part) && (!('Plain' in part) || /https?:\/\//i.test(part.Plain)))) return null
   return JSON.stringify([
     post.relNum !== null, post.postcount !== null, !!(post.parts.length || post.media.length),
-    !!post.refs.length, !!post.media.length, !!post.reactions.length,
+    !!post.refs.length, !!post.media.length, post.media.length === 1 && post.hasText, !!post.reactions.length,
   ])
 }
 
@@ -125,9 +125,9 @@ function measureThreadPosts(
     const group = copies.get(id)
     if (group) templates.set(row.cloneNode(true) as HTMLElement, group)
   })
-  const overflowByWidths = new Map<string, StripSize>()
   try {
     for (const [template, posts] of templates) {
+      const overflowByWidths = new Map<string, StripSize>()
       const refContext = context(posts[0])
       const probes = Array.from({ length: Math.min(batchSize, posts.length - 1) }, () => createProbe(template))
       host.replaceChildren(...probes.map(probe => probe.row))

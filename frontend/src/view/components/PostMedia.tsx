@@ -7,7 +7,9 @@ import { createMediaStrip } from '../interactions/mediaStrip'
 import type { SourceRect } from './Gallery/context'
 import { MediaBox } from './MediaBox'
 
-const mediaWrapVariants = cva('mb-2')
+const mediaWrapVariants = cva('mb-2', {
+  variants: { besideText: { true: 'min-[900px]:mb-0 min-[900px]:shrink-0' } },
+})
 const mediaRowVariants = cva('flex select-none items-center gap-1 overflow-x-auto [overscroll-behavior-x:contain] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', {
   variants: {
     dragging: {
@@ -23,10 +25,11 @@ export function PostMedia(props: {
   text: readonly PostMediaText[]
   renderText: (span: PostTextSpan | undefined) => JSX.Element
   onOpen: (media: MediaInfo, rect?: SourceRect) => void
+  besideText: boolean
 }) {
   const { setMediaEl, mediaDragging, mediaMask, mediaThumbGeom, onMediaPointerDown, onMediaPointerMove, onMediaPointerUp, onThumbPointerDown, onThumbPointerMove, onThumbPointerUp } = createMediaStrip(props.post)
   return (
-    <div class={mediaWrapVariants()}>
+    <div class={mediaWrapVariants({ besideText: props.besideText })}>
       <div
         ref={setMediaEl}
         data-media-row=""

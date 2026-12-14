@@ -174,6 +174,7 @@ function PostCard(props: PostBodyProps) {
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
   const hasBody = () => props.post.poll !== null || props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
+  const besideText = () => !props.tooltip && props.post.media.length === 1 && (props.post.hasText || !!props.post.aiText)
 
   const react = async (hex: string) => {
     const rec = props.post
@@ -278,55 +279,59 @@ function PostCard(props: PostBodyProps) {
         </Show>
       </div>
       <Show when={!props.post.locallyHidden}>
-        <Show when={props.post.media.length > 0}>
-          <PostMedia post={props.post} text={text().media} renderText={renderText} onOpen={openMedia} />
-        </Show>
-        <div class={postTextVariants({ state: text().expand.value && !manuallyExpanded() && !searchExpandsPost() ? 'collapsed' : 'expanded' })}>
-          <Show when={props.post.parts} fallback={
-            <span>{renderText({ value: props.post.plain, start: text().body.start })}</span>
-          }>
-            {(parts) => (
-              <PostContent
-                parts={parts()}
-                author={props.post.author}
-                threadId={props.post.threadId}
-                relayUrl={props.ctx.relayUrl}
-                forumId={props.ctx.forumId}
-                slug={props.post.board}
-                threadNum={props.threadNum}
-                refContext={context()}
-                offset={text().body.start}
-                searchMatches={props.searchMatches}
-                activeMatch={props.activeMatch}
-              />
-            )}
+        <div classList={{ 'min-[900px]:flex min-[900px]:items-start min-[900px]:gap-3': besideText() }}>
+          <Show when={props.post.media.length > 0}>
+            <PostMedia post={props.post} text={text().media} renderText={renderText} onOpen={openMedia} besideText={besideText()} />
           </Show>
-          <Show when={text().aiLabel.value}>
-            <div class={aiBlockVariants()}>
-              <span class={'text-quote font-semibold'}>{renderText(text().aiLabel)}{' '}</span>
-              <PostContent
-                parts={props.post.aiParts}
-                author={props.post.author}
-                threadId={props.post.threadId}
-                relayUrl={props.ctx.relayUrl}
-                forumId={props.ctx.forumId}
-                slug={props.post.board}
-                threadNum={props.threadNum}
-                refContext={context()}
-                offset={text().ai.start}
-                searchMatches={props.searchMatches}
-                activeMatch={props.activeMatch}
-              />
+          <div class="min-w-0">
+            <div class={postTextVariants({ state: text().expand.value && !manuallyExpanded() && !searchExpandsPost() ? 'collapsed' : 'expanded' })}>
+              <Show when={props.post.parts} fallback={
+                <span>{renderText({ value: props.post.plain, start: text().body.start })}</span>
+              }>
+                {(parts) => (
+                  <PostContent
+                    parts={parts()}
+                    author={props.post.author}
+                    threadId={props.post.threadId}
+                    relayUrl={props.ctx.relayUrl}
+                    forumId={props.ctx.forumId}
+                    slug={props.post.board}
+                    threadNum={props.threadNum}
+                    refContext={context()}
+                    offset={text().body.start}
+                    searchMatches={props.searchMatches}
+                    activeMatch={props.activeMatch}
+                  />
+                )}
+              </Show>
+              <Show when={text().aiLabel.value}>
+                <div class={aiBlockVariants()}>
+                  <span class={'text-quote font-semibold'}>{renderText(text().aiLabel)}{' '}</span>
+                  <PostContent
+                    parts={props.post.aiParts}
+                    author={props.post.author}
+                    threadId={props.post.threadId}
+                    relayUrl={props.ctx.relayUrl}
+                    forumId={props.ctx.forumId}
+                    slug={props.post.board}
+                    threadNum={props.threadNum}
+                    refContext={context()}
+                    offset={text().ai.start}
+                    searchMatches={props.searchMatches}
+                    activeMatch={props.activeMatch}
+                  />
+                </div>
+              </Show>
             </div>
-          </Show>
-        </div>
-        <Show when={text().expand.value && !searchExpandsPost()}>
-          <div class={'mt-2 text-center'}>
-            <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-adj-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={toggleExpanded}>
-              {renderText(text().expand)}
-            </button>
+            <Show when={text().expand.value && !searchExpandsPost()}>
+              <div class={'mt-2 text-center'}>
+                <button type="button" class={'inline-flex cursor-pointer items-center justify-center rounded-adj-full border-0 bg-chip px-2.5 py-1.5 text-sm text-fg'} onClick={toggleExpanded}>
+                  {renderText(text().expand)}
+                </button>
+              </div>
+            </Show>
           </div>
-        </Show>
+        </div>
         <Show when={text().poll}>
           {(poll) => <PostPoll post={props.post} forumId={props.ctx.forumId} text={poll()} renderText={renderText} />}
         </Show>
