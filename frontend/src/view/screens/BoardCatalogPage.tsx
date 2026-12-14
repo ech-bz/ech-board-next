@@ -1,14 +1,18 @@
 import { cva } from 'class-variance-authority'
-import { createEffect, Show } from 'solid-js'
+import { createEffect, createSignal, Show } from 'solid-js'
+import { contentUrl } from '../../model/content/content'
+import type { MediaInfo } from '../../model/entities/media'
 import { useBoardInfo, useForumController, useForumQueries, useLoadingMore, usePostSource, useThreadModel } from '../bindings/forum'
 import { Button } from '../components/Button'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IncrementalList } from '../components/IncrementalList'
 import { PageHeader } from '../components/PageHeader'
 import { PostStatus } from '../components/PostStatus'
+import { RetryImage } from '../components/RetryImage'
 import { TabBar } from '../components/TabBar'
 import { observeLoadMore } from '../effects/loadMore'
 import { useI18n } from '../i18n'
+import { MusicIcon } from '../icons/MusicIcon'
 import { useMobileTabs } from '../interactions/mobileNav'
 import { useNav } from '../nav'
 import { useRoutes } from '../route'
@@ -17,6 +21,7 @@ const bodyVariants = cva('p-2.5 sm:p-4 max-[899px]:pb-[calc(var(--mobile-tab)+16
 const gridVariants = cva('grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:gap-3')
 const cardVariants = cva('min-w-0 overflow-hidden rounded-adj-md border border-separator bg-panel2 text-fg no-underline hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2')
 const imageVariants = cva('aspect-[4/3] w-full bg-bg object-contain')
+const audioVariants = cva('relative grid aspect-[4/3] w-full place-items-center bg-bg text-secondary')
 const titleVariants = cva('line-clamp-2 text-lg font-semibold leading-tight [overflow-wrap:anywhere]')
 const textVariants = cva('line-clamp-4 whitespace-pre-line text-md leading-snug [overflow-wrap:anywhere]')
 
@@ -74,12 +79,12 @@ function CatalogThread(props: { id: string; forumId: string; slug: string; onOpe
     const reason = op()?.hideRuleName
     return reason ? `${t('post.hidden')} (${reason})` : t('post.hidden')
   }
-  const image = () => {
+  const cover = () => {
     if (hidden()) return undefined
     const items = op()?.media
-    const media = items?.find((item) => item.banned || item.meta?.kind.type === 'image')
+    return items?.find((item) => item.banned || item.meta?.kind.type === 'image')
       ?? items?.find((item) => item.meta?.kind.type === 'video')
-    return media?.banned ? '/static/banned_media.png' : media?.thumbUrl
+      ?? items?.find((item) => item.meta?.kind.type === 'audio')
   }
   const text = () => {
     const post = op()
@@ -98,8 +103,8 @@ function CatalogThread(props: { id: string; forumId: string; slug: string; onOpe
             props.onOpen(thread().number)
           }}
         >
-          <Show when={image()} keyed>
-            {(url) => <img class={imageVariants()} src={url} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true }} />}
+          <Show when={cover()}>
+            {(media) => <CatalogCover media={media()} />}
           </Show>
           <div class="flex flex-col gap-1 px-2.5 py-2">
             <div class="flex flex-wrap items-center justify-center gap-1.5 text-center text-sm text-secondary">
@@ -125,6 +130,38 @@ function CatalogThread(props: { id: string; forumId: string; slug: string; onOpe
           </div>
         </a>
       )}
+    </Show>
+  )
+}
+
+function CatalogCover(props: { media: MediaInfo }) {
+  const [failedAudio, setFailedAudio] = createSignal<string>()
+  const audio = () => !props.media.banned && props.media.meta?.kind.type === 'audio'
+  const image = () => props.media.banned ? '/static/banned_media.png' : props.media.thumbUrl
+  return (
+    <Show when={audio()} fallback={
+      <Show when={image()} keyed>
+        {(url) => <img class={imageVariants()} src={url} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true }} />}
+      </Show>
+    }>
+      <div class={audioVariants()} aria-hidden="true">
+        <MusicIcon width={40} height={40} />
+        <Show when={image() !== failedAudio() && image()} keyed>
+          {(url) => (
+            <RetryImage
+              class="absolute inset-0 size-full bg-bg object-contain"
+              src={(relay) => contentUrl(relay, props.media.path, props.media.hash, 'thumbnail')}
+              relay={props.media.relay}
+              loadingPlaceholder={null}
+              stopOnNotFound
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onFinalError={() => setFailedAudio(url)}
+            />
+          )}
+        </Show>
+      </div>
     </Show>
   )
 }
