@@ -13,9 +13,6 @@ import { useComposerBridge } from '../composerBridge'
 import { observePostGrowth } from '../effects/postGrowth'
 import { useErrors } from '../errors'
 import { useI18n } from '../i18n'
-import { BroomIcon } from '../icons/BroomIcon'
-import { LockIcon } from '../icons/LockIcon'
-import { PinIcon } from '../icons/PinIcon'
 import { MediaStripMeasurements } from '../interactions/mediaStrip'
 import { createPostSwipe } from '../interactions/postSwipe'
 import { useNav } from '../nav'
@@ -30,6 +27,7 @@ import { PostContent, renderHighlightedText } from './PostContent'
 import { PostMedia } from './PostMedia'
 import { PostMenu } from './PostMenu'
 import { PostPoll } from './PostPoll'
+import { PostStatus } from './PostStatus'
 import { PostRefLink } from './preview/PostRefLink'
 import { ReactionPicker } from './ReactionPicker'
 import { RetryImage } from './RetryImage'
@@ -258,18 +256,12 @@ function PostCard(props: PostBodyProps) {
             <Show when={!props.post.hidden && props.post.relNum !== null}>
               <span data-post-ordinal="" class={'text-quote'}>{renderText(text().status)}</span>
             </Show>
-            <Show when={props.post.hidden}>
-              <span class={'text-xs font-semibold uppercase tracking-wide text-danger'}>{renderText(text().status)}</span>
-            </Show>
-            <Show when={props.post.op && props.threadBroom}>
-              <BroomIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-[#ff6600]'} />
-            </Show>
-            <Show when={props.post.op && props.threadClosed}>
-              <LockIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-danger'} />
-            </Show>
-            <Show when={props.pinned}>
-              <PinIcon width={16} height={16} class={'inline-flex size-4 flex-none align-middle text-success'} />
-            </Show>
+            <PostStatus
+              deleted={props.post.hidden && renderText(text().status)}
+              broom={props.post.op && props.threadBroom}
+              closed={props.post.op && props.threadClosed}
+              pinned={props.pinned}
+            />
           </Show>
         </div>
         <Show when={props.menu !== false}>

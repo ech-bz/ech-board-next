@@ -5,6 +5,7 @@ import { Button } from '../components/Button'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IncrementalList } from '../components/IncrementalList'
 import { PageHeader } from '../components/PageHeader'
+import { PostStatus } from '../components/PostStatus'
 import { TabBar } from '../components/TabBar'
 import { observeLoadMore } from '../effects/loadMore'
 import { useI18n } from '../i18n'
@@ -69,12 +70,9 @@ function CatalogThread(props: { id: string; forumId: string; slug: string; onOpe
   const thread = useThreadModel(props.id)
   const op = usePostSource(() => thread()?.opId ?? '')
   const hidden = () => op()?.locallyHidden
-  const status = () => {
-    if (hidden()) {
-      const reason = op()?.locallyHidden ? op()?.hideRuleName : null
-      return reason ? `${t('post.hidden')} (${reason})` : t('post.hidden')
-    }
-    return thread()?.deleted || op()?.deleted ? t('post.deleted') : ''
+  const hiddenStatus = () => {
+    const reason = op()?.hideRuleName
+    return reason ? `${t('post.hidden')} (${reason})` : t('post.hidden')
   }
   const image = () => {
     if (hidden()) return undefined
@@ -104,9 +102,19 @@ function CatalogThread(props: { id: string; forumId: string; slug: string; onOpe
             {(url) => <img class={imageVariants()} src={url} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true }} />}
           </Show>
           <div class="flex flex-col gap-1 px-2.5 py-2">
-            <div class="text-center text-sm text-secondary">{t('thread.posts', { n: thread().postCount - thread().deletedCount })}</div>
-            <Show when={status()}>
-              {(label) => <span class="text-md text-secondary [overflow-wrap:anywhere]">{label()}</span>}
+            <div class="flex flex-wrap items-center justify-center gap-1.5 text-center text-sm text-secondary">
+              <span>{t('thread.posts', { n: thread().postCount - thread().deletedCount })}</span>
+              <Show when={!hidden()}>
+                <PostStatus
+                  deleted={(thread().deleted || op()?.deleted) && t('post.deleted')}
+                  broom={thread().opAdmin}
+                  closed={thread().closed}
+                  pinned={thread().isPinned}
+                />
+              </Show>
+            </div>
+            <Show when={hidden()}>
+              <span class="text-md text-secondary [overflow-wrap:anywhere]">{hiddenStatus()}</span>
             </Show>
             <Show when={!hidden() && thread().topic}>
               {(title) => <h3 class={titleVariants()}>{title()}</h3>}
