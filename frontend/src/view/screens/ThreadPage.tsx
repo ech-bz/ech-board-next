@@ -26,6 +26,7 @@ import { createThreadSearch } from '../interactions/threadSearch'
 import { useNav } from '../nav'
 import { PostSelectionProvider, usePostSelection } from '../postSelection/PostSelectionProvider'
 import { ThreadSelectionMenu } from '../postSelection/ThreadSelectionMenu'
+import { useThreadHtml } from '../threadHtml'
 import { threadModItems } from '../threadModItems'
 
 const emptyPostIds: readonly string[] = []
@@ -41,11 +42,12 @@ export function ThreadPage(props: { forumId: string; slug: string; threadNum: nu
   const controller = useForumController()
   const page = usePage()
   const ea = useEntityActions()
+  const openHtml = useThreadHtml()
   const canSelect = createMemo(() => canPostAction('delete', ea.roleKinds(), false))
   const threadMenu = () => {
     const current = page()
     if (!current) return []
-    const items: MenuItem[] = []
+    const items: MenuItem[] = [{ label: t('thread.downloadHtml'), onClick: () => openHtml(props.forumId, current) }]
     items.push({ label: t('mod.debug'), onClick: () => ea.openLogs('thread', { kind: 'thread', id: current.id }) })
     if (ea.canBanAny()) items.push({ label: t('mod.banTxid'), onClick: () => ea.openBanTxid(current.id) })
     items.push({ label: t('mod.bans'), onClick: () => ea.openBans(t('mod.bans'), 'thread', current.id) })

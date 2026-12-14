@@ -248,6 +248,7 @@ export const ru = {
   'thread.up': 'Вверх',
   'thread.down': 'Вниз',
   'thread.search': 'Поиск по треду',
+  'thread.downloadHtml': 'Скачать HTML',
   'thread.searchEmpty': 'Совпадений нет',
   'thread.searchPrevious': 'Предыдущее совпадение',
   'thread.searchNext': 'Следующее совпадение',

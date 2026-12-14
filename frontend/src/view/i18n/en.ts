@@ -250,6 +250,7 @@ export const en: Dict = {
   'thread.up': 'Up',
   'thread.down': 'Down',
   'thread.search': 'Find in thread',
+  'thread.downloadHtml': 'Download HTML',
   'thread.searchEmpty': 'No matches',
   'thread.searchPrevious': 'Previous match',
   'thread.searchNext': 'Next match',
