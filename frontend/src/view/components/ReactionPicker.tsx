@@ -123,35 +123,36 @@ export function ReactionPicker(props: {
               <Portal mount={mount}>
                 <div
                   ref={setPanel}
-                  class={'pointer-events-auto absolute grid w-fit max-w-picker max-h-picker grid-cols-5 overflow-y-auto rounded-adj-lg glass bg-glass2 p-2'}
+                  class={'pointer-events-auto absolute w-fit max-w-picker overflow-hidden rounded-adj-lg glass bg-glass2'}
                   style={pos() ? { top: `${pos()!.top}px`, left: `${pos()!.left}px`, 'z-index': 1100 } : { visibility: 'hidden' }}
-                  role="menu"
                 >
-                  <For each={props.reactions}>
-                    {(hash) => {
-                      const hex = toHex(hash)
-                      return (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          class={'cursor-pointer rounded-adj-md bg-transparent p-1 hover:bg-reaction'}
-                          disabled={props.busy}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            closePicker()
-                            props.onPick(hex)
-                          }}
-                        >
-                          <RetryImage
-                            src={(relay) => reactionUrl(relay, hex, props.boardId)}
-                            relay={model.relays[props.relayUrl]?.endpoint}
-                            alt=""
-                            class="size-5"
-                          />
-                        </button>
-                      )
-                    }}
-                  </For>
+                  <div class="grid max-h-picker grid-cols-5 overflow-y-auto p-2" role="menu">
+                    <For each={props.reactions}>
+                      {(hash) => {
+                        const hex = toHex(hash)
+                        return (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class={'cursor-pointer rounded-adj-md bg-transparent p-1 hover:bg-reaction'}
+                            disabled={props.busy}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              closePicker()
+                              props.onPick(hex)
+                            }}
+                          >
+                            <RetryImage
+                              src={(relay) => reactionUrl(relay, hex, props.boardId)}
+                              relay={model.relays[props.relayUrl]?.endpoint}
+                              alt=""
+                              class="size-5"
+                            />
+                          </button>
+                        )
+                      }}
+                    </For>
+                  </div>
                 </div>
               </Portal>
             )

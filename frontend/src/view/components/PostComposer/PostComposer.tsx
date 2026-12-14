@@ -29,7 +29,7 @@ const dropOverlayVariants = cva(
   'pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-adj-lg border-2 border-dashed border-accent bg-bg text-accent uppercase [letter-spacing:0.03em]',
 )
 const actionRowVariants = cva('flex items-end gap-2')
-const textareaVariants = cva('min-h-composer max-h-composer min-w-0 flex-1 resize-none overflow-y-hidden rounded-adj-3xl bg-glass2 p-3 text-lg leading-5 text-fg outline-none glass transition-[height] duration-[160ms] ease-out')
+const textareaVariants = cva('block min-h-composer max-h-composer w-full resize-none overflow-y-hidden bg-transparent p-3 text-lg leading-5 text-fg outline-none transition-[height] duration-[160ms] ease-out')
 const mirrorVariants = cva('box-border min-h-composer max-h-composer resize-none overflow-hidden p-3 text-lg leading-5')
 const hiddenInputVariants = cva('hidden')
 
@@ -335,21 +335,23 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
               <ClipIcon />
             </IconButton>
           </Show>
-          <textarea
-            ref={textarea}
-            class={textareaVariants()}
-            placeholder={isThread() ? t('postForm.commentOp') : t('postForm.comment')}
-            rows={1}
-            value={text()}
-            onScroll={keepScrollTop}
-            onInput={(e) => setText(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault()
-                if (canSend()) submit()
-              }
-            }}
-          />
+          <div class="min-w-0 flex-1 overflow-hidden rounded-adj-3xl bg-glass2 glass">
+            <textarea
+              ref={textarea}
+              class={textareaVariants()}
+              placeholder={isThread() ? t('postForm.commentOp') : t('postForm.comment')}
+              rows={1}
+              value={text()}
+              onScroll={keepScrollTop}
+              onInput={(e) => setText(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault()
+                  if (canSend()) submit()
+                }
+              }}
+            />
+          </div>
           <Show when={isEdit()}>
             <IconButton size="lg" variant="glass" title={t('mod.cancel')} onClick={store.cancelPostEdit}>
               <XIcon width={18} height={18} />

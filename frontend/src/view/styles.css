@@ -236,13 +236,6 @@ html:has(dialog[data-board-catalog][open]) {
   background: var(--color-track);
 }
 
-[data-composer] textarea::-webkit-scrollbar-track,
-[data-composer] textarea::-webkit-scrollbar-thumb {
-  border-top: 24px solid transparent;
-  border-bottom: 24px solid transparent;
-  background-clip: padding-box;
-}
-
 @media (pointer: coarse) {
   main:has([data-composer-content] textarea:focus) {
     -webkit-user-select: none;
