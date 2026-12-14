@@ -10,6 +10,7 @@ import { useNav } from '../nav'
 import { useRoutes, type Route } from '../route'
 import { scrollToPost } from '../effects/scroll'
 import { Fold } from './Fold'
+import { PostLink } from './preview/PostLink'
 import { PostRefLink } from './preview/PostRefLink'
 import { SecretSpan } from './SecretSpan'
 
@@ -39,9 +40,9 @@ function renderLinks(text: string, out: JSX.Element[], render: RenderText, offse
     if (m.index > last) out.push(render(text.slice(last, m.index), advance(offset, last)))
     const label = render(url, advance(offset, m.index))
     out.push(
-      <a href={url} {...(isExternal(url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+      <PostLink href={url} {...(isExternal(url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {label}
-      </a>,
+      </PostLink>,
     )
     if (suffix) out.push(render(suffix, advance(offset, m.index + url.length)))
     last = m.index + m[0].length
@@ -243,9 +244,9 @@ function renderPart(p: PostPartInput, opts: RenderOpts, renderNested: RenderNest
 
 function renderLink(p: Extract<PostPartInput, { Link: unknown }>, renderNested: RenderNested, offset?: number): JSX.Element {
   return (
-    <a class={'link-card inline-flex h-linkcard w-linkcard cursor-pointer items-center justify-center overflow-hidden break-words rounded-adj-sm bg-panel2 p-1.5 text-center font-semibold text-accent hover:bg-hover'} href={p.Link.url} {...(isExternal(p.Link.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+    <PostLink class={'link-card inline-flex h-linkcard w-linkcard cursor-pointer items-center justify-center overflow-hidden break-words rounded-adj-sm bg-panel2 p-1.5 text-center font-semibold text-accent hover:bg-hover'} href={p.Link.url} {...(isExternal(p.Link.url) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
       {renderNested(p.Link.children, { quote: false, start: true }, offset).nodes}
-    </a>
+    </PostLink>
   )
 }
 
