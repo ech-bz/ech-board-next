@@ -104,7 +104,7 @@ function CatalogThread(props: { id: string; forumId: string; slug: string; onOpe
             {(url) => <img class={imageVariants()} src={url} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true }} />}
           </Show>
           <div class="flex flex-col gap-1 px-2.5 py-2">
-            <div class="text-center text-sm text-secondary">{t('thread.posts', { n: thread().postCount })}</div>
+            <div class="text-center text-sm text-secondary">{t('thread.posts', { n: thread().postCount - thread().deletedCount })}</div>
             <Show when={status()}>
               {(label) => <span class="text-md text-secondary [overflow-wrap:anywhere]">{label()}</span>}
             </Show>
