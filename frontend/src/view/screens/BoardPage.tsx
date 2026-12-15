@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority'
-import { createEffect, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { visibleBoardThread } from '../../model/selectors/collections'
 import { forumKey } from '../../model/selectors/forum'
 import { useForumController, useForumModel, useLoadingMore } from '../bindings/forum'
@@ -9,6 +9,7 @@ import { DropdownMenu, type MenuItem } from '../components/Menu/DropdownMenu'
 import { PageHeader } from '../components/PageHeader'
 import { Snowfall } from '../components/Snowfall'
 import { TabBar } from '../components/TabBar'
+import { ThreadNavDown, ThreadNavUp } from '../components/ThreadNav'
 import { ThreadPreview } from '../components/ThreadPreview'
 import { observeLoadMore } from '../effects/loadMore'
 import { useEntityActions } from '../entityActions'
@@ -20,7 +21,7 @@ import { createPullToRefresh } from '../interactions/pullToRefresh'
 import { useNav } from '../nav'
 import { useRoutes, type Route } from '../route'
 
-const screenVariants = cva('board-viewport flex h-dvh min-w-0 flex-col')
+const screenVariants = cva('board-viewport relative flex h-dvh min-w-0 flex-col')
 const scrollVariants = cva('min-h-0 flex-1 overflow-y-auto overscroll-y-none [scrollbar-gutter:stable]')
 const headerIconBtnVariants = cva('px-1 py-2 hover:bg-hover')
 const boardMenuTriggerVariants = cva('px-1 py-2 hover:bg-hover')
@@ -34,6 +35,9 @@ const listVariants = cva('pl-[var(--board-list-padding-left)] pr-[var(--board-li
 })
 const sentinelVariants = cva('h-px')
 const moreVariants = cva('py-3 text-center text-md text-secondary')
+const downSlotVariants = cva('absolute inset-x-0', {
+  variants: { mobile: { true: 'bottom-[calc(var(--mobile-tab)+max(16px,env(safe-area-inset-bottom,0px)))]', false: 'bottom-3' } },
+})
 
 export function BoardPage(props: { forumId: string; slug: string; active: boolean; restoring: boolean; host?: string }) {
   const { t, showDeleted } = useI18n()
@@ -64,12 +68,37 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
   const compose = () => nav.navigate({ page: 'compose', forumId: props.forumId, slug: props.slug })
   const openThread = (number: number) => nav.navigate({ page: 'thread', forumId: props.forumId, slug: props.slug, threadNum: number })
   const [scroller, setScroller] = createSignal<HTMLDivElement>()
+  const [canScrollUp, setCanScrollUp] = createSignal(false)
+  const [canScrollDown, setCanScrollDown] = createSignal(false)
+  let content!: HTMLDivElement
+  const scrollUp = () => scroller()?.scrollTo(0, 0)
+  const scrollDown = () => {
+    const root = scroller()
+    if (root) root.scrollTo(0, root.scrollHeight)
+  }
+  createEffect(() => {
+    const root = scroller()
+    if (!props.active || !root) return
+    const update = () => {
+      setCanScrollUp(root.scrollTop > 1)
+      setCanScrollDown(root.scrollHeight - root.clientHeight - root.scrollTop > 1)
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(root)
+    observer.observe(content)
+    root.addEventListener('scroll', update, { passive: true })
+    update()
+    onCleanup(() => {
+      root.removeEventListener('scroll', update)
+      observer.disconnect()
+    })
+  })
   const canLoad = () => props.active && model.navigation.route?.page === 'board' && model.page.mode === 'board'
     && model.page.forumId === props.forumId && model.page.boardId === info()?.id
     && !model.navigation.loading && !model.navigation.refreshing
   const pull = createPullToRefresh(scroller, canLoad, () => { void store.refreshPage() })
   createEffect(on(() => props.active, (active) => {
-    if (active && !props.restoring) scroller()?.scrollTo(0, 0)
+    if (active && !props.restoring) scrollUp()
   }, { defer: true }))
   let sentinel!: HTMLDivElement
   createEffect(() => {
@@ -97,6 +126,7 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
           title={heading()}
           subtitle={props.host ?? ''}
           onBack={mobile() ? () => nav.back() : undefined}
+          below={<Show when={props.active && canScrollUp()}><ThreadNavUp onClick={scrollUp} /></Show>}
           trailing={
             <>
               <IconButton size="lg" variant="glass" class={headerIconBtnVariants()} onClick={compose}>
@@ -108,7 +138,7 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
             </>
           }
         />
-        <div class="relative">
+        <div ref={content} class="relative">
           <div
             class={listVariants({ mobile: mobile() })}
             classList={{ 'motion-safe:transition-[translate] motion-safe:duration-200 motion-safe:ease-out': !pull.pulling() }}
@@ -141,6 +171,11 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
           </Show>
         </div>
       </div>
+      <Show when={props.active && canScrollDown()}>
+        <div class={downSlotVariants({ mobile: mobile() })}>
+          <ThreadNavDown unread={0} onClick={scrollDown} />
+        </div>
+      </Show>
       <Show when={mobile()}>
         <TabBar boardsActive settingsActive={false} onGoHome={tabs.goHome} onOpenSettings={tabs.openSettings} />
       </Show>
