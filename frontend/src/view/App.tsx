@@ -194,11 +194,11 @@ function Shell() {
                   <IconSprite />
                   <TitleSync boards={boards()} />
                   <aside class={asideVariants({ collapsed: collapsed() })}>{panel()}</aside>
-                  <main ref={held.ref} class={mainVariants({ offset: collapsed() ? 'collapsed' : 'nav' })} style={{ 'min-height': !cachedThread() && (loading() || (refreshing() && !threadRoute())) ? `${held.height()}px` : '' }}>
+                  <main ref={held.ref} class={mainVariants({ offset: collapsed() ? 'collapsed' : 'nav' })} style={{ 'min-height': !cachedBoard() && !cachedThread() && (loading() || (refreshing() && !threadRoute())) ? `${held.height()}px` : '' }}>
                     <For each={boardViews()}>
                       {(key) => {
                         const [forumId, slug] = key.split('/')
-                        return <BoardPage forumId={forumId} slug={slug} active={cachedBoard() && activeBoard() === key} host={forumHost(forumId)} />
+                        return <BoardPage forumId={forumId} slug={slug} active={cachedBoard() && activeBoard() === key} restoring={historyPath() !== undefined} host={forumHost(forumId)} />
                       }}
                     </For>
                     <Show when={retainedThreadKey()} keyed>

@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority'
-import { createEffect, For, Show } from 'solid-js'
+import { createEffect, createSignal, For, on, Show } from 'solid-js'
 import { visibleBoardThread } from '../../model/selectors/collections'
 import { forumKey } from '../../model/selectors/forum'
 import { useForumController, useForumModel, useLoadingMore } from '../bindings/forum'
@@ -13,13 +13,15 @@ import { ThreadPreview } from '../components/ThreadPreview'
 import { observeLoadMore } from '../effects/loadMore'
 import { useEntityActions } from '../entityActions'
 import { useI18n } from '../i18n'
+import { RotateCwIcon } from '../icons/RotateCwIcon'
 import { SquarePenIcon } from '../icons/SquarePenIcon'
 import { useMobileTabs } from '../interactions/mobileNav'
+import { createPullToRefresh } from '../interactions/pullToRefresh'
 import { useNav } from '../nav'
 import { useRoutes, type Route } from '../route'
 
-const pageVariants = cva('flex min-h-screen min-w-0 flex-col')
-const screenVariants = cva('flex min-h-dvh flex-col')
+const screenVariants = cva('board-viewport flex h-dvh min-w-0 flex-col')
+const scrollVariants = cva('min-h-0 flex-1 overflow-y-auto overscroll-y-none [scrollbar-gutter:stable]')
 const headerIconBtnVariants = cva('px-1 py-2 hover:bg-hover')
 const boardMenuTriggerVariants = cva('px-1 py-2 hover:bg-hover')
 const listVariants = cva('pl-[var(--board-list-padding-left)] pr-[var(--board-list-padding-right)]', {
@@ -33,7 +35,7 @@ const listVariants = cva('pl-[var(--board-list-padding-left)] pr-[var(--board-li
 const sentinelVariants = cva('h-px')
 const moreVariants = cva('py-3 text-center text-md text-secondary')
 
-export function BoardPage(props: { forumId: string; slug: string; active: boolean; host?: string }) {
+export function BoardPage(props: { forumId: string; slug: string; active: boolean; restoring: boolean; host?: string }) {
   const { t, showDeleted } = useI18n()
   const mobile = useIsMobile()
   const tabs = useMobileTabs()
@@ -61,10 +63,19 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
   const { routeToPath } = useRoutes()
   const compose = () => nav.navigate({ page: 'compose', forumId: props.forumId, slug: props.slug })
   const openThread = (number: number) => nav.navigate({ page: 'thread', forumId: props.forumId, slug: props.slug, threadNum: number })
+  const [scroller, setScroller] = createSignal<HTMLDivElement>()
+  const canLoad = () => props.active && model.navigation.route?.page === 'board' && model.page.mode === 'board'
+    && model.page.forumId === props.forumId && model.page.boardId === info()?.id
+    && !model.navigation.loading && !model.navigation.refreshing
+  const pull = createPullToRefresh(scroller, canLoad, () => { void store.refreshPage() })
+  createEffect(on(() => props.active, (active) => {
+    if (active && !props.restoring) scroller()?.scrollTo(0, 0)
+  }, { defer: true }))
   let sentinel!: HTMLDivElement
   createEffect(() => {
-    if (!props.active || model.navigation.loading || model.navigation.refreshing || feed()?.next == null) return
-    observeLoadMore(sentinel, async () => { if (props.active) await store.loadMoreThreads() })
+    const root = scroller()
+    if (!root || !canLoad() || feed()?.next == null) return
+    observeLoadMore(sentinel, async () => { if (canLoad() && !pull.pulling()) await store.loadMoreThreads() }, root)
   })
   const boardMenu = () => {
     const items: MenuItem[] = []
@@ -79,39 +90,56 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
     return items
   }
   return (
-    <section class={props.active ? (mobile() ? screenVariants() : pageVariants()) : 'hidden'}>
+    <section class={screenVariants()} data-parked={props.active ? undefined : ''} inert={!props.active}>
       <Show when={props.active}><Snowfall /></Show>
-      <PageHeader
-        title={heading()}
-        subtitle={props.host ?? ''}
-        onBack={mobile() ? () => nav.back() : undefined}
-        trailing={
-          <>
-            <IconButton size="lg" variant="glass" class={headerIconBtnVariants()} onClick={compose}>
-              <SquarePenIcon width={20} height={20} />
-            </IconButton>
-            <Show when={props.active}>
-              <DropdownMenu items={boardMenu()} triggerVariant="glass" class={boardMenuTriggerVariants()} />
+      <div ref={setScroller} data-board-scroll="" class={scrollVariants()} role="region" aria-label={heading()} tabIndex={0}>
+        <PageHeader
+          title={heading()}
+          subtitle={props.host ?? ''}
+          onBack={mobile() ? () => nav.back() : undefined}
+          trailing={
+            <>
+              <IconButton size="lg" variant="glass" class={headerIconBtnVariants()} onClick={compose}>
+                <SquarePenIcon width={20} height={20} />
+              </IconButton>
+              <Show when={props.active}>
+                <DropdownMenu items={boardMenu()} triggerVariant="glass" class={boardMenuTriggerVariants()} />
+              </Show>
+            </>
+          }
+        />
+        <div class="relative">
+          <div
+            class={listVariants({ mobile: mobile() })}
+            classList={{ 'motion-safe:transition-[translate] motion-safe:duration-200 motion-safe:ease-out': !pull.pulling() }}
+            style={{ translate: pull.distance() > 0 ? `0 ${pull.distance()}px` : undefined }}
+          >
+            <For each={rows()}>
+              {(id) => (
+                <ThreadPreview
+                  id={id}
+                  ctx={ctx()}
+                  active={props.active}
+                  slug={props.slug}
+                  onOpen={openThread}
+                />
+              )}
+            </For>
+            <div ref={sentinel} class={sentinelVariants()} />
+            <Show when={props.active && loadingMore()}>
+              <div class={moreVariants()}>{t('common.loading')}</div>
             </Show>
-          </>
-        }
-      />
-      <div class={listVariants({ mobile: mobile() })}>
-        <For each={rows()}>
-          {(id) => (
-            <ThreadPreview
-              id={id}
-              ctx={ctx()}
-              active={props.active}
-              slug={props.slug}
-              onOpen={openThread}
+          </div>
+          <Show when={pull.distance() > 0}>
+            <RotateCwIcon
+              width={16}
+              height={16}
+              class="pointer-events-none absolute left-1/2 z-10 origin-center -translate-1/2 text-fg"
+              style={{ top: `${pull.distance() / 2}px`, opacity: pull.progress(), rotate: `${pull.progress() * 360}deg` }}
+              aria-hidden="true"
             />
-          )}
-        </For>
-        <div ref={sentinel} class={sentinelVariants()} />
-        <Show when={props.active && loadingMore()}>
-          <div class={moreVariants()}>{t('common.loading')}</div>
-        </Show>
+          </Show>
+        </div>
       </div>
       <Show when={mobile()}>
         <TabBar boardsActive settingsActive={false} onGoHome={tabs.goHome} onOpenSettings={tabs.openSettings} />

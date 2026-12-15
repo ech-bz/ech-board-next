@@ -120,7 +120,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
   }
   const open = (forumId: string, board: BoardInfo) => {
     if (model.navigation.route?.page === 'board' && activeBoard(forumId, board)) {
-      window.scrollTo(0, 0)
+      document.querySelector<HTMLElement>('.board-viewport:not([data-parked]) [data-board-scroll]')?.scrollTo(0, 0)
       if (!model.navigation.loading && !model.navigation.refreshing) void controller.refreshPage()
       return
     }

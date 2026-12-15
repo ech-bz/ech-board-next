@@ -277,11 +277,15 @@ main:has(> .thread-viewport:not([data-parked])) {
   height: 100%;
 }
 
-main:has(> .thread-viewport[data-parked]) {
+html:has(.board-viewport:not([data-parked])) {
+  overscroll-behavior-y: none;
+}
+
+main:has(> :is(.thread-viewport, .board-viewport)[data-parked]) {
   position: relative;
 }
 
-.thread-viewport[data-parked] {
+:is(.thread-viewport, .board-viewport)[data-parked] {
   position: absolute;
   inset: 0 0 auto;
   height: 100dvh;
