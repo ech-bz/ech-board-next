@@ -7,6 +7,7 @@ import { rolesFor } from './roles'
 export function threadFields(model: ForumState, root: string, id: string) {
   const scope = () => model.scopes[root]
   const thread = () => scope().entities.threads[id]
+  const postAt = (number: number) => scope().entities.posts[scope().postIds[numberKey(thread().board, number)]]
   const op = () => {
     const id = thread().opId
     return id ? scope().entities.posts[id] : null
@@ -23,10 +24,21 @@ export function threadFields(model: ForumState, root: string, id: string) {
       const limit = model.preferences.previewReplies
       if (limit === 0) return []
       return thread().lastPosts.flatMap((number) => {
-        const id = scope().postIds[numberKey(thread().board, number)]
-        const post = scope().entities.posts[id]
-        return post?.locallyVisible && (model.preferences.showDeleted || !post.deleted) ? [id] : []
+        const post = postAt(number)
+        return post?.locallyVisible && (model.preferences.showDeleted || !post.deleted) ? [post.id] : []
       }).slice(-limit)
+    },
+    previewOrdinals: () => {
+      const { number, postCount, deletedCount, lastPosts } = thread()
+      const ordinals = new Map([[number, 1]])
+      // The reply preview is a suffix of the thread, including deleted replies.
+      let ordinal = postCount - deletedCount
+      for (let index = lastPosts.length - 1; index >= 0; index--) {
+        const reply = postAt(lastPosts[index])
+        if (!reply) break
+        if (!reply.deleted) ordinals.set(reply.number, ordinal--)
+      }
+      return ordinals
     },
     topic: () => {
       const hash = thread().topicHash
@@ -43,8 +55,10 @@ export function threadFields(model: ForumState, root: string, id: string) {
     isPinned: () => thread().pinned || (scope().entities.boards[scope().boardIds[thread().board]]?.pinned.includes(thread().number) ?? false),
     opAdmin: () => optionalIdentityKey(thread().admin) !== null && optionalIdentityKey(thread().admin) === op()?.author,
     skipped: () => {
-      const deleted = model.preferences.showDeleted ? 0 : thread().deletedCount
-      return Math.max(0, thread().postCount - deleted - 1 - thread().replyIds.length)
+      const { postCount, deletedCount, replyIds } = thread()
+      const shownReplies = replyIds.filter((id) => scope().entities.posts[id]?.deleted === false).length
+      const opCount = Number(!op()?.deleted)
+      return Math.max(0, postCount - deletedCount - opCount - shownReplies)
     },
   }
 }

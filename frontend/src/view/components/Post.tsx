@@ -89,6 +89,7 @@ interface PostBodyProps {
   slug?: string
   threadNum?: number
   boardPage?: boolean
+  previewOrdinal?: number | null
   active?: boolean
   tooltip?: boolean
   onEdit?: (id: string) => void
@@ -141,6 +142,7 @@ function PostCard(props: PostBodyProps) {
   const manuallyExpanded = () => props.expansion?.expanded ?? localExpanded()
   const context = createMemo(() => read.postRefContext(props.ctx.forumId, props.post, postTextLocale()))
   const text = createMemo(() => props.searchText ?? read.textOfPost(props.post, postTextLocale(), manuallyExpanded()))
+  const ordinal = () => props.previewOrdinal === undefined ? props.post.relNum : props.previewOrdinal
   const renderText = (span: PostTextSpan | undefined, from = 0, to?: number) => {
     if (!span) return ''
     const value = from || to !== undefined ? span.value.slice(from, to) : span.value
@@ -260,8 +262,8 @@ function PostCard(props: PostBodyProps) {
             )}
           </Show>
           <Show when={!props.post.locallyHidden} fallback={<span class={'min-w-0 break-words font-normal text-secondary'}>{renderText(text().status)}</span>}>
-            <Show when={!props.post.hidden && props.post.relNum !== null}>
-              <span data-post-ordinal="" class={'text-quote'}>{renderText(text().status)}</span>
+            <Show when={!props.post.hidden && ordinal() !== null}>
+              <span data-post-ordinal="" class={'text-quote'}>{props.previewOrdinal ?? renderText(text().status)}</span>
             </Show>
             <PostStatus
               deleted={props.post.hidden && renderText(text().status)}

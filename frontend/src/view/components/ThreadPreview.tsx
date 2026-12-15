@@ -68,6 +68,7 @@ export function ThreadPreview(props: {
                       topic={row().topic}
                       slug={props.slug}
                       threadNum={row().number}
+                      previewOrdinal={row().previewOrdinals.get(view().number) ?? null}
                       active={props.active}
                       boardPage
                     />
@@ -121,6 +122,7 @@ function ThreadPreviewReply(props: { id: string; row: Thread; slug?: string; ctx
           threadBroom={props.row.opAdmin}
           slug={props.slug}
           threadNum={props.row.number}
+          previewOrdinal={props.row.previewOrdinals.get(entry().number) ?? null}
           active={props.active}
           boardPage
         />
