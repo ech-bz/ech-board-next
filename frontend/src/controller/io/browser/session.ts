@@ -12,3 +12,8 @@ export function loadSession(): SessionState {
 export function saveSession(state: SessionState): void {
   localStorage.setItem(MASTER, state.master)
 }
+
+export function clearSession(): void {
+  localStorage.removeItem('ech-board-keypair')
+  localStorage.removeItem(MASTER)
+}

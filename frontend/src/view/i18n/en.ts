@@ -210,6 +210,8 @@ export const en: Dict = {
   'settings.userDesc': 'Your user record in the current forum: how many posts and threads this master key has sent, and when it happened last.',
   'settings.info': 'Information',
   'settings.masterKeyTitle': 'Master key',
+  'settings.deleteMasterKey': 'Delete key',
+  'settings.confirmDeleteMasterKey': 'Delete the master key from this browser? A new key will be created after reloading. You will need a copy of the old key to restore your previous permissions.',
   'settings.userMissing': 'There is no user record in this forum yet.',
   'settings.userUnavailable': 'This relay could not provide user data.',
   'settings.user.posts': 'Posts sent',

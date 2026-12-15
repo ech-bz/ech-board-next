@@ -47,6 +47,12 @@ export function MasterKeyView() {
     }
   }
 
+  const deleteKey = () => {
+    if (!window.confirm(t('settings.confirmDeleteMasterKey'))) return
+    try { controller.deleteMasterKey() }
+    catch (error) { reportError(error) }
+  }
+
   return (
     <div>
       <div class={titleVariants()}>{t('settings.masterKeyTitle')}</div>
@@ -55,6 +61,7 @@ export function MasterKeyView() {
       <div class={rowVariants()}>
         <Button onClick={() => void copy()}>{t('settings.copy')}</Button>
         <Button onClick={() => setImporting(true)}>{t('settings.import')}</Button>
+        <Button intent="danger" onClick={deleteKey}>{t('settings.deleteMasterKey')}</Button>
       </div>
       <Show when={status()}>
         <div class={statusVariants()}>

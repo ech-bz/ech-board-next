@@ -1,7 +1,7 @@
 import type { ForumState } from '../../model/state/forum'
 import type { Commit } from '../commit'
 import { writeClipboard } from '../io/browser/clipboard'
-import { saveSession } from '../io/browser/session'
+import { clearSession, saveSession } from '../io/browser/session'
 import { Identity, randomTweak } from '../io/crypto/identity'
 import { fromHex } from '@mysten/bcs'
 import { forumKey } from '../../model/selectors/forum'
@@ -15,6 +15,10 @@ export function createIdentityCommands(model: ForumState, commit: Commit) {
       commit({ type: 'session.set', value: { ...previous, master } })
       try { saveSession(model.session) }
       catch (error) { commit({ type: 'session.set', value: previous }); throw error }
+      window.location.reload()
+    },
+    deleteMasterKey() {
+      clearSession()
       window.location.reload()
     },
     copyMasterKey() { return writeClipboard(model.session.master) },
