@@ -18,8 +18,9 @@ function bust(url: string, attempt: number): string {
 type Media = HTMLImageElement | HTMLMediaElement
 
 function nearby(element: Media): boolean {
-  const rect = element.getBoundingClientRect()
-  return rect.bottom > -window.innerHeight && rect.top < window.innerHeight * 2
+  if (element.closest('[data-parked]')) return false
+  const rect = element.getClientRects()[0]
+  return !!rect && rect.bottom > -window.innerHeight && rect.top < window.innerHeight * 2
 }
 
 function pending(media: Media): boolean {

@@ -1,4 +1,4 @@
-import { onCleanup } from 'solid-js'
+import { createEffect, on, onCleanup } from 'solid-js'
 
 export function usesNativeKeyboardViewport(): boolean {
   return document.querySelector('meta[name="viewport"][content*="interactive-widget=resizes-visual"]') !== null
@@ -7,6 +7,7 @@ export function usesNativeKeyboardViewport(): boolean {
 export function observeThreadViewport(
   scroller: HTMLElement,
   column: HTMLElement | undefined,
+  active: () => boolean,
   canAnchor: () => boolean,
   onChange: () => void,
 ) {
@@ -32,8 +33,9 @@ export function observeThreadViewport(
     screen.removeAttribute('data-visual-viewport')
   }
   const syncViewport = () => {
-    const active = document.activeElement
-    if (viewport?.scale !== 1 || !active?.matches(textInput) || !composer.contains(active)) {
+    if (!active()) return
+    const focused = document.activeElement
+    if (viewport?.scale !== 1 || !focused?.matches(textInput) || !composer.contains(focused)) {
       clearViewportLimit()
       return
     }
@@ -74,6 +76,7 @@ export function observeThreadViewport(
   }
 
   const observer = new ResizeObserver((entries) => {
+    if (!active()) return
     if (entries.some(({ target }) => target !== column)) resize()
     else {
       edge = scroller.scrollHeight - height
@@ -87,8 +90,11 @@ export function observeThreadViewport(
   scroller.addEventListener('scroll', onChange, { passive: true, signal })
   composer.addEventListener('focusout', onComposerBlur, { signal })
   viewport?.addEventListener('resize', syncViewport, { signal })
-  syncViewport()
-  resize()
+  createEffect(on(active, (visible) => {
+    if (!visible) return
+    syncViewport()
+    resize()
+  }))
 
   onCleanup(() => {
     listeners.abort()

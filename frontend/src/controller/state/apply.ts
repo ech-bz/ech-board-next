@@ -76,6 +76,7 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
       break
     case 'notification.add': write('notifications', (items) => [...items, operation.value]); break
     case 'notification.remove': write('notifications', (items) => items.filter((item) => item.id !== operation.value)); break
+    case 'thread.retain': write('retainedThread', operation.value); break
     case 'page.patch': {
       const value = operation.value
       write('page', { ...value, ...(value.forumId ? { forumId: forumKey(value.forumId) } : {}) })

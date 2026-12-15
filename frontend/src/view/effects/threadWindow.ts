@@ -15,6 +15,7 @@ export function createThreadWindow(
   measureHost: Accessor<HTMLElement | undefined>,
   measure: (host: HTMLElement, ids: readonly string[], sizes: Map<string, number>) => void,
   canPinBottom: () => boolean,
+  active: Accessor<boolean>,
 ) {
   const [layout, setLayout] = createSignal({ markerId: null as string | null, firstMarker: false })
   const [count, setCount] = createSignal(0)
@@ -44,7 +45,7 @@ export function createThreadWindow(
   }
   const rebuild = () => {
     queued = false
-    if (disposed) return
+    if (disposed || !active()) return
     const node = scroller()
     const host = measureHost()
     const list = view()?.list
@@ -86,7 +87,7 @@ export function createThreadWindow(
     schedule()
   }
 
-  createEffect(on([ids, () => ids().length, revision, markerIndex, measureHost, view], schedule))
+  createEffect(on([active, ids, () => ids().length, revision, markerIndex, measureHost, view], schedule))
   createEffect(() => {
     const host = measureHost()
     if (!host) return
@@ -112,7 +113,7 @@ export function createThreadWindow(
   }
   const observer = new ResizeObserver(entries => {
     const node = scroller()
-    if (!node) return
+    if (!active() || !node) return
     let previous: ReturnType<typeof anchor> | undefined
     const capture = () => { previous ??= anchor(node) }
     for (const entry of entries) recordHeight(entry.target, entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height, capture)

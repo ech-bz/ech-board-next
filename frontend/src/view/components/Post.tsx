@@ -5,10 +5,10 @@ import type { PostText, PostTextSpan } from '../../model/content/postText'
 import { reactionUrl } from '../../model/content/reactions'
 import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
-import { referenceKey } from '../../model/selectors/forum'
+import { forumKey, referenceKey } from '../../model/selectors/forum'
 import type { ThreadSearchMatch } from '../../model/selectors/queries'
 import { resourceKey } from '../../model/state/resources'
-import { useForumController, useForumModel, useForumQueries, usePostSource, useStaticInfo } from '../bindings/forum'
+import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
 import { useComposerBridge } from '../composerBridge'
 import { observePostGrowth } from '../effects/postGrowth'
 import { useErrors } from '../errors'
@@ -89,6 +89,7 @@ interface PostBodyProps {
   slug?: string
   threadNum?: number
   boardPage?: boolean
+  active?: boolean
   tooltip?: boolean
   onEdit?: (id: string) => void
   menu?: boolean
@@ -114,7 +115,8 @@ function PostCard(props: PostBodyProps) {
   const store = useForumController()
   const model = useForumModel()
   const read = useForumQueries()
-  const staticInfo = useStaticInfo()
+  const scope = () => model.scopes[forumKey(props.ctx.forumId)]
+  const board = () => scope()?.entities.boards[props.ctx.boardId]
   const nav = useNav()
   const { postTextLocale } = useI18n()
   const { reportError } = useErrors()
@@ -269,11 +271,11 @@ function PostCard(props: PostBodyProps) {
             />
           </Show>
         </div>
-        <Show when={props.menu !== false}>
+        <Show when={props.active !== false && props.menu !== false}>
           <PostMenu
             post={props.post}
             forumId={props.ctx.forumId}
-            threadObject={props.post.op ? (read.threadObject(props.post.threadId) ?? undefined) : undefined}
+            threadObject={props.post.op ? scope()?.entities.threads[props.post.threadId] : undefined}
             onEdit={props.onEdit}
           />
         </Show>
@@ -365,13 +367,13 @@ function PostCard(props: PostBodyProps) {
             </For>
           </div>
         </Show>
-        <Show when={!measuring && staticInfo()}>
+        <Show when={props.active !== false && !measuring && board()}>
           {(info) => (
             <ReactionPicker
               glyph={props.post.reactionGlyph}
               relayUrl={props.ctx.relayUrl}
               boardId={props.ctx.boardId}
-              reactions={info().boardReactions}
+              reactions={info().reactions}
               busy={reactBusy()}
               onPick={(hex) => void react(hex)}
             />
@@ -409,10 +411,10 @@ function PostCard(props: PostBodyProps) {
 
 export function Post(props: {
   id: string
-  forumId: string
-  threadId: string
+  ctx: PostViewCtx
   threadClosed: boolean
   threadBroom: boolean
+  active: boolean
   slug?: string
   threadNum?: number
   onEdit?: (id: string) => void
@@ -422,27 +424,23 @@ export function Post(props: {
   activeMatch?: ThreadSearchMatch
 }) {
   const read = useForumQueries()
-  const post = usePostSource(() => props.id)
   return (
-    <Show when={post()}>
+    <Show when={read.get(props.id, props.ctx.forumId)}>
       {(rec) => (
-        <Show when={read.info()}>
-          {(info) => (
-            <PostBody
-              post={rec()}
-              ctx={info()}
-              threadClosed={props.threadClosed}
-              threadBroom={props.threadBroom}
-              slug={props.slug}
-              threadNum={props.threadNum}
-              onEdit={props.onEdit}
-              expansion={props.expansion}
-              searchText={props.searchText}
-              searchMatches={props.searchMatches}
-              activeMatch={props.activeMatch}
-            />
-          )}
-        </Show>
+        <PostBody
+          post={rec()}
+          ctx={props.ctx}
+          threadClosed={props.threadClosed}
+          threadBroom={props.threadBroom}
+          active={props.active}
+          slug={props.slug}
+          threadNum={props.threadNum}
+          onEdit={props.onEdit}
+          expansion={props.expansion}
+          searchText={props.searchText}
+          searchMatches={props.searchMatches}
+          activeMatch={props.activeMatch}
+        />
       )}
     </Show>
   )

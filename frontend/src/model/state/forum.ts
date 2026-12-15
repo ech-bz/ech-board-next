@@ -29,6 +29,11 @@ export interface PendingReaction {
   base: string | null
 }
 
+export interface BoardFeed {
+  threadIds: string[]
+  next: BoardCursor | null
+}
+
 export interface ForumScope {
   root: string
   relayUrl: string
@@ -53,7 +58,8 @@ export interface ForumScope {
   permissionHead: string | null
   permissionTail: string | null
   authors: Record<string, { mine: boolean; tweak: Uint8Array }>
-  boardPages: Record<string, { threadIds: string[]; next: BoardCursor | null }>
+  boardPages: Record<string, BoardFeed>
+  boardViews: Record<string, BoardFeed>
   loadedThreads: Record<string, boolean>
   myReactions: Record<string, ReactionSelection>
   myVotes: Partial<Record<string, readonly string[]>>
@@ -89,6 +95,7 @@ export interface ForumState {
   references: Record<string, PostReferences>
   outgoing: Record<string, string[]>
   previews: Record<number, PostPreview>
+  retainedThread: { forumId: string; threadId: string; slug: string; number: number } | null
   page: {
     revision: number
     forumId: string | null
@@ -120,6 +127,7 @@ export function initialForumState(): ForumState {
     references: {},
     outgoing: {},
     previews: {},
+    retainedThread: null,
     page: { revision: 0, forumId: null, boardId: null, threadId: null, mode: null, loadingMore: false, resyncSequence: 0 },
   }
 }
@@ -145,6 +153,7 @@ export function initialForumScope(root: string, relayUrl: string): ForumScope {
     permissionHead: null,
     permissionTail: null,
     boardPages: {},
+    boardViews: {},
     loadedThreads: {},
     myReactions: {},
     myVotes: {},

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js'
+import { createEffect, createSignal, onCleanup, untrack, type Accessor } from 'solid-js'
 import { observeThreadViewport } from './threadViewport'
 
 export interface ViewportObservation {
@@ -19,6 +19,8 @@ export function createThreadScroll(
   hash: Accessor<string>,
   scroller: Accessor<HTMLElement | undefined>,
   content: Accessor<HTMLElement | undefined>,
+  active: Accessor<boolean>,
+  restoring: Accessor<boolean>,
   scrollToPost: (number: number, search: boolean) => void,
 ) {
   const [viewport, setViewport] = createSignal<ViewportObservation>({ y: 0, edge: 0, visible: false, total: 0, reloadSequence: revision() })
@@ -33,7 +35,7 @@ export function createThreadScroll(
   let previousHash = ''
   let recordScroll: ReturnType<typeof observeThreadViewport>
 
-  const canAnchor = () => !intent && document.visibilityState === 'visible'
+  const canAnchor = () => active() && !intent && document.visibilityState === 'visible'
 
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(tick)
@@ -63,7 +65,7 @@ export function createThreadScroll(
   }
   const update = () => {
     const node = scroller()
-    if (!node) return
+    if (!active() || !node) return
     const y = node.scrollTop
     const height = node.clientHeight
     recordScroll?.(y, height)
@@ -129,7 +131,7 @@ export function createThreadScroll(
   createEffect(() => {
     const node = scroller()
     const column = content()
-    recordScroll = node && observeThreadViewport(node, column, canAnchor, schedule)
+    recordScroll = node && observeThreadViewport(node, column, active, canAnchor, schedule)
   })
   window.addEventListener('wheel', yieldScroll, { passive: true })
   window.addEventListener('touchstart', yieldScroll, { passive: true })
@@ -143,6 +145,11 @@ export function createThreadScroll(
     const missed = currentRevision !== previousRevision
     previousTotal = count
     previousRevision = currentRevision
+    if (!active()) {
+      stopFollowing()
+      lastEdge = null
+      return
+    }
     if (previous === 0) {
       following = false
       lastEdge = null
@@ -159,9 +166,15 @@ export function createThreadScroll(
     } else schedule()
   })
   createEffect(() => {
+    if (!active()) {
+      previousHash = ''
+      return
+    }
     const current = hash()
+    if (previousHash === current) return
     const cleared = previousHash !== '' && !current
     previousHash = current
+    if (untrack(restoring)) return
     const number = Number.parseInt(current.replace(/^#/, ''), 10)
     if (!Number.isFinite(number)) {
       if (cleared) {

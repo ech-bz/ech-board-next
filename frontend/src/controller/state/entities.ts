@@ -90,7 +90,7 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
       for (const entity of changes.threads ?? []) {
         const id = EntityId.thread(entity.key.board, Number(entity.key.number))
         const current = scope.entities.threads[id]
-        if (!current) write('scopes', root, 'entities', 'threads', id, attach(root, () => convertThread(entity, model, root)))
+        if (!current) write('scopes', root, 'entities', 'threads', id, attach(root, () => convertThread(entity, model, root), id))
         else if (current.sequence < entity.history.length) write('scopes', root, 'entities', 'threads', id, reconcile(convertThread(entity, model, root)))
         const thread = scope.entities.threads[id]
         write('scopes', root, 'threadIds', numberKey(thread.board, thread.number), thread.id)
@@ -155,9 +155,22 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
       if (changes.feed) {
         const { boardId, threadIds, next, append } = changes.feed
         const previous = append ? scope.boardPages[boardId]?.threadIds ?? [] : []
-        write('scopes', root, 'boardPages', boardId, { threadIds: [...new Set([...previous, ...threadIds])], next })
+        const ids = [...new Set([...previous, ...threadIds])]
+        write('scopes', root, 'boardPages', boardId, { threadIds: ids, next })
+        if (model.navigation.route?.page === 'board' && model.page.forumId === root && model.page.boardId === boardId) {
+          const slug = scope.entities.boards[boardId]?.slug
+          if (slug) write('scopes', root, 'boardViews', slug, { threadIds: ids.slice(), next })
+        }
       }
-      if (changes.loadedThread) write('scopes', root, 'loadedThreads', changes.loadedThread, true)
+      if (changes.loadedThread) {
+        const id = changes.loadedThread
+        write('scopes', root, 'loadedThreads', id, true)
+        const thread = scope.entities.threads[id]
+        const retained = model.retainedThread
+        if (thread && model.page.forumId === root && model.page.threadId === id && (retained?.forumId !== root || retained.threadId !== id)) {
+          write('retainedThread', { forumId: root, threadId: id, slug: thread.board, number: thread.number })
+        }
+      }
     }
     if (changes.preview) write('previews', changes.preview.id, { ...changes.preview, dependencies: [...previewDependencies!] })
   }
@@ -178,7 +191,7 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
       write('scopes', root, 'myVotes', produce((votes) => { delete votes[id] }))
       write('scopes', root, 'pendingReactions', produce((reactions) => { delete reactions[id] }))
       write('scopes', root, 'postBans', produce((bans) => { delete bans[id] }))
-      lifecycle.releasePost(root, id)
+      lifecycle.releaseEntity(root, id)
       removePermissionDeadline(model, write, root, id)
     }
     const removed = new Set(ids)
@@ -191,17 +204,72 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
     updateReferences(root, Object.keys(scope.entities.posts), true)
     lifecycle.releaseScope(root)
     write('scopes', produce((scopes) => { delete scopes[root] }))
+    if (model.retainedThread?.forumId === root) write('retainedThread', null)
   }
   const reset = () => {
     for (const root of Object.keys(model.scopes)) {
       const scope = model.scopes[root]
       if (!scope) continue
+      const feeds = Object.values(scope.boardViews)
+      const retained = model.retainedThread?.forumId === root ? model.retainedThread.threadId : null
+      if (feeds.length || retained) {
+        const threadIds = new Set(feeds.flatMap((feed) => feed.threadIds))
+        if (retained) threadIds.add(retained)
+        const posts = new Set<string>()
+        const contents = new Set<string>()
+        const attachments = new Set<string>()
+        for (const board of Object.values(scope.entities.boards)) {
+          if (board.descriptionHash) contents.add(toHex(board.descriptionHash))
+          for (const hash of board.reactions) attachments.add(toHex(hash))
+        }
+        for (const forum of Object.values(scope.entities.forums)) {
+          if (forum.titleHash) contents.add(toHex(forum.titleHash))
+        }
+        for (const id of threadIds) {
+          const thread = scope.entities.threads[id]
+          if (!thread) continue
+          if (thread.topicHash) contents.add(toHex(thread.topicHash))
+          const postIds = id === retained ? scope.threadPosts[id]?.ids ?? []
+            : [thread.number, ...thread.lastPosts].map((number) => scope.postIds[numberKey(thread.board, number)])
+          for (const postId of postIds) {
+            const post = scope.entities.posts[postId]
+            if (!post) continue
+            posts.add(postId)
+            for (const hash of postContentKeys(post)) contents.add(hash)
+            if (post.ai) contents.add(toHex(post.ai))
+            for (const hash of post.mediaHashes) attachments.add(toHex(hash))
+            if (post.art) attachments.add(toHex(post.art))
+          }
+        }
+        remove(root, Object.keys(scope.entities.posts).filter((id) => !posts.has(id)))
+        const discarded = Object.keys(scope.entities.threads).filter((id) => !threadIds.has(id))
+        for (const id of discarded) lifecycle.releaseEntity(root, id)
+        write('scopes', root, 'entities', 'threads', produce((values) => {
+          for (const id of discarded) delete values[id]
+        }))
+        for (const key of ['threadPosts', 'contents', 'parts', 'attachments'] as const) {
+          const kept = key === 'threadPosts' ? threadIds : key === 'attachments' ? attachments : contents
+          write('scopes', root, key, produce((values) => {
+            for (const id of Object.keys(values)) if (!kept.has(id)) delete values[id]
+          }))
+        }
+        write('scopes', root, 'threadIds', produce((values) => {
+          for (const [key, id] of Object.entries(values)) if (!threadIds.has(id)) delete values[key]
+        }))
+        write('scopes', root, 'postLifetime', 'retained', produce((values) => {
+          for (const id of Object.keys(values)) if (!posts.has(id)) delete values[id]
+        }))
+        write('scopes', root, 'postLifetime', 'temporary', reconcile({}))
+        write('scopes', root, 'pendingReactions', reconcile({}))
+        write('scopes', root, 'boardPages', reconcile({}))
+        write('scopes', root, 'loadedThreads', reconcile(retained ? { [retained]: true } : {}))
+        continue
+      }
+      updateReferences(root, Object.keys(scope.entities.posts), true)
       lifecycle.releaseScope(root)
       const fresh = initialForumScope(root, scope.relayUrl)
       write('scopes', root, reconcile({ ...fresh, entities: { ...fresh.entities, forums: scope.entities.forums, boards: scope.entities.boards } }))
     }
-    write('references', reconcile({}))
-    write('outgoing', reconcile({}))
   }
   return { apply, remove, removeScope, reset }
 }

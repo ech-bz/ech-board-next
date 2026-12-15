@@ -38,6 +38,10 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
     if (retryTimer !== null || isDisposed()) return
     retryTimer = window.setTimeout(tick, retryDelay)
   }
+  const retry = () => {
+    commit({ type: 'realtime.set', value: { phase: 'disconnected', events: [] } }, { type: 'navigation.patch', value: { reconnecting: true } })
+    scheduleRetry()
+  }
   const current = (revision: number) => !isDisposed() && revision === client.revision
   const receiveEvent = (relayUrl: string, event: RealtimeEvent) => {
     if (model.realtime.phase === 'loading') {
@@ -82,10 +86,7 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
         { type: 'navigation.patch', value: { error: failure(error), loading: false, refreshing: false, reconnecting: false } },
       )
     },
-    onDrop() {
-      commit({ type: 'realtime.set', value: { phase: 'disconnected', events: [] } }, { type: 'navigation.patch', value: { reconnecting: true } })
-      scheduleRetry()
-    },
+    onDrop: retry,
     onRestored() {
       if (isDisposed()) return
       retryDelay = RETRY_MIN
@@ -96,6 +97,7 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
   return {
     client,
     receiveEvent,
+    retry,
     async begin(relay: RelayEndpoint, subscription: Subscription) {
       events = Promise.resolve()
       commit({ type: 'realtime.set', value: { phase: 'loading', events: [] } })
@@ -103,7 +105,7 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
       commit({ type: 'navigation.patch', value: { reconnecting: false } })
       return client.revision
     },
-    async finish(revision: number, snapshot: EntityUpdate, page: ForumState['page']) {
+    async finish(revision: number, snapshot: EntityUpdate, page: ForumState['page'], restored?: 'board' | 'thread') {
       const updates = [snapshot]
       const bans = []
       let position = 0
@@ -113,10 +115,11 @@ export function createRealtime(model: ForumState, commit: Commit, gateway: Forum
         bans.push(...banUpdates(model, snapshot.scope.forumId, event))
       }
       if (!current(revision) || model.realtime.phase !== 'loading') return false
-      const changes = pageSnapshot(updates, page)
+      const changes = pageSnapshot(updates, page, restored === 'board' ? snapshot.feed?.threadIds : undefined)
       const operations = prepare(changes, true)
       commit(
-        ...pageReplacement(model, page),
+        ...(restored ? [] : pageReplacement(model, page)),
+        ...(restored === 'thread' ? [{ type: 'page.patch' as const, value: { resyncSequence: page.resyncSequence } }] : []),
         ...operations,
         ...bans,
         { type: 'realtime.set', value: { phase: 'live', events: [] } },

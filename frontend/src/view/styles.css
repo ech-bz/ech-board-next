@@ -252,21 +252,21 @@ html:has(dialog[data-board-catalog][open]) {
   display: none;
 }
 
-html:has(.thread-viewport),
-body:has(.thread-viewport) {
+html:has(.thread-viewport:not([data-parked])),
+body:has(.thread-viewport:not([data-parked])) {
   height: 100%;
   overflow: hidden;
 }
 
 @media (display-mode: browser) {
-  html:has(.thread-viewport) {
+  html:has(.thread-viewport:not([data-parked])) {
     height: 100dvh;
   }
 }
 
-#root:has(.thread-viewport),
-#root > :has(.thread-viewport),
-main:has(> .thread-viewport) {
+#root:has(.thread-viewport:not([data-parked])),
+#root > :has(.thread-viewport:not([data-parked])),
+main:has(> .thread-viewport:not([data-parked])) {
   height: 100%;
   min-height: 0;
 }
@@ -275,6 +275,18 @@ main:has(> .thread-viewport) {
   grid-template-columns: minmax(0, 1fr);
   position: relative;
   height: 100%;
+}
+
+main:has(> .thread-viewport[data-parked]) {
+  position: relative;
+}
+
+.thread-viewport[data-parked] {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100dvh;
+  visibility: hidden;
+  overflow: clip;
 }
 
 .thread-viewport > [data-page-header] {
@@ -296,7 +308,7 @@ main:has(> .thread-viewport) {
   }
 
   @supports (-webkit-touch-callout: none) {
-    html:has(.thread-viewport:not([data-visual-viewport])) {
+    html:has(.thread-viewport:not([data-parked], [data-visual-viewport])) {
       min-height: 100lvh;
     }
 

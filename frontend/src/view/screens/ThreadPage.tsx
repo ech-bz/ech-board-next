@@ -1,4 +1,3 @@
-import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
 import { createEffect, createMemo, createSignal, mapArray, on, onCleanup, Show, type Accessor } from 'solid-js'
 import { createStore } from 'solid-js/store'
@@ -37,13 +36,19 @@ const markerVariants = cva('mb-3 w-full border-t-2 border-dashed border-accent',
   variants: { first: { true: 'mt-3', false: 'mt-1' } },
 })
 
-export function ThreadPage(props: { forumId: string; slug: string; threadNum: number }) {
+type ThreadPageProps = { forumId: string; slug: string; threadId: string; threadNum: number; active: boolean; hash: string; restoring: boolean }
+
+export function ThreadPage(props: ThreadPageProps) {
   const { t } = useI18n()
   const controller = useForumController()
+  const model = useForumModel()
   const page = usePage()
   const ea = useEntityActions()
   const openHtml = useThreadHtml()
-  const canSelect = createMemo(() => canPostAction('delete', ea.roleKinds(), false))
+  const canSelect = createMemo<boolean>((previous) => {
+    if (!props.active || model.page.forumId !== props.forumId || model.page.threadId !== props.threadId) return previous
+    return canPostAction('delete', ea.roleKinds(), false)
+  }, false)
   const threadMenu = () => {
     const current = page()
     if (!current) return []
@@ -58,9 +63,7 @@ export function ThreadPage(props: { forumId: string; slug: string; threadNum: nu
   return (
     <PostSelectionProvider canSelect={canSelect()}>
       <ThreadBody
-        forumId={props.forumId}
-        slug={props.slug}
-        threadNum={props.threadNum}
+        {...props}
         threadMenu={threadMenu}
         onEdit={controller.beginPostEdit}
       />
@@ -68,10 +71,7 @@ export function ThreadPage(props: { forumId: string; slug: string; threadNum: nu
   )
 }
 
-function ThreadBody(props: {
-  forumId: string
-  slug: string
-  threadNum: number
+function ThreadBody(props: ThreadPageProps & {
   threadMenu: () => ReturnType<typeof threadModItems>
   onEdit: (id: string) => void
 }) {
@@ -79,16 +79,19 @@ function ThreadBody(props: {
   const model = useForumModel()
   const read = useForumQueries()
   const nav = useNav()
-  const page = usePage()
+  const scope = () => model.scopes[props.forumId]
+  const page = () => scope()?.entities.threads[props.threadId]
+  const connected = () => props.active && model.page.forumId === props.forumId && model.page.threadId === props.threadId
+  const postOf = (id: string) => read.get(id, props.forumId)
   const showAudio = () => {
     const audio = model.audio
-    return !!audio && audio.forumId === model.page.forumId && audio.threadId === page()?.id
+    return props.active && !!audio && audio.forumId === props.forumId && audio.threadId === props.threadId
   }
-  const location = useLocation()
-  const posts = () => page() && read.info() ? read.postsOf(showDeleted()) : emptyPostIds
-  const list = read.threadPosts
-  const heading = () => read.threadTitle() || `#${props.threadNum}`
-  const sub = () => (read.threadTitle() ? `/${props.slug}/ - ${t('ui.threadLabel', { n: props.threadNum })}` : `/${props.slug}/`)
+  const list = () => scope()?.threadPosts[props.threadId]
+  const posts = () => (showDeleted() ? list()?.readyIds : page()?.deleted ? undefined : list()?.visibleIds) ?? emptyPostIds
+  const heading = () => page()?.title || `#${props.threadNum}`
+  const sub = () => (page()?.title ? `/${props.slug}/ - ${t('ui.threadLabel', { n: props.threadNum })}` : `/${props.slug}/`)
+  const ctx = () => ({ relayUrl: scope()?.relayUrl ?? '', forumId: props.forumId, boardId: scope()?.boardIds[props.slug] ?? '' })
   const back = () => nav.back()
   const [virtualList, setVirtualList] = createSignal<ThreadPostListHandle>()
   const scroller = () => virtualList()?.dom.viewport
@@ -97,7 +100,7 @@ function ThreadBody(props: {
   const selection = usePostSelection()
   const [expanded, setExpanded] = createStore<Record<string, true | undefined>>({})
   const scroll = createThreadScroll(
-    () => postWindow.count(), read.resyncSeq, () => location.hash, scroller, postColumn,
+    () => postWindow.count(), read.resyncSeq, () => props.hash, scroller, postColumn, () => props.active, () => props.restoring,
     (number, search) => {
       const id = read.postId(props.slug, number, props.forumId)
       if (!id || search && scrollToThreadMatch(scroller(), number, postWindow.measureRow)) return
@@ -105,7 +108,7 @@ function ThreadBody(props: {
       if (search) scrollToThreadMatch(scroller(), number, postWindow.measureRow)
     },
   )
-  const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport, (readCount) => postWindow.lastReadPost(readCount))
+  const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport, (readCount) => postWindow.lastReadPost(readCount), connected)
   const mediaSizes = new WeakMap<PostModel, StripSize>()
   const postWindow = createThreadWindow(
     posts,
@@ -115,26 +118,27 @@ function ThreadBody(props: {
     postColumn,
     measureHost,
     createThreadPostMeasurer({
-      getPost: read.get, locale: postTextLocale, renderPost, mediaSizes,
+      getPost: postOf, locale: postTextLocale, renderPost, mediaSizes,
       context: (post, locale) => read.postRefContext(props.forumId, post, locale),
       canUseTemplates: () => !search.open(),
     }),
     scroll.canAnchor,
+    connected,
   )
   const marker = createMemo(() => postWindow.layout().markerId)
   const search = createThreadSearch((id) => {
-    const post = read.get(id)
+    const post = postOf(id)
     if (post) scroll.post(post.number, true)
-  }, scroller, (id) => !!expanded[id])
+  }, scroller, (id) => !!expanded[id], connected)
 
   function renderPost(id: Accessor<string>) {
     return (
       <Post
         id={id()}
-        forumId={props.forumId}
-        threadId={page()!.id}
-        threadClosed={page()!.closed}
-        threadBroom={page()!.opAdmin}
+        ctx={ctx()}
+        threadClosed={page()?.closed ?? false}
+        threadBroom={page()?.opAdmin ?? false}
+        active={props.active}
         slug={props.slug}
         threadNum={props.threadNum}
         onEdit={props.onEdit}
@@ -150,17 +154,19 @@ function ThreadBody(props: {
   }
 
   createEffect(mapArray(posts, id => {
-    const post = () => read.get(id)
-    createEffect(on(() => {
-      const current = post()
+    const layout = createMemo<readonly unknown[]>((previous) => {
+      if (!connected()) return previous
+      const current = postOf(id)
       if (current) return [current.sequence, current.refsRevision, current.relNum, current.role, current.name,
         current.locallyVisible, current.locallyHidden, current.parts, current.media, current.reactions, current.aiText, current.pollTitle,
         current.pollChoices, current.voteStatus, expanded[id]]
-    }, () => postWindow.invalidate(id), { defer: true }))
+      return previous
+    }, [], { equals: (a, b) => a.length === b.length && a.every((value, index) => Object.is(value, b[index])) })
+    createEffect(on(layout, () => postWindow.invalidate(id), { defer: true }))
   }))
   const invalidateLayout = () => postWindow.invalidate()
   createEffect(on(() => [model.preferences.lang, model.preferences.expandFolds, model.preferences.postOutline,
-    model.preferences.appearance, selection?.canSelect(), read.resyncSeq()], invalidateLayout, { defer: true }))
+    model.preferences.appearance, selection?.canSelect()], invalidateLayout, { defer: true }))
   document.fonts.addEventListener('loadingdone', invalidateLayout)
   const mediaBreakpoint = window.matchMedia('(min-width: 900px)')
   mediaBreakpoint.addEventListener('change', invalidateLayout)
@@ -175,14 +181,14 @@ function ThreadBody(props: {
   })
 
   return (
-    <section class={screenVariants()}>
-      <Snowfall />
+    <section class={screenVariants()} data-parked={props.active ? undefined : ''} inert={!props.active}>
+      <Show when={props.active}><Snowfall /></Show>
       <PageHeader
         title={heading()}
         subtitle={sub()}
         onBack={back}
         trailing={
-          <Show when={page()}>
+          <Show when={connected() && page()}>
             <ThreadSelectionMenu
               items={[{ label: t('thread.search'), onClick: search.show }, ...props.threadMenu()]}
               variant="glass"
@@ -214,6 +220,7 @@ function ThreadBody(props: {
       />
       <ThreadMediaSizes.Provider value={mediaSizes}>
         <ThreadPostList
+          active={connected()}
           observe={postWindow.observe}
           label={heading}
           ready={setVirtualList}
@@ -237,6 +244,7 @@ function ThreadBody(props: {
       </ThreadMediaSizes.Provider>
       <PostComposer
         mode="reply"
+        active={props.active}
         slug={props.slug}
         nav={
           <Show when={!scroll.atEnd()}>

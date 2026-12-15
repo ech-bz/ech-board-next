@@ -5,7 +5,7 @@ import type { Commit } from './commit'
 import { postValue, threadValue, userValue } from './convert/versions'
 import { readMyVotes } from './ingestion/myVotes'
 import { ForumApi } from './io/ech/forumApi'
-import type { BanMapValue, BoardEntity, ForumEntity, PostEntity, PostPageEntity, ThreadEntity, ThreadPreviewEntity, Tx } from './io/ech/protocol/entities'
+import type { BanMapValue, BoardEntity, ForumEntity, PostEntity, PostPageEntity, ThreadEntity, ThreadMetaEntity, ThreadPreviewEntity, Tx } from './io/ech/protocol/entities'
 import { EntityId } from './io/ech/protocol/entityId'
 import type { Media, Resources } from './io/ech/protocol/transactions'
 import * as relay from './io/ech/relay'
@@ -163,6 +163,40 @@ export function createForumGateway(model: ForumState, commit: Commit) {
     }
   }
 
+  async function readBoardPreviews(relayUrl: string, slug: string, ids: readonly string[], next: BoardCursor | null): Promise<BoardViewData> {
+    const { api, data, context } = await metadata(relayUrl, slug)
+    const threads: ThreadPreviewEntity[] = []
+    const threadPages: Resources<ThreadMetaEntity>[] = []
+    const postPages: Resources<PostPageEntity>[] = []
+    const batchSize = 20
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      const batch = await api.threadMetadata(ids.slice(offset, offset + batchSize))
+      const numbers = batch.map(({ view: { thread } }) => [thread.key.number, ...threadValue(thread).last_posts])
+      const posts = await api.posts(numbers.flat().map((number) => EntityId.post(slug, Number(number))))
+      threadPages.push(...batch)
+      postPages.push(...posts)
+      let index = 0
+      for (const [position, { view }] of batch.entries()) {
+        const entries = numbers[position].map((number) => [number, posts[index++].view.post] as const)
+        threads.push({ thread: view.thread, posts: new Map(entries) })
+      }
+    }
+    const content = resources([...threadPages, ...postPages])
+    return {
+      ...context,
+      board: data.board!.view,
+      boardId: EntityId.board(slug),
+      threads,
+      myReactions: new Map(postPages.flatMap((page) => [...page.view.my_reactions])),
+      myVotes: await readMyVotes(api, postPages.map((page) => page.view.post)),
+      bans: mergeBans(postPages.map((page) => toBans(page.view.bans))),
+      next,
+      contentMap: new Map([...context.contentMap, ...content.contentMap]),
+      mediaMeta: new Map([...context.mediaMeta, ...content.mediaMeta]),
+      transactions: new Map([...context.transactions, ...content.transactions]),
+    }
+  }
+
   async function readForum(relayUrl: string): Promise<ForumViewData> {
     return (await metadata(relayUrl)).context
   }
@@ -209,7 +243,7 @@ export function createForumGateway(model: ForumState, commit: Commit) {
     }
   }
 
-  return { connect, readThread, readBoard, readForum, readPost, readUser }
+  return { connect, readThread, readBoard, readBoardPreviews, readForum, readPost, readUser }
 }
 
 export type ForumGateway = ReturnType<typeof createForumGateway>

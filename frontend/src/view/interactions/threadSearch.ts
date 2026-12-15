@@ -4,7 +4,7 @@ import { useForumModel, useForumQueries } from '../bindings/forum'
 import { firstVisibleThreadPost, threadSearchOffsetsAbove } from '../effects/scroll'
 import { useI18n } from '../i18n'
 
-export function createThreadSearch(jump: (postId: string) => void, scroller: Accessor<HTMLElement | undefined>, expanded: (id: string) => boolean) {
+export function createThreadSearch(jump: (postId: string) => void, scroller: Accessor<HTMLElement | undefined>, expanded: (id: string) => boolean, active: Accessor<boolean>) {
   const read = useForumQueries()
   const model = useForumModel()
   const { postTextLocale } = useI18n()
@@ -84,7 +84,7 @@ export function createThreadSearch(jump: (postId: string) => void, scroller: Acc
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.altKey) return
+    if (!active() || event.defaultPrevented || event.isComposing || event.altKey) return
     const key = event.key.toLowerCase()
     const find = (event.ctrlKey || event.metaKey) && !event.shiftKey
       && (key === 'f' || event.code === 'KeyF' && !/^[a-z]$/.test(key))
@@ -102,7 +102,7 @@ export function createThreadSearch(jump: (postId: string) => void, scroller: Acc
   }
   window.addEventListener('keydown', onKey, true)
   onCleanup(() => window.removeEventListener('keydown', onKey, true))
-  createEffect(on(read.threadId, () => close(false), { defer: true }))
+  createEffect(on(active, (enabled) => { if (!enabled) close(false) }, { defer: true }))
 
   return {
     open, query, index, match, change, step, show, close,

@@ -45,7 +45,7 @@ export function createController() {
       write({ type: 'navigation.patch', value: { loading: false, error: failure(error), ready: true } })
     })
     const realtime = createRealtime(model, write, gateway, receive, prepare, isDisposed, () => {
-      void navigation.refreshPage()
+      void navigation.refreshPage(true)
     })
     const navigation = createNavigation(model, write, gateway, receive, ready, realtime, isDisposed, notify)
     void ready.then(() => navigation.loadForums())

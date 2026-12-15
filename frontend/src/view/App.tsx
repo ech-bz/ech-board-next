@@ -1,8 +1,9 @@
-import { Router, Route as RouterRoute, useLocation } from '@solidjs/router'
+import { Router, Route as RouterRoute, useIsRouting, useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createEffect, createMemo, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import type { ForumRuntime } from '../controller/createController'
 import { forumKey } from '../model/selectors/forum'
+import { findForum } from '../model/selectors/navigation'
 import { ForumProvider, useForumController, useForumModel, useForumQueries } from './bindings/forum'
 import { GalleryProvider } from './components/Gallery/GalleryProvider'
 import { useIsMobile } from './components/Gallery/useIsMobile'
@@ -19,7 +20,7 @@ import { I18nProvider, useI18n } from './i18n'
 import { IconSprite } from './icons/IconSprite'
 import { ModalsProvider } from './modals'
 import { NavProvider, useNav } from './nav'
-import { parseRoute } from './route'
+import { parseRoute, type Route } from './route'
 import { BoardCatalogPage } from './screens/BoardCatalogPage'
 import { BoardPage } from './screens/BoardPage'
 import { BoardsScreen } from './screens/BoardsScreen'
@@ -54,6 +55,7 @@ function Shell() {
   const read = useForumQueries()
   const model = useForumModel()
   const location = useLocation()
+  const routing = useIsRouting()
   const nav = useNav()
   const { t } = useI18n()
   const mobile = useIsMobile()
@@ -65,12 +67,44 @@ function Shell() {
   const error = () => model.navigation.error
   const reconnecting = () => model.navigation.reconnecting
   const refreshing = () => model.navigation.refreshing
+  const routerPath = () => location.pathname + location.hash
+  // Keep the outgoing page scrollable until the router has written the history entry.
+  const committedPath = createMemo<string>((previous) => routing() ? previous : routerPath(), routerPath())
+  const [historyPath, setHistoryPath] = createSignal<string>()
+  let restoredPath: string | undefined
+  const retainedThreadKey = createMemo(() => {
+    const thread = model.retainedThread
+    return thread ? `${thread.forumId}/${thread.threadId}` : null
+  })
+  const matchesRetainedThread = (route: Route | null) => {
+    const retained = model.retainedThread
+    if (route?.page !== 'thread' || !retained || retained.slug !== route.slug || retained.number !== route.threadNum) return false
+    const forum = findForum(model, route.forumId)
+    return !!forum && retained.forumId === forumKey(forum.forumId)
+  }
+  const onHistory = () => {
+    const target = window.location.pathname + window.location.hash
+    const route = parseRoute(target, model.navigation.defaultForumId)
+    const cached = route.page === 'board' ? model.scopes[forumKey(route.forumId)]?.boardViews[route.slug]
+      : matchesRetainedThread(route)
+    if (!cached) return
+    // Reveal the cached list before the browser restores the history entry's scroll position.
+    restoredPath = target
+    setHistoryPath(target)
+  }
+  window.addEventListener('popstate', onHistory, true)
+  onCleanup(() => window.removeEventListener('popstate', onHistory, true))
+  createEffect(on(committedPath, () => setHistoryPath(undefined), { defer: true }))
+  const path = createMemo(() => historyPath() ?? committedPath())
+  const route = createMemo(() => parseRoute(path(), model.navigation.defaultForumId))
 
   createEffect(() => {
     if (!model.navigation.ready) return
-    const current = parseRoute(location.pathname + location.hash, model.navigation.defaultForumId)
-    void store.navigate(current).then((redirect) => { if (redirect) nav.navigate(redirect) })
-    if (current.page === 'boards' && location.pathname !== '/' && model.navigation.defaultForumId !== null) nav.home()
+    const current = route()
+    const fromHistory = restoredPath === path()
+    restoredPath = undefined
+    void store.navigate(current, { restoreHistory: fromHistory }).then((redirect) => { if (redirect) nav.navigate(redirect) })
+    if (current.page === 'boards' && path() !== '/' && model.navigation.defaultForumId !== null) nav.home()
   })
   createEffect(() => {
     for (const item of model.notifications) {
@@ -79,15 +113,28 @@ function Shell() {
     }
   })
 
-  const route = () => parseRoute(location.pathname + location.hash, model.navigation.defaultForumId)
   const threadRoute = createMemo(() => {
     const current = route()
     return current.page === 'thread' ? current : null
   })
+  const cachedThread = () => matchesRetainedThread(threadRoute()) && (!error() || !matchesRetainedThread(model.navigation.route))
   const boardRoute = createMemo(() => {
     const current = route()
     return current.page === 'board' ? current : null
   })
+  const boardViews = createMemo(() => Object.values(model.scopes).flatMap((scope) => (
+    Object.keys(scope.boardViews).map((slug) => `${scope.root}/${slug}`)
+  )))
+  const activeBoard = createMemo(() => {
+    const board = boardRoute()
+    return board ? `${forumKey(board.forumId)}/${board.slug}` : null
+  })
+  const cachedBoard = () => {
+    const active = activeBoard()
+    const failed = model.navigation.route
+    if (error() && failed?.page === 'board' && active === `${forumKey(failed.forumId)}/${failed.slug}`) return false
+    return active !== null && boardViews().includes(active)
+  }
   const catalogRoute = createMemo(() => {
     const current = route()
     return current.page === 'catalog' ? current : null
@@ -147,25 +194,31 @@ function Shell() {
                   <IconSprite />
                   <TitleSync boards={boards()} />
                   <aside class={asideVariants({ collapsed: collapsed() })}>{panel()}</aside>
-                  <main ref={held.ref} class={mainVariants({ offset: collapsed() ? 'collapsed' : 'nav' })} style={{ 'min-height': loading() || (refreshing() && !threadRoute()) ? `${held.height()}px` : '' }}>
-                    <Show
-                      when={!loading()}
-                      fallback={<StateScreen error={error()} />}
-                    >
-                      <Show when={!error()} fallback={<StateScreen error={error()} />}>
-                        <Show when={threadRoute()}>
-                          {(r) => <ThreadPage forumId={r().forumId ?? ''} slug={r().slug} threadNum={r().threadNum} />}
-                        </Show>
-                        <Show when={boardRoute()}>
-                          {(r) => (
-                            <BoardPage
-                              forumId={r().forumId ?? ''}
-                              slug={r().slug}
-                              heading={boardHeading()}
-                              host={forumHost(r().forumId)}
-                            />
-                          )}
-                        </Show>
+                  <main ref={held.ref} class={mainVariants({ offset: collapsed() ? 'collapsed' : 'nav' })} style={{ 'min-height': !cachedThread() && (loading() || (refreshing() && !threadRoute())) ? `${held.height()}px` : '' }}>
+                    <For each={boardViews()}>
+                      {(key) => {
+                        const [forumId, slug] = key.split('/')
+                        return <BoardPage forumId={forumId} slug={slug} active={cachedBoard() && activeBoard() === key} host={forumHost(forumId)} />
+                      }}
+                    </For>
+                    <Show when={retainedThreadKey()} keyed>
+                      {(_key) => {
+                        const thread = model.retainedThread!
+                        return (
+                          <ThreadPage
+                            forumId={thread.forumId}
+                            slug={thread.slug}
+                            threadId={thread.threadId}
+                            threadNum={thread.number}
+                            active={cachedThread()}
+                            hash={path().match(/#.*$/)?.[0] ?? ''}
+                            restoring={historyPath() !== undefined}
+                          />
+                        )
+                      }}
+                    </Show>
+                    <Show when={!cachedBoard() && !cachedThread()}>
+                      <Show when={!loading() && !error()} fallback={<StateScreen error={error()} />}>
                         <Show when={catalogRoute()}>
                           {(r) => <BoardCatalogPage forumId={r().forumId} slug={r().slug} heading={boardHeading()} />}
                         </Show>

@@ -14,6 +14,7 @@ export interface ThreadPostListHandle {
 export function ThreadPostList(props: {
   column: HTMLElement
   label: () => string
+  active: boolean
   ready: (handle: ThreadPostListHandle) => void
   observe: (element: HTMLElement) => void
   children: (id: string) => JSX.Element
@@ -56,6 +57,7 @@ export function ThreadPostList(props: {
       },
       hooks: {
         onCommit() {
+          if (!props.active) return
           for (const [id, card] of mounted) {
             if (column.contains(card.row)) continue
             card.dispose()

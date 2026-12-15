@@ -1,11 +1,12 @@
 import { cva } from 'class-variance-authority'
-import { Show } from 'solid-js'
+import { For, Show } from 'solid-js'
 import type { Thread } from '../../model/entities/thread'
-import { useForumController, useForumQueries, usePostModel, usePostSource, useThreadModel } from '../bindings/forum'
+import { forumKey } from '../../model/selectors/forum'
+import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
 import { useI18n } from '../i18n'
 import { useRoutes } from '../route'
 import { Button } from './Button'
-import { PostBody } from './Post'
+import { PostBody, type PostViewCtx } from './Post'
 
 const sectionVariants = cva('pr-3.5')
 const separatorVariants = cva('my-3 -ml-[var(--board-list-padding-left)] -mr-[var(--board-list-padding-right)] h-px bg-separator bg-clip-content px-2')
@@ -17,25 +18,18 @@ const spacerVariants = cva('flex-1')
 
 export function ThreadPreview(props: {
   id: string
-  forumId: string
+  ctx: PostViewCtx
+  active: boolean
   slug?: string
   onOpen: (number: number) => void
 }) {
   const { threadPath } = useRoutes()
   const { t, hideThreadsCompletely } = useI18n()
   const store = useForumController()
+  const model = useForumModel()
   const read = useForumQueries()
-  const post = useThreadModel(props.id)
-  const op = usePostSource(() => post()?.opId ?? '')
-  const ctx = () =>
-    read.info()
-      ? { relayUrl: read.info()!.relayUrl, forumId: read.info()!.forumId, boardId: read.info()!.boardId }
-      : null
-  const opView = () => {
-    const post = op()
-    const context = ctx()
-    return post && context ? { post: post, ctx: context } : null
-  }
+  const post = () => model.scopes[forumKey(props.ctx.forumId)]?.entities.threads[props.id]
+  const op = () => read.get(post()?.opId ?? '', props.ctx.forumId)
   const hide = () => {
     store.setThreadHidden(props.id, true)
   }
@@ -63,17 +57,18 @@ export function ThreadPreview(props: {
           >
             <section class={sectionVariants()} data-post-column="">
               <div class={postsColumnVariants()}>
-                <Show when={opView()}>
+                <Show when={op()}>
                   {(view) => (
                     <PostBody
-                      post={view().post}
-                      ctx={view().ctx}
+                      post={view()}
+                      ctx={props.ctx}
                       threadClosed={row().closed}
                       threadBroom={row().opAdmin}
                       pinned={row().isPinned}
                       topic={row().topic}
                       slug={props.slug}
                       threadNum={row().number}
+                      active={props.active}
                       boardPage
                     />
                   )}
@@ -89,7 +84,7 @@ export function ThreadPreview(props: {
                   <Button
                     size="sm"
                     intent="accent"
-                    href={props.slug ? threadPath(props.forumId, props.slug, row().number) : undefined}
+                    href={props.slug ? threadPath(props.ctx.forumId, props.slug, row().number) : undefined}
                     onClick={(e) => {
                       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
                       e.preventDefault()
@@ -101,9 +96,9 @@ export function ThreadPreview(props: {
                 </div>
               </div>
               <div class="pl-2 has-[article]:mt-2 min-[900px]:pl-4">
-                {row().replyIds.map((id) => (
-                  <ThreadPreviewReply id={id} row={row()} slug={props.slug} />
-                ))}
+                <For each={row().replyIds}>
+                  {(id) => <ThreadPreviewReply id={id} row={row()} slug={props.slug} ctx={props.ctx} active={props.active} />}
+                </For>
               </div>
             </section>
           </Show>
@@ -114,29 +109,19 @@ export function ThreadPreview(props: {
   )
 }
 
-function ThreadPreviewReply(props: { id: string; row: Thread; slug?: string }) {
+function ThreadPreviewReply(props: { id: string; row: Thread; slug?: string; ctx: PostViewCtx; active: boolean }) {
   const read = useForumQueries()
-  const post = usePostModel(props.id)
-  const view = () => {
-    const rec = post()
-    if (!rec) return null
-    const info = read.info()
-    if (!info) return null
-    return {
-      post: rec,
-      ctx: { relayUrl: info.relayUrl, forumId: info.forumId, boardId: info.boardId },
-    }
-  }
   return (
-    <Show when={view()}>
+    <Show when={read.get(props.id, props.ctx.forumId)}>
       {(entry) => (
         <PostBody
-          post={entry().post}
-          ctx={entry().ctx}
+          post={entry()}
+          ctx={props.ctx}
           threadClosed={props.row.closed}
           threadBroom={props.row.opAdmin}
           slug={props.slug}
           threadNum={props.row.number}
+          active={props.active}
           boardPage
         />
       )}

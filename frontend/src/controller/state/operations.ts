@@ -37,6 +37,7 @@ interface OperationValues {
   'notification.add': ForumState['notifications'][number]
   'notification.remove': number
   'page.patch': Partial<ForumState['page']>
+  'thread.retain': ForumState['retainedThread']
   'preview.close': readonly number[]
   'preview.release': readonly number[]
   'permissions.expire': number

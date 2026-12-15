@@ -15,12 +15,14 @@ function latest<T extends { history: { length: bigint } }>(entities: Iterable<T>
   return [...values.values()]
 }
 
-export function pageSnapshot(updates: EntityUpdate[], page: ForumState['page']): EntityUpdate {
+export function pageSnapshot(updates: EntityUpdate[], page: ForumState['page'], boardThreadIds?: string[]): EntityUpdate {
   const initial = updates[0]
+  const saved = boardThreadIds ? new Set(boardThreadIds) : undefined
   const threads = latest(updates.flatMap((update) => update.threads ?? []), (entity) => numberKey(entity.key.board, Number(entity.key.number)))
     .filter((entity) => page.mode === 'thread'
       ? EntityId.thread(entity.key.board, Number(entity.key.number)) === page.threadId
-      : page.mode === 'board' && EntityId.board(entity.key.board) === page.boardId)
+      : page.mode === 'board' && EntityId.board(entity.key.board) === page.boardId
+        && (!saved || saved.has(EntityId.thread(entity.key.board, Number(entity.key.number)))))
   const thread = page.mode === 'thread' ? threads[0] : undefined
   const previews = new Set(threads.flatMap((entity) => [Number(entity.key.number), ...threadValue(entity).last_posts.map(Number)].map((number) => numberKey(entity.key.board, number))))
   const posts = latest(updates.flatMap((update) => update.posts ?? []), (entity) => numberKey(entity.key.board, Number(entity.key.number)))
@@ -59,7 +61,7 @@ export function pageSnapshot(updates: EntityUpdate[], page: ForumState['page']):
     contents: new Map(updates.flatMap((update) => [...update.contents ?? []])),
     attachments: new Map(updates.flatMap((update) => [...update.attachments ?? []])),
     transactions: new Map(updates.flatMap((update) => [...update.transactions ?? []])),
-    feed: initial.feed ? { ...initial.feed, threadIds: threads.map((entity) => EntityId.thread(entity.key.board, Number(entity.key.number))) } : undefined,
+    feed: initial.feed ? { ...initial.feed, threadIds: boardThreadIds ?? threads.map((entity) => EntityId.thread(entity.key.board, Number(entity.key.number))) } : undefined,
     retention: 'loaded',
   }
   const { contentHashes, attachmentHashes } = requiredResources(snapshot)

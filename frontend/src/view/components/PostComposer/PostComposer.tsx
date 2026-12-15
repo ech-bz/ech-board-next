@@ -46,7 +46,7 @@ function isAllowedMedia(type: string): boolean {
   )
 }
 
-export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; nav?: JSX.Element }) {
+export function PostComposer(props: { mode?: 'reply' | 'thread'; active?: boolean; slug?: string; nav?: JSX.Element }) {
   const { t } = useI18n()
   const { reportError } = useErrors()
   const store = useForumController()
@@ -205,13 +205,14 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; slug?: string; 
     text()
     if (!el || pos == null) return
     pendingCaret = null
+    if (props.active === false) return
     el.focus({ preventScroll: !isThread() && !usesNativeKeyboardViewport() })
     el.setSelectionRange(pos, pos)
     followEnd()
   })
 
   createEffect(() => {
-    setInsert(insertReply, token, () => !!root && root.getClientRects().length > 0)
+    setInsert(insertReply, token, () => props.active !== false && !!root && root.getClientRects().length > 0)
     onCleanup(() => setInsert(null, token))
   })
 

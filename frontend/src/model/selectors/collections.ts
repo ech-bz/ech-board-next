@@ -1,6 +1,12 @@
 import { createMemo } from 'solid-js'
-import type { ForumState } from '../state/forum'
+import type { ForumScope, ForumState } from '../state/forum'
 import { currentBoard, currentScope, numberKey, threadById } from './forum'
+
+export function visibleBoardThread(scope: ForumScope, id: string): boolean {
+  const thread = scope.entities.threads[id]
+  if (!thread || thread.deleted) return false
+  return !scope.entities.posts[scope.postIds[numberKey(thread.board, thread.number)]]?.deleted
+}
 
 export function createCollections(model: ForumState) {
   const postIds = () => {
@@ -20,11 +26,7 @@ export function createCollections(model: ForumState) {
   })
   const visibleRowIds = createMemo(() => {
     const scope = currentScope(model)
-    return rowIds().filter((id) => {
-      const thread = scope!.entities.threads[id]
-      const op = scope!.entities.posts[scope!.postIds[numberKey(thread.board, thread.number)]]
-      return !thread.deleted && !op?.deleted
-    })
+    return scope ? rowIds().filter((id) => visibleBoardThread(scope, id)) : []
   })
   const catalogRowIds = createMemo(() => {
     if (model.navigation.route?.page !== 'catalog') return []

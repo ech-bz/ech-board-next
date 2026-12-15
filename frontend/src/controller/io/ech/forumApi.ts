@@ -446,6 +446,14 @@ export class ForumApi {
     return pages
   }
 
+  threadMetadata(ids: string[]) {
+    return relay.readThreadMetadata(this.relay, this.identity, ids, this.access())
+  }
+
+  posts(ids: string[]) {
+    return relay.readPosts(this.relay, this.identity, ids, this.access())
+  }
+
   async post(id: string): Promise<Resources<PostPageEntity>> {
     const page = await relay.readPost(
       this.relay,

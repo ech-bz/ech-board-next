@@ -303,6 +303,16 @@ export function readPost(
   )
 }
 
+export async function readThreadMetadata(relay: Relay, identity: Identity, ids: string[], access: Access) {
+  const results = await query(relay, identity, ids.map((id) => ({ request: call(relay, 'thread.meta', unhex(id)), access })))
+  return results.map((bytes) => parseResources<typeof ThreadMetaSchema.$inferType>(bytes, ThreadMetaSchema))
+}
+
+export async function readPosts(relay: Relay, identity: Identity, ids: string[], access: Access) {
+  const results = await query(relay, identity, ids.map((id) => ({ request: call(relay, 'post.get', unhex(id)), access })))
+  return results.map((bytes) => parseResources<PostPageEntity>(bytes, PostPageSchema))
+}
+
 export function readUser(
   relay: Relay,
   identity: Identity,

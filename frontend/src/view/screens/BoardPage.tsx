@@ -1,6 +1,8 @@
 import { cva } from 'class-variance-authority'
 import { createEffect, For, Show } from 'solid-js'
-import { useBoardInfo, useForumController, useLoadingMore, useThreadIds } from '../bindings/forum'
+import { visibleBoardThread } from '../../model/selectors/collections'
+import { forumKey } from '../../model/selectors/forum'
+import { useForumController, useForumModel, useLoadingMore } from '../bindings/forum'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IconButton } from '../components/IconButton'
 import { DropdownMenu, type MenuItem } from '../components/Menu/DropdownMenu'
@@ -31,12 +33,27 @@ const listVariants = cva('pl-[var(--board-list-padding-left)] pr-[var(--board-li
 const sentinelVariants = cva('h-px')
 const moreVariants = cva('py-3 text-center text-md text-secondary')
 
-export function BoardPage(props: { forumId: string; slug: string; heading: string; host?: string }) {
+export function BoardPage(props: { forumId: string; slug: string; active: boolean; host?: string }) {
   const { t, showDeleted } = useI18n()
   const mobile = useIsMobile()
   const tabs = useMobileTabs()
-  const rows = useThreadIds(showDeleted)
-  const info = useBoardInfo()
+  const model = useForumModel()
+  const scope = () => model.scopes[forumKey(props.forumId)]
+  const info = () => {
+    const current = scope()
+    return current?.entities.boards[current.boardIds[props.slug]]
+  }
+  const feed = () => scope()?.boardViews[props.slug]
+  const rows = () => {
+    const current = scope()
+    const ids = current?.boardViews[props.slug]?.threadIds ?? []
+    return !current || showDeleted() ? ids : ids.filter((id) => visibleBoardThread(current, id))
+  }
+  const ctx = () => ({ relayUrl: scope()?.relayUrl ?? '', forumId: props.forumId, boardId: info()?.id ?? '' })
+  const heading = () => {
+    const description = info()?.description
+    return description ? `/${props.slug}/ - ${description}` : `/${props.slug}/`
+  }
   const loadingMore = useLoadingMore()
   const ea = useEntityActions()
   const store = useForumController()
@@ -46,9 +63,8 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
   const openThread = (number: number) => nav.navigate({ page: 'thread', forumId: props.forumId, slug: props.slug, threadNum: number })
   let sentinel!: HTMLDivElement
   createEffect(() => {
-    const board = info()
-    if (!board || board.next === null) return
-    observeLoadMore(sentinel, store.loadMoreThreads)
+    if (!props.active || model.navigation.loading || model.navigation.refreshing || feed()?.next == null) return
+    observeLoadMore(sentinel, async () => { if (props.active) await store.loadMoreThreads() })
   })
   const boardMenu = () => {
     const items: MenuItem[] = []
@@ -63,10 +79,10 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
     return items
   }
   return (
-    <section class={mobile() ? screenVariants() : pageVariants()}>
-      <Snowfall />
+    <section class={props.active ? (mobile() ? screenVariants() : pageVariants()) : 'hidden'}>
+      <Show when={props.active}><Snowfall /></Show>
       <PageHeader
-        title={props.heading}
+        title={heading()}
         subtitle={props.host ?? ''}
         onBack={mobile() ? () => nav.back() : undefined}
         trailing={
@@ -74,7 +90,9 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
             <IconButton size="lg" variant="glass" class={headerIconBtnVariants()} onClick={compose}>
               <SquarePenIcon width={20} height={20} />
             </IconButton>
-            <DropdownMenu items={boardMenu()} triggerVariant="glass" class={boardMenuTriggerVariants()} />
+            <Show when={props.active}>
+              <DropdownMenu items={boardMenu()} triggerVariant="glass" class={boardMenuTriggerVariants()} />
+            </Show>
           </>
         }
       />
@@ -83,14 +101,15 @@ export function BoardPage(props: { forumId: string; slug: string; heading: strin
           {(id) => (
             <ThreadPreview
               id={id}
-              forumId={props.forumId}
+              ctx={ctx()}
+              active={props.active}
               slug={props.slug}
               onOpen={openThread}
             />
           )}
         </For>
         <div ref={sentinel} class={sentinelVariants()} />
-        <Show when={loadingMore()}>
+        <Show when={props.active && loadingMore()}>
           <div class={moreVariants()}>{t('common.loading')}</div>
         </Show>
       </div>

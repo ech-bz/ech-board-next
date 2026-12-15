@@ -5,7 +5,6 @@ import type { Post } from '../../model/entities/post'
 import type { Thread } from '../../model/entities/thread'
 import { currentScope } from '../../model/selectors/forum'
 import type { ForumState } from '../../model/state/forum'
-import type { StaticInfo } from '../../model/state/page'
 
 const ForumContext = createContext<ForumRuntime>()
 
@@ -31,11 +30,6 @@ export function useForumQueries() {
   return runtime.read
 }
 
-export function usePostModel(id: string): Accessor<Post | undefined> {
-  const model = useForumModel()
-  return () => currentScope(model)?.entities.posts[id]
-}
-
 export function usePostSource(id: Accessor<string>): Accessor<Post | undefined> {
   const model = useForumModel()
   return () => currentScope(model)?.entities.posts[id()]
@@ -53,15 +47,6 @@ export function useBoardInfo(): Accessor<Board | null> {
 
 export function useLoadingMore(): Accessor<boolean> {
   return useForumQueries().loadingMoreThreads
-}
-
-export function useStaticInfo(): Accessor<StaticInfo | null> {
-  return useForumQueries().info
-}
-
-export function useThreadIds(showDeleted: Accessor<boolean>): Accessor<readonly string[]> {
-  const read = useForumQueries()
-  return () => read.rowIds(showDeleted())
 }
 
 export function useThreadModel(id: string): Accessor<Thread | undefined> {

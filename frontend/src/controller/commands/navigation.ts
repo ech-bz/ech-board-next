@@ -16,7 +16,8 @@ import type { Realtime } from '../synchronization/realtime'
 export function createNavigation(model: ForumState, commit: Commit, gateway: ForumGateway, receive: Receive, ready: Promise<void>, realtime: Realtime, isDisposed: () => boolean, notify: (error: unknown) => void) {
   let generation = 0
   let routeKey: string | null = null
-  const navigate = async (route: Route, background = false): Promise<Route | null> => {
+  let restoredBoard = false
+  const navigate = async (route: Route, { background = false, restoreHistory = false } = {}): Promise<Route | null> => {
     await ready
     if (isDisposed()) return null
     if ('forumId' in route) commit({ type: 'navigation.patch', value: { lastContentRoute: route } })
@@ -26,6 +27,7 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
     if ('forumId' in route && !target) {
       generation++
       routeKey = null
+      restoredBoard = false
       realtime.close()
       commit({ type: 'navigation.patch', value: { route, context: null, loading: false, refreshing: false, reconnecting: false, error: 'Forum relay is unavailable' } })
       return null
@@ -34,6 +36,7 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
     if (route.page === 'boards' || route.page === 'settings') {
       generation++
       routeKey = null
+      restoredBoard = false
       realtime.close()
       const page: ForumState['page'] = { revision: model.page.revision + 1, forumId: context?.forumId ?? null, boardId: null, threadId: null, mode: null, loadingMore: false, resyncSequence: model.page.resyncSequence }
       commit(...pageReplacement(model, page), { type: 'navigation.patch', value: { route, context, error: null, loading: false, refreshing: false, reconnecting: false } })
@@ -47,9 +50,23 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
     routeKey = key
     const request = ++generation
     realtime.close()
-    const page: ForumState['page'] = { revision: model.page.revision + 1, forumId: context.forumId, boardId: null, threadId: null, mode: null, loadingMore: false, resyncSequence: model.page.resyncSequence + Number(background) }
-    const refresh = background && model.page.forumId === context.forumId
-    commit({ type: 'navigation.patch', value: { route, context, error: null, loading: !refresh, refreshing: refresh } })
+    const saved = restoreHistory && route.page === 'board' ? model.scopes[context.forumId]?.boardViews[route.slug] : undefined
+    const threadId = route.page === 'thread' ? EntityId.thread(route.slug, route.threadNum) : null
+    const retained = model.retainedThread
+    const resumeThread = threadId !== null && retained?.forumId === context.forumId && retained.threadId === threadId
+    restoredBoard = !!saved
+    const boardId = (saved || resumeThread) && 'slug' in route ? EntityId.board(route.slug) : null
+    const page: ForumState['page'] = { revision: model.page.revision + 1, forumId: context.forumId, boardId, threadId: resumeThread ? threadId : null, mode: resumeThread ? 'thread' : boardId ? 'board' : null, loadingMore: false, resyncSequence: model.page.resyncSequence + Number(background || resumeThread) }
+    const refresh = !!saved || resumeThread || (background && model.page.forumId === context.forumId)
+    commit(
+      { type: 'navigation.patch', value: { route, context, error: null, loading: !refresh, refreshing: refresh } },
+      ...(threadId !== null && !resumeThread && retained ? [{ type: 'thread.retain' as const, value: null }] : []),
+      ...(resumeThread ? pageReplacement(model, { ...page, resyncSequence: model.page.resyncSequence }) : []),
+      ...(saved && boardId ? [
+        ...pageReplacement(model, page),
+        { type: 'entities.ingest' as const, value: { scope: context, feed: { boardId, threadIds: [...saved.threadIds], next: saved.next } } },
+      ] : []),
+    )
     try {
       const subscription = route.page === 'thread'
         ? { kind: 'thread' as const, id: EntityId.thread(route.slug, route.threadNum) }
@@ -63,21 +80,24 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
       if (route.page === 'thread') {
         const data = await gateway.readThread(context.relayUrl, route.slug, route.threadNum)
         if (isDisposed() || request !== generation) return null
-        await realtime.finish(revision, threadChanges(data), { ...page, boardId: EntityId.board(route.slug), threadId: data.threadId, mode: 'thread' })
+        await realtime.finish(revision, threadChanges(data), { ...page, boardId: EntityId.board(route.slug), threadId: data.threadId, mode: 'thread' }, resumeThread ? 'thread' : undefined)
       } else if (route.page === 'transactions') {
         const data = await gateway.readForum(context.relayUrl)
         if (isDisposed() || request !== generation) return null
         await realtime.finish(revision, forumChanges(data), { ...page, mode: 'transactions' })
       } else {
-        const data = await gateway.readBoard(context.relayUrl, route.slug)
+        const data = saved
+          ? await gateway.readBoardPreviews(context.relayUrl, route.slug, saved.threadIds, saved.next)
+          : await gateway.readBoard(context.relayUrl, route.slug)
         if (isDisposed() || request !== generation) return null
-        await realtime.finish(revision, boardChanges(data), { ...page, boardId: data.boardId, mode: 'board' })
+        await realtime.finish(revision, boardChanges(data), { ...page, boardId: data.boardId, mode: 'board' }, saved ? 'board' : undefined)
       }
     } catch (error) {
       if (request === generation && !isDisposed()) {
         routeKey = null
         if (model.realtime.phase !== 'disconnected') realtime.close()
-        commit({ type: 'navigation.patch', value: { error: failure(error), loading: false, refreshing: false } })
+        commit({ type: 'navigation.patch', value: { error: saved || resumeThread ? null : failure(error), loading: false, refreshing: false } })
+        if (saved || resumeThread) realtime.retry()
       }
     }
     return null
@@ -169,7 +189,7 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
     async loadMoreThreads() {
       const scope = currentScope(model), board = currentBoard(model)
       const feed = scope && board ? scope.boardPages[board.id] : null
-      if (!scope || !board || feed?.next == null || model.page.loadingMore) return
+      if (!scope || !board || feed?.next == null || model.page.loadingMore || model.navigation.refreshing || model.navigation.loading) return
       const request = generation
       commit({ type: 'page.patch', value: { loadingMore: true } })
       try {
@@ -180,11 +200,11 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
       } finally { if (request === generation && !isDisposed()) commit({ type: 'page.patch', value: { loadingMore: false } }) }
     },
     cancelNavigation() { generation++; realtime.close() },
-    refreshPage() {
+    refreshPage(reconnecting = false) {
       const route = model.navigation.route
       if (!route) return
       routeKey = null
-      return navigate(route, true)
+      return navigate(route, { background: true, restoreHistory: reconnecting && restoredBoard })
     },
   }
 }
