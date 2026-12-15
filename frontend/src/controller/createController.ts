@@ -45,10 +45,7 @@ export function createController() {
       write({ type: 'navigation.patch', value: { loading: false, error: failure(error), ready: true } })
     })
     const realtime = createRealtime(model, write, gateway, receive, prepare, isDisposed, () => {
-      const route = model.navigation.route
-      if (!route) return
-      navigation.invalidateRoute()
-      void navigation.navigate(route, true)
+      void navigation.refreshPage()
     })
     const navigation = createNavigation(model, write, gateway, receive, ready, realtime, isDisposed, notify)
     void ready.then(() => navigation.loadForums())
@@ -73,9 +70,8 @@ export function createController() {
       }
     }, model, write, gateway)
     const composer = createComposerCommands(model, read, write, moderation)
-    const { invalidateRoute, ...navigationCommands } = navigation
     const controller = {
-      ...navigationCommands,
+      ...navigation,
       ...posts,
       ...previews,
       ...createOverlayCommands(model, write),

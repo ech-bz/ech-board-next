@@ -180,6 +180,11 @@ export function createNavigation(model: ForumState, commit: Commit, gateway: For
       } finally { if (request === generation && !isDisposed()) commit({ type: 'page.patch', value: { loadingMore: false } }) }
     },
     cancelNavigation() { generation++; realtime.close() },
-    invalidateRoute() { routeKey = null },
+    refreshPage() {
+      const route = model.navigation.route
+      if (!route) return
+      routeKey = null
+      return navigate(route, true)
+    },
   }
 }

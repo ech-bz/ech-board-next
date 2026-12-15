@@ -119,6 +119,11 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
     if (route && 'forumId' in route && forumKey(route.forumId) === key) nav.home()
   }
   const open = (forumId: string, board: BoardInfo) => {
+    if (model.navigation.route?.page === 'board' && activeBoard(forumId, board)) {
+      window.scrollTo(0, 0)
+      if (!model.navigation.loading && !model.navigation.refreshing) void controller.refreshPage()
+      return
+    }
     nav.navigate({ page: 'board', forumId, slug: board.slug })
   }
   return (
