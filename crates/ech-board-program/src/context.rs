@@ -29,6 +29,7 @@ pub struct ServerContextLegacy {
 pub enum ServerContext {
     V1(ServerContextV1),
     V2(ServerContextV2),
+    V3(ServerContextV3),
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -46,6 +47,14 @@ pub struct ServerContextV2 {
     pub trip: Option<Tripcode>,
     pub art: Option<Hash>,
     pub ai: Option<Hash>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ServerContextV3 {
+    pub time: u64,
+    pub country: Option<u32>,
+    pub trip: Option<Tripcode>,
+    pub generation: Option<Hash>,
 }
 
 impl From<ServerContextLegacy> for ServerContextV1 {
@@ -71,6 +80,35 @@ impl Upgrade<ServerContextV2> for ServerContextV1 {
     }
 }
 
+impl Upgrade<ServerContextV3> for ServerContextV2 {
+    fn upgrade(&self) -> std::result::Result<ServerContextV3, EntityError> {
+        Ok(ServerContextV3 {
+            time: self.time,
+            country: self.country,
+            trip: self.trip.clone(),
+            generation: self.art.or(self.ai),
+        })
+    }
+}
+
+impl ServerContext {
+    pub fn decode_for_request(
+        bytes: &[u8],
+        requests: &UserRequestsV3,
+    ) -> std::result::Result<Self, EntityError> {
+        let context = Self::decode(bytes)?;
+        if (
+            context.country.is_some(),
+            context.trip.is_some(),
+            context.generation.is_some(),
+        ) != (requests.geo, requests.trip, requests.generation.is_some())
+        {
+            return Err(EntityError::InvalidArguments);
+        }
+        Ok(context)
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct UserRequestsLegacy {
     pub geo: bool,
@@ -83,6 +121,7 @@ pub struct UserRequestsLegacy {
 pub enum UserRequests {
     V1(UserRequestsV1),
     V2(UserRequestsV2),
+    V3(UserRequestsV3),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -100,6 +139,21 @@ pub struct UserRequestsV2 {
     pub postcount: bool,
     pub art: bool,
     pub ai: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GenerationRequest {
+    Art,
+    Ai,
+    Agi,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct UserRequestsV3 {
+    pub geo: bool,
+    pub trip: bool,
+    pub postcount: bool,
+    pub generation: Option<GenerationRequest>,
 }
 
 impl From<UserRequestsLegacy> for UserRequestsV1 {
@@ -125,9 +179,26 @@ impl Upgrade<UserRequestsV2> for UserRequestsV1 {
     }
 }
 
+impl Upgrade<UserRequestsV3> for UserRequestsV2 {
+    fn upgrade(&self) -> std::result::Result<UserRequestsV3, EntityError> {
+        let generation = match (self.art, self.ai) {
+            (false, false) => None,
+            (true, false) => Some(GenerationRequest::Art),
+            (false, true) => Some(GenerationRequest::Ai),
+            (true, true) => return Err(EntityError::InvalidArguments),
+        };
+        Ok(UserRequestsV3 {
+            geo: self.geo,
+            trip: self.trip,
+            postcount: self.postcount,
+            generation,
+        })
+    }
+}
+
 impl Default for UserRequests {
     fn default() -> Self {
-        Self::from(UserRequestsV2::default())
+        Self::from(UserRequestsV3::default())
     }
 }
 
@@ -144,8 +215,7 @@ pub struct Context {
     author: Author,
     time: u64,
     requests: UserRequests,
-    art: Option<Hash>,
-    ai: Option<Hash>,
+    generation: Option<Hash>,
     txid: [u8; 32],
 }
 
@@ -153,25 +223,13 @@ impl Context {
     fn new(request: &Request, txid: [u8; 32]) -> Result<Self> {
         let requests =
             UserRequests::decode(&request.tx.user.ctx).map_err(|_| ForumError::NotAuthorized)?;
-        let server =
-            ServerContext::decode(&request.tx.server.ctx).map_err(|_| ForumError::NotAuthorized)?;
-        if [
-            (requests.geo, server.country.is_some()),
-            (requests.trip, server.trip.is_some()),
-            (requests.art, server.art.is_some()),
-            (requests.ai, server.ai.is_some()),
-        ]
-        .into_iter()
-        .any(|(requested, provided)| requested != provided)
-        {
-            return Err(ForumError::NotAuthorized);
-        }
+        let server = ServerContext::decode_for_request(&request.tx.server.ctx, &requests)
+            .map_err(|_| ForumError::NotAuthorized)?;
         Ok(Self {
             author: request.tx.user.author.clone(),
             time: server.time,
             requests,
-            art: server.art,
-            ai: server.ai,
+            generation: server.generation,
             txid,
         })
     }
@@ -208,12 +266,8 @@ impl Context {
         Self::state(|state| state.context.requests)
     }
 
-    pub fn art() -> Option<Hash> {
-        Self::state(|state| state.context.art)
-    }
-
-    pub fn ai() -> Option<Hash> {
-        Self::state(|state| state.context.ai)
+    pub fn generation() -> Option<Hash> {
+        Self::state(|state| state.context.generation)
     }
 
     pub fn esid() -> Result<Esid> {

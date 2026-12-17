@@ -2,16 +2,14 @@ use std::time::Duration;
 
 use base64::Engine;
 use bytes::Bytes;
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{AiConfig, AiReasoning};
-use crate::error::DomainError;
+use crate::gateway::Gateway;
+use ech_board_server::error::DomainError;
 
 pub struct Ai {
-    http: Client,
-    url: String,
-    key: String,
+    gateway: Gateway,
     model: String,
     max_tokens: u32,
     max_context_tokens: usize,
@@ -22,6 +20,8 @@ pub struct Ai {
 #[derive(Serialize)]
 struct ResponsesRequest<'a> {
     model: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instructions: Option<&'a str>,
     input: Vec<InputMessage<'a>>,
     max_output_tokens: u32,
     store: bool,
@@ -74,21 +74,15 @@ struct ErrorMessage {
 }
 
 impl Ai {
-    pub fn new(config: &AiConfig) -> Result<Self, DomainError> {
-        let http = Client::builder()
-            .timeout(Duration::from_secs(120))
-            .build()
-            .map_err(|error| DomainError::Internal(format!("ai client: {error}")))?;
-        Ok(Self {
-            http,
-            url: config.url.clone(),
-            key: config.api_key.clone(),
+    pub fn new(config: &AiConfig, gateway: &Gateway) -> Self {
+        Self {
+            gateway: gateway.clone(),
             model: config.model.clone(),
             max_tokens: config.max_tokens,
             max_context_tokens: config.max_context_tokens,
             max_images: config.max_images,
             reasoning: config.reasoning,
-        })
+        }
     }
 
     pub fn max_images(&self) -> usize {
@@ -100,6 +94,15 @@ impl Ai {
     }
 
     pub async fn generate(&self, prompt: &str, images: &[Bytes]) -> Result<Bytes, DomainError> {
+        self.generate_with_instructions(prompt, images, None).await
+    }
+
+    pub(crate) async fn generate_with_instructions(
+        &self,
+        prompt: &str,
+        images: &[Bytes],
+        instructions: Option<&str>,
+    ) -> Result<Bytes, DomainError> {
         let mut content = Vec::with_capacity(images.len() + 1);
         content.push(InputContent::InputText { text: prompt });
         for image in images {
@@ -112,6 +115,7 @@ impl Ai {
         }
         let request = ResponsesRequest {
             model: &self.model,
+            instructions,
             input: vec![InputMessage {
                 role: "user",
                 content,
@@ -123,9 +127,9 @@ impl Ai {
             },
         };
         let response = self
-            .http
-            .post(&self.url)
-            .bearer_auth(&self.key)
+            .gateway
+            .post("responses")
+            .timeout(Duration::from_secs(120))
             .json(&request)
             .send()
             .await

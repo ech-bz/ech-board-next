@@ -7,7 +7,7 @@ use ech_db_guest::{Author, BigMap, Bind, Txid};
 
 use crate::component::bans::{BanScope, Bans};
 use crate::component::permissions::Permissions;
-use crate::context::{Context, ServerContext};
+use crate::context::{Context, GenerationRequest, ServerContext};
 use crate::entity::{transactions, Board, Forum, Page, Poll, Read, Thread, User, Write};
 use crate::error::{ForumError, Result};
 use crate::types::{Hash, Sid, EDIT_WINDOW_MS};
@@ -26,6 +26,7 @@ pub enum Post {
     V2(PostV2),
     V3(PostV3),
     V4(PostV4),
+    V5(PostV5),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -183,6 +184,73 @@ impl Upgrade<PostV4> for PostV3 {
     }
 }
 
+#[derive(Bind, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PostGeneration {
+    Art(Hash),
+    Ai(Hash),
+    Agi(Hash),
+}
+
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PostV5 {
+    pub thread: u64,
+    pub text_hash: Option<Hash>,
+    pub media_hashes: Vec<Hash>,
+    pub name_hash: Option<Hash>,
+    pub deleted: bool,
+    pub banned_media: Vec<Hash>,
+    pub edited: bool,
+    pub reactions: Vec<(Hash, u64)>,
+    pub voted: BigMap<Sid, Vec<Hash>>,
+    pub reacted: BigMap<Sid, Hash>,
+    pub mod_note_hash: Option<Hash>,
+    pub postcount: Option<u64>,
+    pub threadcount: Option<u64>,
+    pub generation: Option<PostGeneration>,
+    pub poll: Option<Poll>,
+}
+
+impl PostV5 {
+    pub fn generated_image(&self) -> Option<Hash> {
+        match self.generation {
+            Some(PostGeneration::Art(hash)) => Some(hash),
+            _ => None,
+        }
+    }
+
+    pub fn generated_text(&self) -> Option<Hash> {
+        match self.generation {
+            Some(PostGeneration::Ai(hash) | PostGeneration::Agi(hash)) => Some(hash),
+            _ => None,
+        }
+    }
+}
+
+impl Upgrade<PostV5> for PostV4 {
+    fn upgrade(&self) -> std::result::Result<PostV5, EntityError> {
+        Ok(PostV5 {
+            thread: self.thread,
+            text_hash: self.text_hash,
+            media_hashes: self.media_hashes.clone(),
+            name_hash: self.name_hash,
+            deleted: self.deleted,
+            banned_media: self.banned_media.clone(),
+            edited: self.edited,
+            reactions: self.reactions.clone(),
+            voted: self.voted.clone(),
+            reacted: self.reacted.clone(),
+            mod_note_hash: self.mod_note_hash,
+            postcount: self.postcount,
+            threadcount: self.threadcount,
+            generation: self
+                .art
+                .map(PostGeneration::Art)
+                .or_else(|| self.ai.map(PostGeneration::Ai)),
+            poll: self.poll.clone(),
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct PostPage {
     pub post: Entity<Post>,
@@ -233,11 +301,9 @@ impl Post {
         if thread.closed && permissions < Permissions::ThreadMod {
             return Err(ForumError::ThreadClosed);
         }
-        if Context::art().is_some() && !thread.allow_art {
-            return Err(ForumError::ArtForbidden);
-        }
-        if Context::ai().is_some() && !thread.allow_ai {
-            return Err(ForumError::AiForbidden);
+        let requests = Context::requests();
+        if let Some(generation) = requests.generation {
+            thread.check_generation(generation)?;
         }
         if media_hashes.len() > board.max_media as usize {
             return Err(ForumError::TooManyAttachments);
@@ -253,7 +319,6 @@ impl Post {
         if bump {
             thread.bump = post_number;
         }
-        let requests = Context::requests();
         let pow_bits = board.pow_bits.max(forum.pow_bits);
         let min_posts = if permissions < Permissions::ThreadMod {
             thread.min_posts
@@ -268,12 +333,20 @@ impl Post {
             board.key.slug.clone(),
         )?;
         let totals = user.total_counters();
+        let generation = requests
+            .generation
+            .zip(Context::generation())
+            .map(|(kind, hash)| match kind {
+                GenerationRequest::Art => PostGeneration::Art(hash),
+                GenerationRequest::Ai => PostGeneration::Ai(hash),
+                GenerationRequest::Agi => PostGeneration::Agi(hash),
+            });
         let post = Entity::<Post>::insert(
             PostKey {
                 board: board.key.slug.clone(),
                 number: post_number,
             },
-            Post::from(PostV4 {
+            Post::from(PostV5 {
                 thread: number,
                 text_hash,
                 media_hashes,
@@ -287,8 +360,7 @@ impl Post {
                 mod_note_hash: None,
                 postcount: requests.postcount.then_some(totals.posts),
                 threadcount: requests.postcount.then_some(totals.threads),
-                art: Context::art(),
-                ai: Context::ai(),
+                generation,
                 poll,
             }),
         )?;
@@ -357,7 +429,7 @@ impl Post {
         }
         if ban {
             for hash in &hashes {
-                if !post.media_hashes.contains(hash) && post.art != Some(*hash) {
+                if !post.media_hashes.contains(hash) && post.generated_image() != Some(*hash) {
                     return Err(ForumError::MediaNotFound);
                 }
             }
@@ -455,7 +527,7 @@ impl Post {
         if post.deleted {
             return Err(ForumError::PollUnavailable);
         }
-        let value: &mut PostV4 = &mut post.value;
+        let value: &mut PostV5 = &mut post.value;
         value.poll
             .as_mut()
             .ok_or(ForumError::PollUnavailable)?

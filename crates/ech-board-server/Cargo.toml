@@ -1,5 +1,6 @@
 [package]
 name = "ech-board-server"
+default-run = "ech-board-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

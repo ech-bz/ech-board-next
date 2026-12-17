@@ -7,13 +7,12 @@ use actix_web::web;
 use clap::Parser;
 use tracing_subscriber::EnvFilter;
 
-use ech_board_server::ai::Ai;
-use ech_board_server::art::Art;
 use ech_board_server::config::{Config, S3Config};
 use ech_board_server::content::Store;
 use ech_board_server::db::DbClient;
 use ech_board_server::error::http_error;
 use ech_board_server::forum::Forum;
+use ech_board_server::generation::Generator;
 use ech_board_server::geo::Geo;
 use ech_board_server::http;
 use ech_board_server::realtime::{App, Hub};
@@ -50,8 +49,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let content = Arc::new(Store::new(&config.content, &s3_config)?);
     let geo = Arc::new(Geo::load(&content, &config.geo.object).await?);
     let trips = Arc::new(Trips::new(config.tripcode.secret.clone()));
-    let art = Arc::new(Art::new(&config.art)?);
-    let ai = Arc::new(Ai::new(&config.ai)?);
+    let generator = config.generation.as_ref().map(Generator::new).transpose()?;
     hub.spawn(forum.clone(), content.clone());
     let app = Arc::new(App {
         forum,
@@ -59,8 +57,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         content,
         geo,
         trips,
-        art,
-        ai,
+        generator,
     });
     tracing::info!(
         root = %app.forum.root(),

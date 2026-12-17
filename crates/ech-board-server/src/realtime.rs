@@ -12,11 +12,10 @@ use ech_board_program::types::Hash;
 use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
 
-use crate::ai::Ai;
-use crate::art::Art;
 use crate::content::Store;
 use crate::error::DomainError;
 use crate::forum::Forum as ForumApi;
+use crate::generation::Generator;
 use crate::geo::Geo;
 use crate::resources::{BlobPayload, Resources, ResourcesPayload};
 use crate::tripcode::Trips;
@@ -29,8 +28,7 @@ pub struct App {
     pub content: Arc<Store>,
     pub geo: Arc<Geo>,
     pub trips: Arc<Trips>,
-    pub art: Arc<Art>,
-    pub ai: Arc<Ai>,
+    pub generator: Option<Generator>,
 }
 
 #[derive(Clone, Serialize)]

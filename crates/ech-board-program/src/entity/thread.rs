@@ -11,7 +11,7 @@ use ech_db_guest::Txid;
 use crate::component::bans::{Ban, BanScope, Bans, BansGate};
 use crate::component::board_index::BoardOrderKey;
 use crate::component::permissions::Permissions;
-use crate::context::{Context, ServerContext};
+use crate::context::{Context, GenerationRequest, ServerContext};
 use crate::entity::{transactions, Board, Forum, Page, Poll, Post, PostKey, Read, User, Write};
 use crate::error::{ForumError, Result};
 use crate::types::{Esid, Hash, EDIT_WINDOW_MS};
@@ -31,6 +31,7 @@ pub enum Thread {
     V2(ThreadV2),
     V3(ThreadV3),
     V4(ThreadV4),
+    V5(ThreadV5),
 }
 
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -122,6 +123,60 @@ pub struct ThreadV4 {
     pub min_posts: u64,
     pub allow_art: bool,
     pub allow_ai: bool,
+}
+
+#[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ThreadV5 {
+    pub topic_hash: Option<Hash>,
+    pub closed: bool,
+    pub pinned: bool,
+    pub deleted: bool,
+    pub post_count: u64,
+    pub deleted_count: u64,
+    pub bump: u64,
+    pub last_posts: Vec<u64>,
+    pub admin: Option<Esid>,
+    pub moderators: Vec<Esid>,
+    pub posts: BigMap<u64, u64>,
+    pub bans: Bans,
+    pub min_posts: u64,
+    pub allow_art: bool,
+    pub allow_ai: bool,
+    pub allow_agi: bool,
+}
+
+impl ThreadV5 {
+    pub fn check_generation(&self, generation: GenerationRequest) -> Result<()> {
+        match generation {
+            GenerationRequest::Art if !self.allow_art => Err(ForumError::ArtForbidden),
+            GenerationRequest::Ai if !self.allow_ai => Err(ForumError::AiForbidden),
+            GenerationRequest::Agi if !self.allow_agi => Err(ForumError::AgiForbidden),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl Upgrade<ThreadV5> for ThreadV4 {
+    fn upgrade(&self) -> std::result::Result<ThreadV5, EntityError> {
+        Ok(ThreadV5 {
+            topic_hash: self.topic_hash,
+            closed: self.closed,
+            pinned: self.pinned,
+            deleted: self.deleted,
+            post_count: self.post_count,
+            deleted_count: self.deleted_count,
+            bump: self.bump,
+            last_posts: self.last_posts.clone(),
+            admin: self.admin.clone(),
+            moderators: self.moderators.clone(),
+            posts: self.posts.clone(),
+            bans: self.bans.clone(),
+            min_posts: self.min_posts,
+            allow_art: self.allow_art,
+            allow_ai: self.allow_ai,
+            allow_agi: self.allow_ai,
+        })
+    }
 }
 
 impl Upgrade<ThreadV4> for ThreadV3 {
@@ -240,7 +295,7 @@ impl Thread {
                 board: board.key.slug.clone(),
                 number,
             },
-            Thread::from(ThreadV4 {
+            Thread::from(ThreadV5 {
                 topic_hash,
                 closed: false,
                 pinned: false,
@@ -256,6 +311,7 @@ impl Thread {
                 min_posts: 0,
                 allow_art: true,
                 allow_ai: true,
+                allow_agi: true,
             }),
         )?);
         board.thread_count = board
@@ -495,6 +551,18 @@ impl Thread {
             return Err(ForumError::NotAuthorized);
         }
         thread.allow_ai = value;
+        thread.save()?;
+        Ok(())
+    }
+
+    pub(crate) fn set_allow_agi(thread: &mut Write<Thread>, value: bool) -> Result<()> {
+        Self::check_bans(thread)?;
+        let forum = Forum::current()?;
+        let board = Board::open(thread.key.board.clone())?;
+        if Self::permissions(thread, &forum, &board)? < Permissions::ThreadMod {
+            return Err(ForumError::NotAuthorized);
+        }
+        thread.allow_agi = value;
         thread.save()?;
         Ok(())
     }

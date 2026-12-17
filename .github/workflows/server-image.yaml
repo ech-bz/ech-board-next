@@ -7,6 +7,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
+      - '!crates/ech-board-server/src/bin/ech-board-generation/**'
       - 'Dockerfile'
       - '.dockerignore'
       - '.github/workflows/server-image.yaml'

@@ -8,7 +8,7 @@ use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
 use ech_board_program::entity::{
     Board, BoardPage, Forum, ForumKey, ForumPage, Post, PostPage, PostV1, PostV2, PostV3, PostV4,
-    Thread, ThreadKey, ThreadMeta, ThreadPage, ThreadPreview,
+    PostV5, Thread, ThreadKey, ThreadMeta, ThreadPage, ThreadPreview,
 };
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
@@ -162,6 +162,7 @@ impl Resources {
             Post::V2(value) => value.resources(),
             Post::V3(value) => value.resources(),
             Post::V4(value) => value.resources(),
+            Post::V5(value) => value.resources(),
         })
     }
 
@@ -423,6 +424,32 @@ impl PageResources for PostV4 {
     }
 }
 
+impl PageResources for PostV5 {
+    fn resources(&self) -> Resources {
+        let mut resources = Resources::default();
+        if self.deleted {
+            return resources;
+        }
+        resources.text(Kind::Text, self.text_hash);
+        resources.text(Kind::Plaintext, self.name_hash);
+        resources.text(Kind::Plaintext, self.mod_note_hash);
+        if let Some(poll) = &self.poll {
+            resources.text(Kind::Plaintext, [poll.title_hash]);
+            resources.text(Kind::Plaintext, poll.choices.iter().map(|(hash, _)| *hash));
+        }
+        resources.text(Kind::Plaintext, self.generated_text());
+        resources.media(
+            Kind::Media,
+            self.media_hashes
+                .iter()
+                .copied()
+                .chain(self.generated_image())
+                .filter(|hash| !self.banned_media.contains(hash)),
+        );
+        resources
+    }
+}
+
 impl PageResources for PostPage {
     fn resources(&self) -> Resources {
         self.post.resources()
@@ -454,6 +481,7 @@ impl PageResources for Entity<Post> {
                 Post::V2(value) => value.resources(),
                 Post::V3(value) => value.resources(),
                 Post::V4(value) => value.resources(),
+                Post::V5(value) => value.resources(),
             };
             resources.threads.insert(thread, value);
         }

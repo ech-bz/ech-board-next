@@ -1,6 +1,9 @@
+use ech_board_program::context::GenerationRequest;
 use ech_board_program::entity::Poll;
 use ech_board_program::types::Hash;
 use serde::Deserialize;
+
+use crate::error::DomainError;
 
 type ThreadArgs = (
     Option<Hash>,
@@ -164,17 +167,22 @@ fn is_separator(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0C' | '\x0B')
 }
 
-pub fn art(bytes: &[u8]) -> Result<bool, bcs::Error> {
-    command(bytes, "@art")
-}
-
-pub fn ai(bytes: &[u8]) -> Result<bool, bcs::Error> {
-    command(bytes, "@ai")
-}
-
-fn command(bytes: &[u8], name: &str) -> Result<bool, bcs::Error> {
+pub fn generation(bytes: &[u8]) -> Result<Option<GenerationRequest>, DomainError> {
     let parts: Vec<PostPart> = bcs::from_bytes(bytes)?;
-    Ok(find_command(&parts, name))
+    let mut commands = [
+        ("@art", GenerationRequest::Art),
+        ("@ai", GenerationRequest::Ai),
+        ("@agi", GenerationRequest::Agi),
+    ]
+    .into_iter()
+    .filter_map(|(name, request)| find_command(&parts, name).then_some(request));
+    let generation = commands.next();
+    if commands.next().is_some() {
+        return Err(DomainError::BadRequest(
+            "use only one generation command per post".into(),
+        ));
+    }
+    Ok(generation)
 }
 
 fn find_command(parts: &[PostPart], name: &str) -> bool {
@@ -196,17 +204,9 @@ fn find_command(parts: &[PostPart], name: &str) -> bool {
     })
 }
 
-pub fn prompt(bytes: &[u8]) -> Result<String, bcs::Error> {
+pub fn prompt(bytes: &[u8], command: &str) -> Result<String, bcs::Error> {
     let text = context_text(bytes)?;
-    if strip_command(&text, "@art").trim().is_empty() {
-        return Ok(String::new());
-    }
-    Ok(text.trim().to_string())
-}
-
-pub fn ai_prompt(bytes: &[u8]) -> Result<String, bcs::Error> {
-    let text = context_text(bytes)?;
-    if strip_command(&text, "@ai").trim().is_empty() {
+    if strip_command(&text, command).trim().is_empty() {
         return Ok(String::new());
     }
     Ok(text.trim().to_string())

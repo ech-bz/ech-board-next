@@ -18,23 +18,20 @@ use tracing::Instrument;
 
 use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
-use ech_board_program::context::{ServerContext, UserRequests};
+use ech_board_program::context::{GenerationRequest, ServerContext, UserRequests};
 use ech_board_program::entity::{
     Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread,
     ThreadMeta, ThreadPage,
 };
-use ech_board_program::error::ForumError;
 use ech_board_program::types::{Esid, Hash};
-use ech_db_protocol::error::Reject;
 use ech_db_protocol::id::Txid;
 use ech_db_protocol::value::{Author, Tx, UserPart};
 
 use crate::assets;
 use crate::content::{self, Key, Kind};
-use crate::db::DbError;
 use crate::error::DomainError;
 use crate::forum::{Query, Submission};
-use crate::post_context::{AiSource, ArtSource, GenerationSource, PostContext};
+use crate::generation::Generate;
 use crate::postpart;
 use crate::realtime::App;
 use crate::resources::PageResources;
@@ -70,7 +67,10 @@ pub fn routes(config: &mut web::ServiceConfig) {
             web::get().to(debug_history),
         )
         .route("/api/history/author/{esid}", web::get().to(author_history))
-        .route("/api/history/transactions", web::get().to(transaction_history))
+        .route(
+            "/api/history/transactions",
+            web::get().to(transaction_history),
+        )
         .route("/api/transactions", web::post().to(transactions))
         .route("/api/content", web::post().to(assets::content_put))
         .route("/api/media", web::post().to(assets::media_put))
@@ -322,9 +322,9 @@ async fn submit_core(
     for (index, signed) in signed.into_iter().enumerate() {
         let request = UserRequests::decode(&signed.user.ctx)
             .map_err(|_| DomainError::BadRequest("invalid user requests".to_string()))?;
-        if (request.art || request.ai) && !postpart::creates_post(&signed.user.call.function) {
+        if request.generation.is_some() && !postpart::creates_post(&signed.user.call.function) {
             return Err(DomainError::BadRequest(
-                "art is only allowed when creating a post".to_string(),
+                "generation is only allowed when creating a post".to_string(),
             ));
         }
         let raw_trip = form
@@ -353,8 +353,7 @@ async fn submit_core(
             decryptions: signed.decryptions,
             country: request.geo.then_some(geo_country),
             trip,
-            art: None,
-            ai: None,
+            generation: None,
         });
     }
     let content = submit_content(&app, &form.blob, &users, &requests).await;
@@ -371,67 +370,34 @@ async fn submit_core(
         let Some(source) = source else {
             continue;
         };
-        let txid = app.forum.txid(&submissions[index].user)?;
-        if let Some(record) = app.forum.lookup(txid).await? {
-            let context = ServerContext::decode(&record.tx.server.ctx)
-                .map_err(|error| DomainError::Internal(error.to_string()))?;
-            submissions[index].art = context.art;
-            submissions[index].ai = context.ai;
+        if let Some(record) = app.forum.lookup(source.txid).await? {
+            let context =
+                ServerContext::decode_for_request(&record.tx.server.ctx, &requests[index])
+                    .map_err(|error| DomainError::Internal(error.to_string()))?;
+            submissions[index].generation = context.generation;
             continue;
         }
-        let (allowed, forbidden) = match &source {
-            GenerationSource::Art(_) => (
-                app.forum
-                    .art_allowed(&users[index].call.function, &users[index].call.args)
-                    .await?,
-                ForumError::ArtForbidden,
-            ),
-            GenerationSource::Ai(_) => (
-                app.forum
-                    .ai_allowed(&users[index].call.function, &users[index].call.args)
-                    .await?,
-                ForumError::AiForbidden,
-            ),
+        app.forum
+            .check_generation(
+                &users[index].call.function,
+                &users[index].call.args,
+                source.kind,
+            )
+            .await?;
+        let generator = app.generator.as_ref().ok_or_else(|| DomainError::Http {
+            status: 503,
+            message: "Generation service unavailable".into(),
+        })?;
+        let kind = match source.kind {
+            GenerationRequest::Art => Kind::Media,
+            GenerationRequest::Ai | GenerationRequest::Agi => Kind::Plaintext,
         };
-        if !allowed {
-            return Err(DomainError::Db(DbError::Reject(Reject::Application {
-                bytes: to_bytes(&forbidden)?,
-            })));
-        }
-        match source {
-            GenerationSource::Art(source) => {
-                let input = PostContext::new(&app.forum, &app.content, source.forum)
-                    .art(
-                        &source.text,
-                        source.media,
-                        app.art.max_images(),
-                        app.art.context_tokens(),
-                    )
-                    .await?;
-                let bytes = app.art.generate(&input.prompt, &input.images).await?;
-                let hash = content::hash(&bytes);
-                app.content
-                    .upload_bytes(Key::new(Kind::Media, hash), bytes)
-                    .await?;
-                submissions[index].art = Some(hash);
-            }
-            GenerationSource::Ai(source) => {
-                let input = PostContext::new(&app.forum, &app.content, source.forum)
-                    .ai(
-                        &source.text,
-                        source.media,
-                        app.ai.max_images(),
-                        app.ai.max_context_tokens(),
-                    )
-                    .await?;
-                let bytes = app.ai.generate(&input.prompt, &input.images).await?;
-                let hash = content::hash(&bytes);
-                app.content
-                    .upload_bytes(Key::new(Kind::Plaintext, hash), bytes)
-                    .await?;
-                submissions[index].ai = Some(hash);
-            }
-        }
+        let answer = generator.generate(&source).await?;
+        let hash = content::hash(&answer);
+        app.content
+            .upload_bytes(Key::new(kind, hash), answer)
+            .await?;
+        submissions[index].generation = Some(hash);
     }
     let generation_ms = generation_started.elapsed().as_secs_f64() * 1000.0;
     let transaction_started = Instant::now();
@@ -472,7 +438,7 @@ async fn submit_content(
     blobs: &[TempFile],
     users: &[UserPart],
     requests: &[UserRequests],
-) -> Result<Vec<Option<GenerationSource>>, DomainError> {
+) -> Result<Vec<Option<Generate>>, DomainError> {
     let expected: Vec<_> = users
         .iter()
         .map(|user| postpart::expected(&user.call.function, &user.call.args))
@@ -515,11 +481,6 @@ async fn submit_content(
             }
         }
     }
-    let forum = if requests.iter().any(|request| request.art || request.ai) {
-        Some(*app.forum.root().as_array())
-    } else {
-        None
-    };
     let mut inputs = expected.iter().map(|_| None).collect::<Vec<_>>();
     for (index, entry) in expected.iter().enumerate() {
         if !postpart::creates_post(&users[index].call.function) {
@@ -539,54 +500,29 @@ async fn submit_content(
                 "postcount request does not match the post text".to_string(),
             ));
         }
-        let requested = match &bytes {
-            Some(bytes) => postpart::art(bytes)?,
-            None => false,
+        let generation = match &bytes {
+            Some(bytes) => postpart::generation(bytes)?,
+            None => None,
         };
-        if requested != requests[index].art {
+        if generation != requests[index].generation {
             return Err(DomainError::BadRequest(
-                "art request does not match the post text".to_string(),
+                "generation request does not match the post text".into(),
             ));
         }
-        let requested = match &bytes {
-            Some(bytes) => postpart::ai(bytes)?,
-            None => false,
+        let (Some(generation), Some(text_key)) = (generation, text) else {
+            continue;
         };
-        if requested != requests[index].ai {
-            return Err(DomainError::BadRequest(
-                "ai request does not match the post text".to_string(),
-            ));
-        }
-        if requests[index].art && requests[index].ai {
-            return Err(DomainError::BadRequest(
-                "art and ai in one post are not allowed".to_string(),
-            ));
-        }
-        if requests[index].art {
-            let bytes = bytes
-                .ok_or_else(|| DomainError::BadRequest("art requires post text".to_string()))?;
-            let function = &users[index].call.function;
-            let args = &users[index].call.args;
-            let media = postpart::media_hashes(function, args)
-                .ok_or_else(|| DomainError::BadRequest("invalid art call".to_string()))??;
-            let forum = forum
-                .ok_or_else(|| DomainError::Internal("art forum id is missing".to_string()))?;
-            inputs[index] = Some(GenerationSource::Art(ArtSource {
-                text: bytes,
-                media,
-                forum,
-            }));
-        } else if requests[index].ai {
-            let text = bytes
-                .ok_or_else(|| DomainError::BadRequest("ai requires post text".to_string()))?;
-            let function = &users[index].call.function;
-            let args = &users[index].call.args;
-            let media = postpart::media_hashes(function, args)
-                .ok_or_else(|| DomainError::BadRequest("invalid ai call".to_string()))??;
-            let forum =
-                forum.ok_or_else(|| DomainError::Internal("ai forum id is missing".to_string()))?;
-            inputs[index] = Some(GenerationSource::Ai(AiSource { text, media, forum }));
-        }
+        let media = postpart::media_hashes(&users[index].call.function, &users[index].call.args)
+            .ok_or_else(|| DomainError::BadRequest("invalid generation call".into()))??;
+        let forum = *app.forum.root().as_array();
+        inputs[index] = Some(Generate {
+            txid: app.forum.txid(&users[index])?,
+            forum,
+            program: app.forum.program(),
+            kind: generation,
+            text_hash: text_key.hash,
+            media,
+        });
     }
     Ok(inputs)
 }
@@ -621,21 +557,23 @@ async fn query_core(app: web::Data<App>, batch: Vec<Signed>) -> Result<HttpRespo
     }
     let outputs = app.forum.query(queries).await?;
     drop(batch_wait);
-    let pages = functions
-        .into_iter()
-        .zip(outputs)
-        .enumerate()
-        .map(|(index, (function, output))| {
-            let app = app.get_ref();
-            async move {
-                let _page = Timer::new("page");
-                let (result, timings) = timing::collect(hydrate(app, &function, output.result)).await;
-                for metric in timings.header().split(", ") {
-                    timing::extra(format!("q{index}_{metric}"));
+    let pages =
+        functions
+            .into_iter()
+            .zip(outputs)
+            .enumerate()
+            .map(|(index, (function, output))| {
+                let app = app.get_ref();
+                async move {
+                    let _page = Timer::new("page");
+                    let (result, timings) =
+                        timing::collect(hydrate(app, &function, output.result)).await;
+                    for metric in timings.header().split(", ") {
+                        timing::extra(format!("q{index}_{metric}"));
+                    }
+                    result
                 }
-                result
-            }
-        });
+            });
     let results = try_join_all(pages).await?;
     let _encode = Timer::new("board_encode");
     let body = tracing::debug_span!(target: "latency", "query.encode_batch")

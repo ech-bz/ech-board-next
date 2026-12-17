@@ -99,6 +99,8 @@ pub enum ForumError {
     NotEnoughPostsToVote,
     #[error("a new poll must start with zero votes")]
     NonZeroInitialVotes,
+    #[error("agi is forbidden")]
+    AgiForbidden,
 }
 
 pub type Result<T> = std::result::Result<T, ForumError>;

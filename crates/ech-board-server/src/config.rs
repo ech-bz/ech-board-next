@@ -27,84 +27,14 @@ pub struct Config {
     pub content: ContentConfig,
     pub geo: GeoConfig,
     pub tripcode: TripcodeConfig,
-    pub art: ArtConfig,
-    pub ai: AiConfig,
+    pub generation: Option<GenerationConfig>,
 }
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct AiConfig {
+pub struct GenerationConfig {
     pub url: String,
-    pub api_key: String,
-    pub model: String,
-    pub max_tokens: u32,
-    pub max_context_tokens: usize,
-    pub max_images: usize,
-    pub reasoning: AiReasoning,
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AiReasoning {
-    None,
-    Low,
-    Medium,
-    High,
-    Max,
-}
-
-impl AiReasoning {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Low => "low",
-            Self::Medium => "medium",
-            Self::High => "high",
-            Self::Max => "max",
-        }
-    }
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(tag = "provider", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ArtConfig {
-    Cloudflare {
-        account_id: String,
-        api_token: String,
-        context_tokens: usize,
-    },
-    Runcrate {
-        api_key: String,
-        model: String,
-        quality: ArtQuality,
-        context_tokens: usize,
-    },
-    Openai {
-        api_key: String,
-        model: String,
-        quality: ArtQuality,
-        size: String,
-        max_images: usize,
-        context_tokens: usize,
-    },
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ArtQuality {
-    Low,
-    Medium,
-    High,
-}
-
-impl ArtQuality {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Low => "low",
-            Self::Medium => "medium",
-            Self::High => "high",
-        }
-    }
+    pub token: String,
 }
 
 #[derive(Clone, Deserialize)]
