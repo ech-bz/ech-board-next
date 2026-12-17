@@ -1,4 +1,4 @@
-import type { Post } from '../entities/post'
+import { generatedImage, generatedText, type Post } from '../entities/post'
 
 export interface PostHideRuleInput {
   title: string
@@ -40,7 +40,7 @@ export function postHideRuleInput(rule: PostHideRule): PostHideRuleInput {
 
 export function matchingPostHideRule(post: Post, rules: readonly PostHideRule[]): string | null {
   for (const rule of rules) {
-    if ((rule.ai && !post.ai) || (rule.art && !post.art)) continue
+    if ((rule.ai && !generatedText(post.generation)) || (rule.art && !generatedImage(post.generation))) continue
     if (rule.name && post.name?.trim() !== rule.name) continue
     if (rule.tripcode) {
       const tripcode = post.tripText

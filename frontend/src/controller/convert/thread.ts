@@ -30,5 +30,6 @@ export function convertThread(entity: ThreadEntity, model: ForumState, root: str
     minPosts: Number(value.min_posts),
     allowArt: value.allow_art,
     allowAi: value.allow_ai,
+    allowAgi: value.allow_agi,
   }, threadFields(model, root, id))
 }

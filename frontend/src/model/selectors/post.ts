@@ -6,7 +6,7 @@ import { postMedia } from '../content/media'
 import { partsToPlainText, postLineCount } from '../content/posts'
 import { reactionUrl } from '../content/reactions'
 import type { MediaInfo } from '../entities/media'
-import type { Post } from '../entities/post'
+import { generatedText, type Post } from '../entities/post'
 import { optionalIdentityKey } from '../rules/identity'
 import { canPostAction, canUnbanMedia, type PostAction } from '../rules/permissions'
 import { matchingPostHideRule } from '../rules/postHiding'
@@ -60,7 +60,7 @@ export function postFields(model: ForumState, root: string, id: string) {
       return partsToPlainText(parts, true, { forumId: root, board: post().board, forumHost })
     },
     aiText: () => {
-      const hash = post().ai
+      const hash = generatedText(post().generation)
       if (!hash) return null
       const bytes = scope().contents[toHex(hash)]
       return bytes ? new TextDecoder().decode(bytes) || null : null

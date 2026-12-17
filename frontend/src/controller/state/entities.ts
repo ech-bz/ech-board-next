@@ -1,6 +1,6 @@
 import { produce, reconcile, type SetStoreFunction } from 'solid-js/store'
 import { fromHex, toHex } from '../../model/content/hex'
-import type { Post } from '../../model/entities/post'
+import { generatedImage, generatedText, type Post } from '../../model/entities/post'
 import { forumKey, numberKey } from '../../model/selectors/forum'
 import { initialForumScope, type ForumState } from '../../model/state/forum'
 import { convertBoard } from '../convert/board'
@@ -21,6 +21,13 @@ function postContentKeys(post: Post | undefined): Set<string> {
   const keys = new Set([post?.textHash, post?.nameHash, post?.poll?.titleHash].flatMap((hash) => hash ? [toHex(hash)] : []))
   for (const choice of post?.poll?.choices ?? []) keys.add(toHex(choice.hash))
   return keys
+}
+
+function postAttachmentKeys(post: Post): string[] {
+  const hashes = post.mediaHashes.map(toHex)
+  const image = generatedImage(post.generation)
+  if (image) hashes.push(toHex(image))
+  return hashes
 }
 
 export function createEntityUpdates(model: ForumState, write: SetStoreFunction<ForumState>, lifecycle: EntityLifecycle, retention: PostRetentionPolicy, threadPosts: ReturnType<typeof createThreadPostUpdates>) {
@@ -105,14 +112,14 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
         if (current && current.sequence >= entity.history.length) { retention.track(root, id, changes.retention); continue }
         const previousHash = current?.textHash ? toHex(current.textHash) : null
         const previousContent = postContentKeys(current)
-        const previousMedia = current ? [...current.mediaHashes.map(toHex), ...(current.art ? [toHex(current.art)] : [])] : []
+        const previousMedia = current ? postAttachmentKeys(current) : []
         const tx = transactionOf(entity.genesis, changes.transactions)
         if (!current) write('scopes', root, 'entities', 'posts', id, attach(root, () => convertPost(entity, model, root, id, tx), id))
         else write('scopes', root, 'entities', 'posts', id, reconcile(convertPost(entity, model, root, id, tx)))
         const post = scope.entities.posts[id]
         changed.add(id)
         indexContent(root, id, previousContent, postContentKeys(post))
-        indexAttachments(root, id, previousMedia, [...post.mediaHashes.map(toHex), ...(post.art ? [toHex(post.art)] : [])])
+        indexAttachments(root, id, previousMedia, postAttachmentKeys(post))
         retention.track(root, id, changes.retention)
         const nextHash = post.textHash ? toHex(post.textHash) : null
         if (!current || previousHash !== nextHash) affected.add(id)
@@ -184,7 +191,7 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
       const thread = scope.threadIds[numberKey(post.board, post.threadNumber)]
       if (thread) threads.add(thread)
       indexContent(root, id, postContentKeys(post), new Set())
-      indexAttachments(root, id, [...post.mediaHashes.map(toHex), ...(post.art ? [toHex(post.art)] : [])], [])
+      indexAttachments(root, id, postAttachmentKeys(post), [])
       write('scopes', root, 'postIds', produce((values) => { delete values[numberKey(post.board, post.number)] }))
       write('scopes', root, 'entities', 'posts', produce((posts) => { delete posts[id] }))
       write('scopes', root, 'myReactions', produce((reactions) => { delete reactions[id] }))
@@ -236,9 +243,9 @@ export function createEntityUpdates(model: ForumState, write: SetStoreFunction<F
             if (!post) continue
             posts.add(postId)
             for (const hash of postContentKeys(post)) contents.add(hash)
-            if (post.ai) contents.add(toHex(post.ai))
-            for (const hash of post.mediaHashes) attachments.add(toHex(hash))
-            if (post.art) attachments.add(toHex(post.art))
+            const text = generatedText(post.generation)
+            if (text) contents.add(toHex(text))
+            for (const hash of postAttachmentKeys(post)) attachments.add(hash)
           }
         }
         remove(root, Object.keys(scope.entities.posts).filter((id) => !posts.has(id)))

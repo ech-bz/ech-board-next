@@ -1,6 +1,7 @@
 import type { ContentPath } from '../../model/content/content'
 import { EntityId } from '../io/ech/protocol/entityId'
 import { toHex } from '../../model/content/hex'
+import { generatedImage, generatedText } from '../../model/entities/post'
 import type { EntityUpdate } from '../state/entities.types'
 import { boardValue, forumValue, postValue, threadValue } from './versions'
 
@@ -14,13 +15,14 @@ export function requiredResources(changes: EntityUpdate) {
     content(post.text_hash, owner)
     content(post.name_hash, owner)
     content(post.mod_note_hash, owner)
-    content(post.ai, owner)
+    content(generatedText(post.generation), owner)
     if (post.poll) {
       content(post.poll.title_hash, owner)
       for (const [hash] of post.poll.choices) content(hash, owner)
     }
     for (const hash of post.media_hashes) attachmentHashes.set(toHex(hash), owner)
-    if (post.art) attachmentHashes.set(toHex(post.art), owner)
+    const image = generatedImage(post.generation)
+    if (image) attachmentHashes.set(toHex(image), owner)
   }
   for (const entity of changes.threads ?? []) {
     const thread = threadValue(entity)

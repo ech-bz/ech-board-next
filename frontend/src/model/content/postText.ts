@@ -105,7 +105,7 @@ export function postText(post: Post, locale: PostTextLocale, expanded: boolean, 
     }
   }) : []
   const body = add(context && shown ? post.parts ? partsToPlainText(post.parts, true, context) : post.plain : '', '\n')
-  const aiLabel = add(shown && post.aiText ? 'AI:' : '', '\n')
+  const aiLabel = add(shown && post.aiText ? (post.generation?.kind === 'Agi' ? 'AGI:' : 'AI:') : '', '\n')
   const ai = add(context && shown && post.aiText ? partsToPlainText(post.aiParts, true, context) : '')
   const lines = shown ? post.lineCount : 0
   const expand = add(lines > 15 ? (expanded ? locale.collapse : locale.expand(lines)) : '', '\n')

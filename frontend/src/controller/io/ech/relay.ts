@@ -47,7 +47,8 @@ import {
 
 const CONTENT_TYPE = 'application/octet-stream'
 const EXTENDED_RESPONSE_TIMEOUT = 30_000
-export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, art: false, ai: false }
+const AGI_RESPONSE_TIMEOUT = 150_000
+export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, generation: null }
 const BASE = SERVER_URL
 
 export type Relay = {
@@ -146,9 +147,12 @@ export async function submit(
     }
   }
   for (const txid of txids) onPrepared?.(txid)
-  const responseTimeout = entries.some(({ requests, hasAttachments }) => hasAttachments || requests.ai || requests.art)
-    ? EXTENDED_RESPONSE_TIMEOUT
-    : undefined
+  let responseTimeout: number | undefined
+  if (entries.some(({ requests }) => requests.generation === 'Agi')) {
+    responseTimeout = AGI_RESPONSE_TIMEOUT
+  } else if (entries.some(({ requests, hasAttachments }) => hasAttachments || requests.generation !== null)) {
+    responseTimeout = EXTENDED_RESPONSE_TIMEOUT
+  }
   const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout)
   if (!response.ok) throw responseError(response)
   const results = bcs.vector(bcs.byteVector()).parse(response.bytes)

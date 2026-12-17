@@ -15,8 +15,21 @@ export interface Poll {
   readonly choices: readonly Counter[]
 }
 
+export interface PostGeneration {
+  readonly kind: 'Art' | 'Ai' | 'Agi'
+  readonly hash: Uint8Array
+}
+
+export function generatedImage(generation: PostGeneration | null): Uint8Array | null {
+  return generation?.kind === 'Art' ? generation.hash : null
+}
+
+export function generatedText(generation: PostGeneration | null): Uint8Array | null {
+  return generation && generation.kind !== 'Art' ? generation.hash : null
+}
+
 export function postHasAttachments(post: Post): boolean {
-  return post.mediaHashes.length > 0 || post.art !== null || post.poll !== null
+  return post.mediaHashes.length > 0 || post.generation?.kind === 'Art' || post.poll !== null
 }
 
 export interface Post extends Entity {
@@ -27,8 +40,7 @@ export interface Post extends Entity {
   readonly createdAt: number
   readonly textHash: Uint8Array | null
   readonly mediaHashes: Uint8Array[]
-  readonly art: Uint8Array | null
-  readonly ai: Uint8Array | null
+  readonly generation: PostGeneration | null
   readonly nameHash: Uint8Array | null
   readonly country: number | null
   readonly postcount: bigint | null

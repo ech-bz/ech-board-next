@@ -1,6 +1,6 @@
 import { blake2b } from '@noble/hashes/blake2'
 import { describeError } from '../../model/errors'
-import { requestsAi, requestsArt, requestsPostcount } from '../../model/content/requests'
+import { requestedGeneration, requestsPostcount } from '../../model/content/requests'
 import type { Poll } from '../../model/entities/post'
 import type { RoleOption } from '../../model/rules/roles'
 import type { ComposerDraft } from '../../model/state/composer'
@@ -133,7 +133,7 @@ async function prepare(
   ctx: PostSubmitCtx,
   form: PostFormState,
   tweak: Uint8Array,
-): Promise<{ textHash: string | null; media: string[]; nameHash: string | null; trip: string | null; postcount: boolean; art: boolean; ai: boolean; blobs: Uint8Array[]; poll: Poll | null }> {
+): Promise<{ textHash: string | null; media: string[]; nameHash: string | null; trip: string | null; postcount: boolean; generation: UserRequests['generation']; blobs: Uint8Array[]; poll: Poll | null }> {
   const api = await ctx.gateway.connect(ctx.relayUrl)
   const parsed = await parseBbCode(
     form.text,
@@ -149,6 +149,7 @@ async function prepare(
   )
   const secret = api.identity.secret(api.root, tweak)
   const parts = await finalizeParts(parsed, secret)
+  const generation = requestedGeneration(parts)
   const blobs: Uint8Array[] = []
   let hash: string | null = null
   if (parts.length > 0) {
@@ -176,7 +177,7 @@ async function prepare(
       }),
     }
   }
-  return { textHash: hash, media: media.hashes, nameHash: blob ? blob.hash : null, trip: name.trip, postcount: requestsPostcount(parts), art: requestsArt(parts), ai: requestsAi(parts), blobs, poll }
+  return { textHash: hash, media: media.hashes, nameHash: blob ? blob.hash : null, trip: name.trip, postcount: requestsPostcount(parts), generation, blobs, poll }
 }
 
 function serialize(parts: unknown): Uint8Array {
@@ -191,7 +192,7 @@ export async function submitNewThread(
   signal?: AbortSignal,
 ): Promise<{ thread: number } | null> {
   const tweak = postTweak(ctx.role)
-  const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, tweak)
+  const { textHash: hash, media, nameHash, trip, postcount, generation, blobs, poll } = await prepare(ctx, form, tweak)
   const api = await ctx.gateway.connect(ctx.relayUrl)
   const topic = textBlob(subject)
   if (topic) blobs.push(topic.blob)
@@ -199,7 +200,7 @@ export async function submitNewThread(
     call: Calls.thread.create_v2(ctx.boardId, topic ? topic.hash : null, hash, media, nameHash, poll, !!form.selfAdmin),
     blobs: blobs.map((bytes) => ({ hash: '', bytes })),
     tweak,
-    requests: { geo: form.withFlag, trip: trip !== null, postcount, art, ai },
+    requests: { geo: form.withFlag, trip: trip !== null, postcount, generation },
     trip,
   }, onProgress, signal)
   return { thread: Number(ThreadKeySchema.parse(result.result).number) }
@@ -212,13 +213,13 @@ export async function submitReply(
   signal?: AbortSignal,
 ): Promise<{ post: number } | null> {
   const tweak = postTweak(ctx.role)
-  const { textHash: hash, media, nameHash, trip, postcount, art, ai, blobs, poll } = await prepare(ctx, form, tweak)
+  const { textHash: hash, media, nameHash, trip, postcount, generation, blobs, poll } = await prepare(ctx, form, tweak)
   const api = await ctx.gateway.connect(ctx.relayUrl)
   const result = await append(ctx, api, {
     call: Calls.post.create_v2(ctx.boardId, EntityId.thread(ctx.slug, ctx.threadNumber), hash, media, nameHash, poll),
     blobs: blobs.map((bytes) => ({ hash: '', bytes })),
     tweak,
-    requests: { geo: form.withFlag, trip: trip !== null, postcount, art, ai },
+    requests: { geo: form.withFlag, trip: trip !== null, postcount, generation },
     trip,
   }, onProgress, signal)
   return { post: Number(PostKeySchema.parse(result.result).number) }

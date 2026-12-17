@@ -20,6 +20,7 @@ export interface Thread extends Entity {
   readonly minPosts: number
   readonly allowArt: boolean
   readonly allowAi: boolean
+  readonly allowAgi: boolean
   readonly opId: string | null
   readonly replyIds: readonly string[]
   readonly previewOrdinals: ReadonlyMap<number, number>

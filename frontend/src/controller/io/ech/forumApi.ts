@@ -218,6 +218,8 @@ export const Calls = {
       call('thread.set_allow_art', withId(id, tuple(bcs.bool()).serialize([value]).toBytes())),
     set_allow_ai: (id: string, value: boolean) =>
       call('thread.set_allow_ai', withId(id, tuple(bcs.bool()).serialize([value]).toBytes())),
+    set_allow_agi: (id: string, value: boolean) =>
+      call('thread.set_allow_agi', withId(id, tuple(bcs.bool()).serialize([value]).toBytes())),
     set_admin: (id: string, admin: string | null) =>
       call(
         'thread.set_admin',

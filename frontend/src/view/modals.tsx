@@ -104,6 +104,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
               minPosts={thread().minPosts}
               allowArt={thread().allowArt}
               allowAi={thread().allowAi}
+              allowAgi={thread().allowAgi}
               closed={thread().closed}
               deleted={thread().deleted}
               pinned={thread().pinned}
@@ -118,6 +119,7 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
                 setMinPosts: (id, value) => mod.runThreadSetMinPosts(id, value),
                 setAllowArt: (id, value) => mod.runThreadSetAllowArt(id, value),
                 setAllowAi: (id, value) => mod.runThreadSetAllowAi(id, value),
+                setAllowAgi: (id, value) => mod.runThreadSetAllowAgi(id, value),
                 close: (id) => mod.runThreadAction('close', id),
                 open: (id) => mod.runThreadAction('open', id),
                 delete: (id) => mod.runThreadAction('delete', id),

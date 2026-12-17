@@ -50,7 +50,7 @@ function renderLinks(text: string, out: JSX.Element[], render: RenderText, offse
   if (last < text.length) out.push(render(text.slice(last), advance(offset, last)))
 }
 
-const COMMANDS = new Set(['@art', '@ai'])
+const COMMANDS = new Set(['@art', '@ai', '@agi'])
 const SEPARATORS_RE = /([ \t\n\r\f\v]+)/
 
 function renderTextWithLinks(text: string, render: RenderText, offset?: number): JSX.Element[] {

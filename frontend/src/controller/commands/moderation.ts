@@ -331,6 +331,14 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       await submit(env, role, Calls.thread.set_allow_ai(threadId, value))
     })
 
+  const runThreadSetAllowAgi = (threadId: string, value: boolean) =>
+    runAction(async () => {
+      const env = getEnv()
+      const role = roleForThreadAction('set_allow_agi', env.rolesForThread(threadId))
+      if (!signable(role)) throw new Error('no role for set_allow_agi')
+      await submit(env, role, Calls.thread.set_allow_agi(threadId, value))
+    })
+
   const runBoardSetDescription = (value: string) =>
     runAction(async () => {
       const env = getEnv()
@@ -462,6 +470,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     runThreadSetMinPosts,
     runThreadSetAllowArt,
     runThreadSetAllowAi,
+    runThreadSetAllowAgi,
     runThreadAddModerator,
     runThreadDelModerator,
   }

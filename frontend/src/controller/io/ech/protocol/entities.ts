@@ -110,6 +110,14 @@ const PostV4Schema = struct('PostV4', {
   poll: bcs.option(PollSchema),
 })
 
+const PostGenerationSchema = enumeration('PostGeneration', { Art: Hash, Ai: Hash, Agi: Hash })
+const { art, ai, ...postV5Fields } = postV4Fields
+const PostV5Schema = struct('PostV5', {
+  ...postV5Fields,
+  generation: bcs.option(PostGenerationSchema),
+  poll: bcs.option(PollSchema),
+})
+
 export const ThreadKeySchema = struct('ThreadKey', {
   number: bcs.u64(),
   board: bcs.string(),
@@ -137,6 +145,14 @@ const ThreadV2Schema = struct('ThreadV2', { ...threadFields, min_posts: bcs.u64(
 const ThreadV3Schema = struct('ThreadV3', { ...threadFields, min_posts: bcs.u64(), allow_art: bcs.bool() })
 
 const ThreadV4Schema = struct('ThreadV4', { ...threadFields, min_posts: bcs.u64(), allow_art: bcs.bool(), allow_ai: bcs.bool() })
+
+const ThreadV5Schema = struct('ThreadV5', {
+  ...threadFields,
+  min_posts: bcs.u64(),
+  allow_art: bcs.bool(),
+  allow_ai: bcs.bool(),
+  allow_agi: bcs.bool(),
+})
 
 const BoardKeySchema = struct('BoardKey', {
   slug: bcs.string(),
@@ -178,8 +194,12 @@ const HistoryLog = struct('BigLog<[u8; 32]>', {
 const entity = <K, V>(key: BcsType<K, any, any>, value: BcsType<V, any, any>) =>
   struct('Entity', { history: HistoryLog, genesis: Hash, key, value })
 
-export const PostEntitySchema = entity(PostKeySchema, enumeration('Post', { V1: PostV1Schema, V2: PostV2Schema, V3: PostV3Schema, V4: PostV4Schema }))
-export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', { V1: ThreadV1Schema, V2: ThreadV2Schema, V3: ThreadV3Schema, V4: ThreadV4Schema }))
+export const PostEntitySchema = entity(PostKeySchema, enumeration('Post', {
+  V1: PostV1Schema, V2: PostV2Schema, V3: PostV3Schema, V4: PostV4Schema, V5: PostV5Schema,
+}))
+export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', {
+  V1: ThreadV1Schema, V2: ThreadV2Schema, V3: ThreadV3Schema, V4: ThreadV4Schema, V5: ThreadV5Schema,
+}))
 export const BoardEntitySchema = entity(BoardKeySchema, enumeration('Board', { V1: BoardV1Schema }))
 export const ForumEntitySchema = entity(ForumKeySchema, enumeration('Forum', { V1: ForumV1Schema }))
 
@@ -295,22 +315,47 @@ const UserRequestsV2Schema = struct('UserRequestsV2', {
   ai: bcs.bool(),
 })
 
-export const UserRequestsSchema = enumeration('UserRequests', { V1: UserRequestsV1Schema, V2: UserRequestsV2Schema })
+const GenerationRequestSchema = enumeration('GenerationRequest', { Art: null, Ai: null, Agi: null })
+const UserRequestsV3Schema = struct('UserRequestsV3', {
+  geo: bcs.bool(),
+  trip: bcs.bool(),
+  postcount: bcs.bool(),
+  generation: bcs.option(GenerationRequestSchema),
+})
 
-export type UserRequests = typeof UserRequestsV2Schema.$inferType
+export const UserRequestsSchema = enumeration('UserRequests', {
+  V1: UserRequestsV1Schema, V2: UserRequestsV2Schema, V3: UserRequestsV3Schema,
+})
+
+type GenerationRequest = typeof GenerationRequestSchema.$inferType['$kind']
+export type UserRequests = Omit<typeof UserRequestsV3Schema.$inferType, 'generation'> & {
+  generation: GenerationRequest | null
+}
 
 export function encodeUserRequests(value: UserRequests): Uint8Array {
-  return withMagic(UserRequestsSchema.serialize({ V2: value }).toBytes())
+  const { generation, ...flags } = value
+  if (generation === 'Agi') {
+    return withMagic(UserRequestsSchema.serialize({ V3: { ...flags, generation: { Agi: true } } }).toBytes())
+  }
+  return withMagic(UserRequestsSchema.serialize({
+    V2: { ...flags, art: generation === 'Art', ai: generation === 'Ai' },
+  }).toBytes())
 }
 
 export function parseUserRequests(bytes: Uint8Array): UserRequests {
   if (hasMagic(bytes)) {
     const value = UserRequestsSchema.parse(bytes.slice(CONTEXT_MAGIC.length))
-    if (value.$kind === 'V2') return value.V2
-    return { geo: value.V1.geo, trip: value.V1.trip, postcount: value.V1.postcount, art: value.V1.art, ai: false }
+    if (value.$kind === 'V3') {
+      const { generation, ...flags } = value.V3
+      return { ...flags, generation: generation?.$kind ?? null }
+    }
+    const { geo, trip, postcount, art } = value.$kind === 'V2' ? value.V2 : value.V1
+    const ai = value.$kind === 'V2' && value.V2.ai
+    if (art && ai) throw new Error('conflicting generation requests')
+    return { geo, trip, postcount, generation: art ? 'Art' : ai ? 'Ai' : null }
   }
   const legacy = UserRequestsLegacySchema.parse(bytes)
-  return { geo: legacy.geo, trip: legacy.trip, postcount: legacy.postcount, art: false, ai: false }
+  return { ...legacy, generation: null }
 }
 
 const ServerContextLegacySchema = struct('ServerContextLegacy', {
@@ -334,24 +379,35 @@ const ServerContextV2Schema = struct('ServerContextV2', {
   ai: bcs.option(Hash),
 })
 
-export const ServerContextSchema = enumeration('ServerContext', { V1: ServerContextV1Schema, V2: ServerContextV2Schema })
+const ServerContextV3Schema = struct('ServerContextV3', {
+  time: bcs.u64(),
+  country: bcs.option(bcs.u32()),
+  trip: bcs.option(TripcodeSchema),
+  generation: bcs.option(Hash),
+})
+
+export const ServerContextSchema = enumeration('ServerContext', {
+  V1: ServerContextV1Schema, V2: ServerContextV2Schema, V3: ServerContextV3Schema,
+})
 
 export type ServerContextView = {
   time: number
   country: number | null
   trip: { secured: boolean; value: string } | null
-  art: string | null
+  generation: string | null
 }
 
 export function parseServerContext(bytes: Uint8Array): ServerContextView {
   if (hasMagic(bytes)) {
     const value = ServerContextSchema.parse(bytes.slice(CONTEXT_MAGIC.length))
-    const context = value.$kind === 'V2' ? value.V2 : value.V1
+    const context = value.$kind === 'V3' ? value.V3 : value.$kind === 'V2' ? value.V2 : value.V1
+    const hash = value.$kind === 'V3' ? value.V3.generation
+      : value.$kind === 'V2' ? value.V2.art ?? value.V2.ai : value.V1.art
     return {
       time: Number(context.time),
       country: context.country,
       trip: context.trip,
-      art: context.art ? Array.from(context.art, (byte) => byte.toString(16).padStart(2, '0')).join('') : null,
+      generation: hash ? Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('') : null,
     }
   }
   const context = ServerContextLegacySchema.parse(bytes)
@@ -359,7 +415,7 @@ export function parseServerContext(bytes: Uint8Array): ServerContextView {
     time: Number(context.time),
     country: context.country,
     trip: context.trip,
-    art: null,
+    generation: null,
   }
 }
 

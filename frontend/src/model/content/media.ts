@@ -1,5 +1,5 @@
 import type { MediaInfo } from '../entities/media'
-import type { Post } from '../entities/post'
+import { generatedImage, type Post } from '../entities/post'
 import type { ForumScope } from '../state/forum'
 import { toHex } from './hex'
 import { contentUrl, type ContentPath } from './content'
@@ -8,8 +8,9 @@ import type { RelayEndpoint } from './url'
 export function postMedia(post: Post, scope: ForumScope, relay: RelayEndpoint): MediaInfo[] {
   const path: ContentPath = [scope.boardIds[post.board], post.threadId, post.id]
   const banned = new Set(post.bannedMedia.map(toHex))
-  const art = post.art ? toHex(post.art) : null
-  const hashes = post.art ? [post.art, ...post.mediaHashes] : post.mediaHashes
+  const image = generatedImage(post.generation)
+  const art = image ? toHex(image) : null
+  const hashes = image ? [image, ...post.mediaHashes] : post.mediaHashes
   return hashes.map((hash) => {
     const hex = toHex(hash)
     const meta = scope.attachments[hex] ?? null
