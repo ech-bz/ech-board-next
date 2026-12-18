@@ -21,7 +21,7 @@ use ai::Ai;
 use art::Art;
 use config::Config;
 use gateway::Gateway;
-use post_context::{PostContext, AGI_INSTRUCTIONS};
+use post_context::PostContext;
 use source::Source;
 
 #[derive(Parser)]
@@ -76,13 +76,15 @@ impl App {
                     message: "RAG unavailable".into(),
                 })?;
                 let context = context.agi(&post, input.media, agi).await?;
-                agi.answer
-                    .generate_with_instructions(
-                        &context.prompt,
-                        &context.images,
-                        Some(AGI_INSTRUCTIONS),
+                let answer = agi
+                    .answer
+                    .generate_with_context(
+                        &context.references,
+                        &context.request,
+                        context.instructions,
                     )
-                    .await
+                    .await?;
+                Ok(agi::format_references(answer, input.forum, &context.sources))
             }
         }
     }

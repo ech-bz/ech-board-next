@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use bytes::Bytes;
 use ech_board_entity::{Entity, EntityError, Output};
 use ech_board_program::context::{ServerContext, ServerContextV3, UserRequests};
-use ech_board_program::entity::{Page, PostPage, Thread};
+use ech_board_program::entity::{Page, Post, PostPage, Thread};
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
 use ech_board_server::config::{Config, S3Config};
@@ -27,8 +27,6 @@ pub(crate) struct Source {
 }
 
 pub(crate) struct VisiblePost {
-    pub board: String,
-    pub thread: u64,
     pub number: u64,
     pub text: Option<Bytes>,
     pub generated_text: Option<String>,
@@ -112,11 +110,11 @@ impl Source {
         Ok(Some(bcs::from_bytes(&output.result)?))
     }
 
-    async fn visible_post(
+    async fn public_post(
         &self,
         program: Txid,
         id: Hash,
-    ) -> Result<Option<VisiblePost>, DomainError> {
+    ) -> Result<Option<Entity<Post>>, DomainError> {
         let Some(page) = self.post(program, id).await? else {
             return Ok(None);
         };
@@ -139,6 +137,17 @@ impl Source {
         {
             return Ok(None);
         }
+        Ok(Some(page.view.post))
+    }
+
+    async fn visible_post(
+        &self,
+        program: Txid,
+        id: Hash,
+    ) -> Result<Option<VisiblePost>, DomainError> {
+        let Some(post) = self.public_post(program, id).await? else {
+            return Ok(None);
+        };
         let text = match post.text_hash {
             Some(hash) => Some(self.text(hash).await?),
             None => None,
@@ -152,8 +161,6 @@ impl Source {
         };
         let is_visible = |hash: &Hash| !post.banned_media.contains(hash);
         Ok(Some(VisiblePost {
-            board: post.key.board.clone(),
-            thread: post.thread,
             number: post.key.number,
             text,
             generated_text,
@@ -165,6 +172,23 @@ impl Source {
                 .filter(is_visible)
                 .collect(),
         }))
+    }
+
+    pub(crate) async fn archive_thumbnail(
+        &self,
+        program: Txid,
+        id: Hash,
+        hash: Hash,
+    ) -> Result<Option<Bytes>, DomainError> {
+        let Some(post) = self.public_post(program, id).await? else {
+            return Ok(None);
+        };
+        if post.banned_media.contains(&hash)
+            || (post.generated_image() != Some(hash) && !post.media_hashes.contains(&hash))
+        {
+            return Ok(None);
+        }
+        self.thumbnail(hash).await
     }
 
     pub async fn thumbnail(&self, hash: Hash) -> Result<Option<Bytes>, DomainError> {

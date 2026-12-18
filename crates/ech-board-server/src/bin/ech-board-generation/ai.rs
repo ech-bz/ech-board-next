@@ -17,6 +17,11 @@ pub struct Ai {
     reasoning: AiReasoning,
 }
 
+pub(crate) struct AiInput {
+    pub prompt: String,
+    pub images: Vec<Bytes>,
+}
+
 #[derive(Serialize)]
 struct ResponsesRequest<'a> {
     model: &'a str,
@@ -94,32 +99,65 @@ impl Ai {
     }
 
     pub async fn generate(&self, prompt: &str, images: &[Bytes]) -> Result<Bytes, DomainError> {
-        self.generate_with_instructions(prompt, images, None).await
-    }
-
-    pub(crate) async fn generate_with_instructions(
-        &self,
-        prompt: &str,
-        images: &[Bytes],
-        instructions: Option<&str>,
-    ) -> Result<Bytes, DomainError> {
-        let mut content = Vec::with_capacity(images.len() + 1);
-        content.push(InputContent::InputText { text: prompt });
-        for image in images {
-            content.push(InputContent::InputImage {
-                image_url: format!(
-                    "data:image/jpeg;base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(image)
-                ),
-            });
-        }
-        let request = ResponsesRequest {
-            model: &self.model,
-            instructions,
-            input: vec![InputMessage {
+        let content = std::iter::once(InputContent::InputText { text: prompt })
+            .chain(images.iter().map(input_image))
+            .collect();
+        self.generate_messages(
+            vec![InputMessage {
                 role: "user",
                 content,
             }],
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn generate_with_context(
+        &self,
+        references: &[AiInput],
+        request: &AiInput,
+        instructions: &str,
+    ) -> Result<Bytes, DomainError> {
+        let mut input = Vec::new();
+        if !references.is_empty() {
+            let content = references
+                .iter()
+                .flat_map(|reference| {
+                    std::iter::once(InputContent::InputText {
+                        text: &reference.prompt,
+                    })
+                    .chain(reference.images.iter().map(input_image))
+                })
+                .collect();
+            input.push(InputMessage {
+                role: "user",
+                content,
+            });
+        }
+        let content = request
+            .images
+            .iter()
+            .map(input_image)
+            .chain(std::iter::once(InputContent::InputText {
+                text: &request.prompt,
+            }))
+            .collect();
+        input.push(InputMessage {
+            role: "user",
+            content,
+        });
+        self.generate_messages(input, Some(instructions)).await
+    }
+
+    async fn generate_messages(
+        &self,
+        input: Vec<InputMessage<'_>>,
+        instructions: Option<&str>,
+    ) -> Result<Bytes, DomainError> {
+        let request = ResponsesRequest {
+            model: &self.model,
+            instructions,
+            input,
             max_output_tokens: self.max_tokens,
             store: false,
             reasoning: Reasoning {
@@ -162,6 +200,15 @@ impl Ai {
             return Err(generation_error("ai: empty result".to_string()));
         }
         Ok(Bytes::from(text))
+    }
+}
+
+fn input_image(image: &Bytes) -> InputContent<'_> {
+    InputContent::InputImage {
+        image_url: format!(
+            "data:image/jpeg;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(image)
+        ),
     }
 }
 
