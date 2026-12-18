@@ -84,7 +84,12 @@ impl App {
                         context.instructions,
                     )
                     .await?;
-                Ok(agi::format_references(answer, input.forum, &context.sources))
+                Ok(agi::format_references(
+                    answer,
+                    input.forum,
+                    &context.sources,
+                    &context.image_sources,
+                ))
             }
         }
     }

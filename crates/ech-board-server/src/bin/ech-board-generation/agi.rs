@@ -27,7 +27,6 @@ struct RetrievalRequest<'a> {
 #[derive(Deserialize)]
 pub(crate) struct ArchiveAttachment {
     pub post_id: String,
-    pub post_ref: String,
     pub image_hash: String,
 }
 
@@ -44,7 +43,12 @@ pub(crate) struct Retrieval {
     pub attachments: Vec<ArchiveAttachment>,
 }
 
-pub(crate) fn format_references(answer: Bytes, forum: Hash, sources: &BTreeSet<String>) -> Bytes {
+pub(crate) fn format_references(
+    answer: Bytes,
+    forum: Hash,
+    sources: &BTreeSet<String>,
+    image_sources: &BTreeSet<String>,
+) -> Bytes {
     let text = String::from_utf8_lossy(&answer);
     let forum_prefix = format!("{}/", hex::encode(forum));
     let mut formatted = String::with_capacity(text.len());
@@ -64,7 +68,12 @@ pub(crate) fn format_references(answer: Bytes, forum: Hash, sources: &BTreeSet<S
             continue;
         }
 
-        let raw = rest.strip_prefix(">>").unwrap_or(rest);
+        let image_path = rest.strip_prefix(">>image:");
+        let (raw, allowed_sources) = if let Some(path) = image_path {
+            (path, image_sources)
+        } else {
+            (rest.strip_prefix(">>").unwrap_or(rest), sources)
+        };
         let end = raw
             .find(|character: char| {
                 !character.is_ascii_alphanumeric() && !matches!(character, '/' | '#' | '-' | '_')
@@ -80,9 +89,10 @@ pub(crate) fn format_references(answer: Bytes, forum: Hash, sources: &BTreeSet<S
             }
             let number = post.split_once('#').map_or(post, |(_, number)| number);
             let post_ref = format!("{board}/{number}");
-            sources.contains(&post_ref).then_some(post_ref)
+            allowed_sources.contains(&post_ref).then_some(post_ref)
         });
         if post_ref.is_none()
+            && image_path.is_none()
             && !(marked
                 && (path.contains('/')
                     || (!path.is_empty() && path.bytes().all(|byte| byte.is_ascii_digit()))))

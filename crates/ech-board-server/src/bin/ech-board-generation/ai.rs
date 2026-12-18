@@ -134,14 +134,11 @@ impl Ai {
                 content,
             });
         }
-        let content = request
-            .images
-            .iter()
-            .map(input_image)
-            .chain(std::iter::once(InputContent::InputText {
-                text: &request.prompt,
-            }))
-            .collect();
+        let content = std::iter::once(InputContent::InputText {
+            text: &request.prompt,
+        })
+        .chain(request.images.iter().map(input_image))
+        .collect();
         input.push(InputMessage {
             role: "user",
             content,

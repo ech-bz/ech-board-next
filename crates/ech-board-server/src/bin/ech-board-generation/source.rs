@@ -179,7 +179,7 @@ impl Source {
         program: Txid,
         id: Hash,
         hash: Hash,
-    ) -> Result<Option<Bytes>, DomainError> {
+    ) -> Result<Option<(String, Bytes)>, DomainError> {
         let Some(post) = self.public_post(program, id).await? else {
             return Ok(None);
         };
@@ -188,7 +188,8 @@ impl Source {
         {
             return Ok(None);
         }
-        self.thumbnail(hash).await
+        let post_ref = format!("{}/{}", post.key.board, post.key.number);
+        Ok(self.thumbnail(hash).await?.map(|image| (post_ref, image)))
     }
 
     pub async fn thumbnail(&self, hash: Hash) -> Result<Option<Bytes>, DomainError> {
