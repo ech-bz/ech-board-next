@@ -1,3 +1,5 @@
+import { validBoardSlug } from '../rules/board'
+import { fromHex } from './hex'
 import type { PostPart } from './postPart'
 
 type VariantName = 'Bold' | 'Italic' | 'Underline' | 'Overline' | 'Spoiler' | 'Strike' | 'Sup' | 'Sub'
@@ -15,6 +17,8 @@ const TAG_MAP: Record<string, VariantName> = {
 
 export type PostRef = { forum?: string; board?: string; postNum: number }
 export type ResolvedReply = { forum: Uint8Array; board: string; post: number; author?: Uint8Array }
+type ReplyMode = 'lookup' | 'qualified'
+
 function parsePostRef(raw: string): PostRef | null {
   const parts = raw.split('/')
   if (parts.length > 1 && parts[0] === '') parts.shift()
@@ -37,6 +41,13 @@ function parsePostRef(raw: string): PostRef | null {
   return { forum: forum || undefined, board: board || undefined, postNum: parseInt(numStr, 10) }
 }
 
+function qualifiedReply(ref: PostRef): ResolvedReply | null {
+  const { forum, board, postNum } = ref
+  if (!forum || !/^[0-9a-f]{64}$/i.test(forum) || !board || !validBoardSlug(board)) return null
+  if (!Number.isSafeInteger(postNum) || postNum < 1) return null
+  return { forum: fromHex(forum), board, post: postNum }
+}
+
 export type ParsedPart =
   | { kind: 'plain'; text: string }
   | { kind: 'code'; text: string }
@@ -47,22 +58,23 @@ export type ParsedPart =
   | { kind: 'fold'; title: string; children: ParsedPart[] }
   | { kind: 'reply'; forum: Uint8Array; board: string; post: number; author?: Uint8Array }
 
-export function* scanBbCode(text: string, resolveReplies = false): Generator<PostRef, ParsedPart[], ResolvedReply | null> {
+export function* scanBbCode(text: string, replyMode?: ReplyMode): Generator<PostRef, ParsedPart[], ResolvedReply | null> {
   const result: ParsedPart[] = []
   let i = 0
 
   while (i < text.length) {
-    if (text[i] === '>' && text[i + 1] === '>' && resolveReplies) {
+    if (text[i] === '>' && text[i + 1] === '>' && replyMode) {
       const start = i + 2
       let end = start
       while (end < text.length && /[A-Za-z0-9/:._-]/.test(text[end])) end++
       let raw = text.slice(start, end)
       while (raw.length > 0 && !/[A-Za-z0-9]/.test(raw[raw.length - 1])) raw = raw.slice(0, -1)
       const ref = parsePostRef(raw)
-      const resolved = ref ? yield ref : null
+      let resolved: ResolvedReply | null = null
+      if (ref) resolved = replyMode === 'lookup' ? yield ref : qualifiedReply(ref)
       if (resolved) {
         result.push({ kind: 'reply', forum: resolved.forum, board: resolved.board, post: resolved.post, author: resolved.author })
-        i = end
+        i = start + raw.length
         continue
       }
       pushPlain(result, '>>')
@@ -73,7 +85,7 @@ export function* scanBbCode(text: string, resolveReplies = false): Generator<Pos
     if (text[i] !== '[') {
       let end = text.indexOf('[', i)
       if (end === -1) end = text.length
-      const gtGt = resolveReplies ? text.indexOf('>>', i) : -1
+      const gtGt = replyMode ? text.indexOf('>>', i) : -1
       if (gtGt !== -1 && gtGt < end) end = gtGt
       if (end > i) {
         pushPlain(result, text.slice(i, end))
@@ -114,7 +126,7 @@ export function* scanBbCode(text: string, resolveReplies = false): Generator<Pos
         continue
       }
       const inner = text.slice(closeBracket + 1, endTag)
-      const children = yield* scanBbCode(inner, resolveReplies)
+      const children = yield* scanBbCode(inner, replyMode)
       result.push({ kind: 'secret', children })
       i = endTag + closeTag.length
       continue
@@ -130,7 +142,7 @@ export function* scanBbCode(text: string, resolveReplies = false): Generator<Pos
         continue
       }
       const inner = text.slice(closeBracket + 1, endTag)
-      const children = yield* scanBbCode(inner, resolveReplies)
+      const children = yield* scanBbCode(inner, replyMode === 'qualified' ? undefined : replyMode)
       result.push({ kind: 'link', url, children })
       i = endTag + closeTag.length
       continue
@@ -145,7 +157,7 @@ export function* scanBbCode(text: string, resolveReplies = false): Generator<Pos
         continue
       }
       const inner = text.slice(closeBracket + 1, endTag)
-      const children = yield* scanBbCode(inner, resolveReplies)
+      const children = yield* scanBbCode(inner, replyMode)
       result.push({ kind: 'fold', title, children })
       i = endTag + FOLD_CLOSE.length
       continue
@@ -181,7 +193,7 @@ export function* scanBbCode(text: string, resolveReplies = false): Generator<Pos
     }
 
     const inner = text.slice(closeBracket + 1, endTag)
-    const children = yield* scanBbCode(inner, resolveReplies)
+    const children = yield* scanBbCode(inner, replyMode)
     result.push({ kind: 'formatted', variant, children })
     i = endTag + closeTag.length
   }
@@ -259,6 +271,6 @@ export function parsePublicBbCode(text: string): PostPart[] {
     const result = publicPostPart(part, 'children' in part ? convert(part.children) : undefined)
     return result ? [result] : []
   })
-  const parsed = scanBbCode(text).next()
+  const parsed = scanBbCode(text, 'qualified').next()
   return parsed.done ? convert(parsed.value) : []
 }

@@ -8,7 +8,7 @@ export type { ParsedPart, PostRef, ResolvedReply }
 export type PostResolver = (ref: PostRef) => Promise<ResolvedReply | null>
 
 export async function parseBbCode(text: string, resolvePost?: PostResolver): Promise<ParsedPart[]> {
-  const scanner = scanBbCode(text, !!resolvePost)
+  const scanner = scanBbCode(text, resolvePost ? 'lookup' : undefined)
   let result = scanner.next()
   while (!result.done) result = scanner.next(await resolvePost!(result.value))
   return result.value
