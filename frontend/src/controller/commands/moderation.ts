@@ -10,6 +10,7 @@ import type { EntityUpdate } from '../state/entities.types'
 
 import { toHex } from '../../model/content/hex'
 import type { Post } from '../../model/entities/post'
+import { RequestError } from '../../model/errors'
 import type { BanScope } from '../../model/rules/permissions'
 import {
   roleForBan,
@@ -40,11 +41,13 @@ export interface ModEnv {
   roles: RoleOption[]
   rolesForThread: (threadId: string) => RoleOption[]
   onPostContent?: (hashHex: string, blob: Uint8Array) => void
-  onError: (e: unknown) => void
 }
 
 type PostModAction = 'delete' | 'restore'
 type ThreadModAction = 'close' | 'open' | 'delete' | 'restore'
+export type BoardSelectionAction =
+  | { kind: 'delete' }
+  | { kind: 'ban' | 'deleteBan'; scope: BanScope; durationMs: number; reason: string }
 
 const text = new TextEncoder()
 
@@ -61,7 +64,7 @@ function postNumber(post: Post): number {
   return post.number
 }
 
-export function createModActions(getEnv: () => ModEnv, model: ForumState, commit: Commit, gateway: ForumGateway) {
+export function createModActions(getEnv: () => ModEnv, model: ForumState, commit: Commit, gateway: ForumGateway, onError: (error: unknown) => void) {
   const busy = () => model.operations.moderating
   const setBusy = (moderating: boolean) => commit({ type: 'operations.patch', value: { moderating } })
 
@@ -71,9 +74,10 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     try {
       await fn()
     } catch (error) {
-      getEnv().onError(error)
+      onError(error)
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
 
   const roleForPost = (post: Post, env: ModEnv, action: 'edit' | 'delete' | 'restore' | 'ban_media' | 'unban_media'): RoleOption => {
@@ -88,7 +92,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     return role
   }
 
-  const submit = async (env: ModEnv, role: RoleOption, call: Call, blobs: { hash: string; bytes: Uint8Array }[] = []) => {
+  const submit = async (env: Pick<ModEnv, 'relayUrl'>, role: RoleOption, call: Call, blobs: { hash: string; bytes: Uint8Array }[] = []) => {
     const api = await gateway.connect(env.relayUrl)
     await api.append(call, blobs, roleTweak(role))
   }
@@ -159,7 +163,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     return { hash, blobs: [{ hash, bytes: text.encode(reason) }] }
   }
 
-  const banTarget = (env: ModEnv, scope: BanScope, threadId: string, target: string, author: string, reason: string | null, expires: bigint | null) =>
+  const banTarget = (env: Pick<ModEnv, 'boardId'>, scope: BanScope, threadId: string, target: string, author: string, reason: string | null, expires: bigint | null) =>
     scope === 'forum'
       ? Calls.forum.ban(target, author, reason, expires)
       : scope === 'board'
@@ -272,7 +276,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     )
   }
 
-  const threadCall = (_env: ModEnv, threadId: string, action: ThreadModAction) =>
+  const threadCall = (threadId: string, action: ThreadModAction) =>
     action === 'close'
       ? Calls.thread.set_closed(threadId, true)
       : action === 'open'
@@ -284,16 +288,80 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       const env = getEnv()
       const role = roleForThreadAction(action, env.rolesForThread(threadId))
       if (!signable(role)) throw new Error(`no role for ${action}`)
-      await submit(env, role, threadCall(env, threadId, action))
+      await submit(env, role, threadCall(threadId, action))
     })
+
+  const runBoardSelection = async (
+    forumId: string,
+    boardId: string,
+    ids: readonly string[],
+    action: BoardSelectionAction,
+  ): Promise<boolean> => {
+    if (model.operations.selectionProgress || !ids.length) return false
+    let completed = false
+    await runAction(async () => {
+      const scope = model.scopes[forumKey(forumId)]
+      const board = scope?.entities.boards[boardId]
+      if (!scope || !board) throw new Error('board is not loaded')
+      const env = { boardId, relayUrl: scope.relayUrl }
+      const threads = ids.map((id) => {
+        const thread = scope.entities.threads[id]
+        if (!thread || thread.board !== board.slug) throw new Error('thread is not loaded on this board')
+        return thread
+      })
+
+      const deletions = action.kind === 'ban' ? [] : threads.filter((thread) => !thread.deleted).map((thread) => {
+        const role = roleForThreadAction('delete', thread.roles)
+        if (!role) throw new Error('no role for thread deletion')
+        return { role, call: threadCall(thread.id, 'delete') }
+      })
+      const bans: { role: RoleOption; call: Call }[] = []
+      const reason = reasonOf(action.kind === 'delete' ? '' : action.reason)
+      if (action.kind !== 'delete') {
+        const expires = expiresOf(action.durationMs)
+        for (const thread of threads) {
+          const post = thread.opId ? scope.entities.posts[thread.opId] : undefined
+          if (!post || post.author === null) throw new Error('thread author is unavailable')
+          const role = roleForBan(action.scope, action.scope === 'thread' ? thread.roles : board.roles)
+          if (!role) throw new Error(`no role for ${action.scope} ban`)
+          bans.push({ role, call: banTarget(env, action.scope, thread.id, toHex(post.txid), post.author, reason.hash, expires) })
+        }
+      }
+
+      const total = bans.length + deletions.length
+      let done = 0
+      const reportProgress = () => commit({ type: 'operations.patch', value: { selectionProgress: { done, total } } })
+      if (total) reportProgress()
+      try {
+        for (const { role, call } of bans) {
+          try {
+            await submit(env, role, call, reason.blobs)
+          } catch (error) {
+            if (!(error instanceof RequestError && error.detail.code === 'AlreadyBanned')) throw error
+          }
+          done++
+          reportProgress()
+        }
+        for (const { role, call } of deletions) {
+          await submit(env, role, call)
+          done++
+          reportProgress()
+        }
+        completed = true
+      } finally {
+        if (total) commit({ type: 'operations.patch', value: { selectionProgress: null } })
+      }
+    })
+    return completed
+  }
 
   const runThreadCloseDelete = (threadId: string) =>
     runAction(async () => {
       const env = getEnv()
       const role = roleForThreadAction('delete', env.rolesForThread(threadId))
       if (!signable(role)) throw new Error('no role for close/delete')
-      await submit(env, role, threadCall(env, threadId, 'close'))
-      await submit(env, role, threadCall(env, threadId, 'delete'))
+      await submit(env, role, threadCall(threadId, 'close'))
+      await submit(env, role, threadCall(threadId, 'delete'))
     })
 
   const runThreadEditTopic = (threadId: string, topic: string) =>
@@ -447,6 +515,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     runPostBanMedia,
     runPostUnbanMedia,
     runThreadAction,
+    runBoardSelection,
     runThreadCloseDelete,
     runThreadEditTopic,
     runBanTxid,

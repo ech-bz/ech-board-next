@@ -6,7 +6,8 @@ import { useForumController, useForumModel, useForumQueries } from '../bindings/
 import { useI18n } from '../i18n'
 import { useRoutes } from '../route'
 import { Button } from './Button'
-import { PostBody, type PostViewCtx } from './Post'
+import { PostBody, postVariants, type PostViewCtx } from './Post'
+import { SelectionCheckbox, type SelectionCheckboxProps } from './SelectionCheckbox'
 
 const sectionVariants = cva('pr-3.5')
 const separatorVariants = cva('my-3 -ml-[var(--board-list-padding-left)] -mr-[var(--board-list-padding-right)] h-px bg-separator bg-clip-content px-2')
@@ -22,6 +23,9 @@ export function ThreadPreview(props: {
   active: boolean
   slug?: string
   onOpen: (number: number) => void
+  selectable: boolean
+  selected: boolean
+  onSelect: (shift: boolean) => void
 }) {
   const { threadPath } = useRoutes()
   const { t, hideThreadsCompletely } = useI18n()
@@ -29,7 +33,16 @@ export function ThreadPreview(props: {
   const model = useForumModel()
   const read = useForumQueries()
   const post = () => model.scopes[forumKey(props.ctx.forumId)]?.entities.threads[props.id]
-  const op = () => read.get(post()?.opId ?? '', props.ctx.forumId)
+  const op = () => {
+    const source = read.get(post()?.opId ?? '', props.ctx.forumId)
+    return source?.locallyVisible ? source : undefined
+  }
+  const threadSelection = (number: number): SelectionCheckboxProps => ({
+    label: t('ui.threadLabel', { n: number }),
+    checked: props.selected,
+    onToggle: props.onSelect,
+  })
+  const selectionCardClass = () => postVariants({ selected: props.selected, class: 'flex items-center gap-1.5' })
   const hide = () => {
     store.setThreadHidden(props.id, true)
   }
@@ -57,7 +70,14 @@ export function ThreadPreview(props: {
           >
             <section class={sectionVariants()} data-post-column="">
               <div class={postsColumnVariants()}>
-                <Show when={op()}>
+                <Show when={op()} fallback={
+                  <Show when={props.selectable}>
+                    <div class={selectionCardClass()}>
+                      <SelectionCheckbox {...threadSelection(row().number)} />
+                      <span class="text-sm text-secondary">{t('ui.threadLabel', { n: row().number })}</span>
+                    </div>
+                  </Show>
+                }>
                   {(view) => (
                     <PostBody
                       post={view()}
@@ -70,6 +90,7 @@ export function ThreadPreview(props: {
                       threadNum={row().number}
                       previewOrdinal={row().previewOrdinals.get(view().number) ?? null}
                       active={props.active}
+                      selection={props.selectable ? threadSelection(row().number) : undefined}
                       boardPage
                     />
                   )}

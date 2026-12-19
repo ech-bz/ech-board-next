@@ -31,6 +31,7 @@ import { PostStatus } from './PostStatus'
 import { PostRefLink } from './preview/PostRefLink'
 import { ReactionPicker } from './ReactionPicker'
 import { RetryImage } from './RetryImage'
+import { SelectionCheckbox, type SelectionCheckboxProps } from './SelectionCheckbox'
 
 export interface PostViewCtx {
   relayUrl: string
@@ -38,7 +39,7 @@ export interface PostViewCtx {
   boardId: string
 }
 
-const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-1.5', {
+export const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-1.5', {
   variants: {
     threadRow: { true: 'isolate', false: 'will-change-transform' },
     variant: {
@@ -98,6 +99,7 @@ interface PostBodyProps {
   searchText?: PostText
   searchMatches?: readonly ThreadSearchMatch[]
   activeMatch?: ThreadSearchMatch
+  selection?: SelectionCheckboxProps
 }
 
 export function PostBody(props: PostBodyProps) {
@@ -159,8 +161,12 @@ function PostCard(props: PostBodyProps) {
     else setLocalExpanded(!localExpanded())
   }
   let postEl: HTMLElement | undefined
-  const selectable = () => !!selection?.canSelect()
-  const selected = () => !!selection?.selected().has(props.post.id)
+  const selectable = () => !!props.selection || !!selection?.canSelect()
+  const selected = () => props.selection?.checked ?? !!selection?.selected().has(props.post.id)
+  const toggleSelection = (shift: boolean) => {
+    if (props.selection) props.selection.onToggle(shift)
+    else selection?.toggle(props.post.id, shift)
+  }
   if (!props.expansion) observePostGrowth(() => props.post, () => postEl, () => !!props.tooltip)
   const insertNo = () => {
     const quote = composer.takeQuote()
@@ -207,17 +213,11 @@ function PostCard(props: PostBodyProps) {
     >
       <div class={'flex items-center gap-1.5 text-sm leading-none text-secondary [&_*]:leading-none'} classList={{ 'mb-1.5': !props.post.locallyHidden && hasBody() }}>
         <Show when={selectable()}>
-          <span
-            role="checkbox"
-            aria-checked={selected()}
-            class={'relative flex flex-none cursor-pointer items-center'}
-            onClick={(e) => {
-              e.stopPropagation()
-              selection?.toggle(props.post.id, e.shiftKey)
-            }}
-          >
-            <input type="checkbox" class={'relative size-4 cursor-pointer appearance-none rounded-adj-sm border border-separator bg-panel2 checked:border-accent checked:bg-accent'} checked={selected()} readOnly />
-          </span>
+          <SelectionCheckbox
+            checked={selected()}
+            label={props.selection?.label ?? `#${props.post.number}`}
+            onToggle={toggleSelection}
+          />
         </Show>
         <div class={'flex min-w-0 flex-1 flex-wrap items-center gap-1.5'}>
           <Show when={!props.post.locallyHidden}>

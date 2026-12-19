@@ -6,6 +6,7 @@ import type { Media, MediaReference } from '../entities/media'
 import type { Post } from '../entities/post'
 import type { PostReferences } from '../entities/postReference'
 import type { Thread } from '../entities/thread'
+import type { Selection } from '../rules/selection'
 import { emptyDraft, type ComposerDraft } from './composer'
 import { emptyDialogs, type DialogState } from './dialogs'
 import type { NavigationState } from './navigation'
@@ -79,7 +80,7 @@ export interface PostPreview {
 export interface ForumState {
   realtime: { phase: 'idle' | 'loading' | 'live' | 'disconnected'; events: string[] }
   dialogs: DialogState
-  selection: { ids: string[]; lastId: string | null }
+  selection: Selection
   gallery: { forumId: string; postId: string; hash: string } | null
   audio: (MediaReference & { forumId: string; threadId: string; playing: boolean }) | null
   unread: UnreadState

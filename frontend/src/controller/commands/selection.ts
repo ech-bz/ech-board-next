@@ -1,3 +1,4 @@
+import { toggleSelection } from '../../model/rules/selection'
 import type { ForumQueries } from '../../model/selectors/queries'
 import type { ForumState } from '../../model/state/forum'
 import type { Commit } from '../commit'
@@ -14,26 +15,8 @@ export function createSelectionCommands(model: ForumState, read: ForumQueries, m
       if (selected.length !== ids.length) commit({ type: 'selection.set', value: { ids: selected, lastId: selected.length ? model.selection.lastId : null } })
     },
     toggle(id: string, shift: boolean) {
-      const ordered = read.postsOf(model.preferences.showDeleted)
-      const selected = new Set(model.selection.ids)
-      const previous = model.selection.lastId
-      const end = ordered.indexOf(id)
-      if (end < 0) return
-      let start = previous ? ordered.indexOf(previous) : -1
-      if (shift && previous && start < 0) {
-        let distance = Infinity
-        ordered.forEach((candidate, index) => {
-          if (selected.has(candidate) && Math.abs(index - end) < distance) {
-            distance = Math.abs(index - end)
-            start = index
-          }
-        })
-      }
-      if (shift && previous && start >= 0) {
-        for (let index = Math.min(start, end); index <= Math.max(start, end); index++) selected.add(ordered[index])
-      } else if (selected.has(id)) selected.delete(id)
-      else selected.add(id)
-      commit({ type: 'selection.set', value: { ids: [...selected], lastId: id } })
+      const value = toggleSelection(read.postsOf(model.preferences.showDeleted), model.selection, id, shift)
+      if (value) commit({ type: 'selection.set', value })
     },
     selectAuthor(id: string) {
       const author = read.get(id)?.author

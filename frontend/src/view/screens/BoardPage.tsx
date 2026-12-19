@@ -1,8 +1,13 @@
 import { cva } from 'class-variance-authority'
-import { createEffect, createSignal, For, on, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
+import { Portal } from 'solid-js/web'
+import type { BoardSelectionAction } from '../../controller/commands/moderation'
+import { roleForBan, roleForThreadAction } from '../../model/rules/permissions'
+import { toggleSelection, type Selection } from '../../model/rules/selection'
 import { visibleBoardThread } from '../../model/selectors/collections'
 import { forumKey } from '../../model/selectors/forum'
 import { useForumController, useForumModel, useLoadingMore } from '../bindings/forum'
+import { BanModal } from '../components/BanModal'
 import { useIsMobile } from '../components/Gallery/useIsMobile'
 import { IconButton } from '../components/IconButton'
 import { DropdownMenu, type MenuItem } from '../components/Menu/DropdownMenu'
@@ -19,6 +24,7 @@ import { SquarePenIcon } from '../icons/SquarePenIcon'
 import { useMobileTabs } from '../interactions/mobileNav'
 import { createPullToRefresh } from '../interactions/pullToRefresh'
 import { useNav } from '../nav'
+import { ProgressPill } from '../postSelection/ProgressPill'
 import { useRoutes, type Route } from '../route'
 
 const screenVariants = cva('board-viewport relative flex h-dvh min-w-0 flex-col')
@@ -39,6 +45,8 @@ const downSlotVariants = cva('absolute inset-x-0', {
   variants: { mobile: { true: 'bottom-[calc(var(--mobile-tab)+max(16px,env(safe-area-inset-bottom,0px)))]', false: 'bottom-3' } },
 })
 
+type BanSelection = { boardId: string; threadIds: string[]; kind: 'ban' | 'deleteBan' }
+
 export function BoardPage(props: { forumId: string; slug: string; active: boolean; restoring: boolean; host?: string }) {
   const { t, showDeleted } = useI18n()
   const mobile = useIsMobile()
@@ -50,11 +58,40 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
     return current?.entities.boards[current.boardIds[props.slug]]
   }
   const feed = () => scope()?.boardViews[props.slug]
-  const rows = () => {
+  const rows = createMemo(() => {
     const current = scope()
     const ids = current?.boardViews[props.slug]?.threadIds ?? []
     return !current || showDeleted() ? ids : ids.filter((id) => visibleBoardThread(current, id))
+  })
+  const selectableIds = createMemo(() => {
+    const current = scope()
+    if (!props.active || !current) return []
+    return rows().filter((id) => {
+      const thread = current.entities.threads[id]
+      return thread && !thread.locallyHidden && roleForThreadAction('delete', thread.roles) !== null
+    })
+  })
+  const selectable = createMemo(() => new Set(selectableIds()))
+  const [selection, setSelection] = createSignal<Selection>({ ids: [], lastId: null })
+  const [banSelection, setBanSelection] = createSignal<BanSelection>()
+  const selected = createMemo(() => new Set(selection().ids))
+  const clearSelection = () => setSelection({ ids: [], lastId: null })
+  const selectThread = (id: string, shift: boolean) => {
+    const next = toggleSelection(selectableIds(), selection(), id, shift)
+    if (next) setSelection(next)
   }
+  createEffect(on(selectable, (available) => {
+    const { ids, lastId } = selection()
+    if (!props.active) {
+      if (lastId !== null) clearSelection()
+      setBanSelection(undefined)
+      return
+    }
+    const remaining = ids.filter((id) => available.has(id))
+    if (remaining.length !== ids.length) {
+      setSelection({ ids: remaining, lastId: remaining.length ? lastId : null })
+    }
+  }))
   const ctx = () => ({ relayUrl: scope()?.relayUrl ?? '', forumId: props.forumId, boardId: info()?.id ?? '' })
   const heading = () => {
     const description = info()?.description
@@ -63,6 +100,18 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
   const loadingMore = useLoadingMore()
   const ea = useEntityActions()
   const store = useForumController()
+  const moderationBusy = () => model.operations.moderating || model.operations.selectionProgress !== null
+  const moderateSelection = async (boardId: string, ids: string[], action: BoardSelectionAction) => {
+    const completed = await store.moderation.runBoardSelection(props.forumId, boardId, ids, action)
+    if (completed && props.active) {
+      const processed = new Set(ids)
+      setSelection((current) => {
+        const remaining = current.ids.filter((id) => !processed.has(id))
+        return { ids: remaining, lastId: remaining.length ? current.lastId : null }
+      })
+    }
+    return completed
+  }
   const nav = useNav()
   const { routeToPath } = useRoutes()
   const compose = () => nav.navigate({ page: 'compose', forumId: props.forumId, slug: props.slug })
@@ -116,6 +165,39 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
     items.push({ label: t('mod.bans'), onClick: () => ea.openBans(t('mod.bans'), 'board', board.id) })
     items.push({ label: t('mod.moderators'), onClick: () => ea.openBoardModerators() })
     items.push({ label: t('mod.manageBoard'), onClick: ea.openBoardSettings })
+    if (!selected().size) return items
+    const current = scope()
+    if (current && !moderationBusy()) {
+      const threads = selection().ids.flatMap((id) => {
+        const thread = current.entities.threads[id]
+        return thread && selectable().has(id) ? [thread] : []
+      })
+      const deletable = threads.filter((thread) => !thread.deleted).map((thread) => thread.id)
+      const bannable = threads.filter((thread) => {
+        const op = thread.opId ? current.entities.posts[thread.opId] : undefined
+        return op && op.author !== null && roleForBan('thread', thread.roles)
+      }).map((thread) => thread.id)
+      if (deletable.length) {
+        items.push({
+          label: t('select.deleteSelected', { n: deletable.length }),
+          danger: true,
+          onClick: () => { void moderateSelection(board.id, deletable, { kind: 'delete' }) },
+        })
+      }
+      if (bannable.length) {
+        items.push({
+          label: t('select.banSelected', { n: bannable.length }),
+          danger: true,
+          onClick: () => setBanSelection({ boardId: board.id, threadIds: bannable, kind: 'ban' }),
+        })
+        items.push({
+          label: t('select.deleteBanSelected', { n: bannable.length }),
+          danger: true,
+          onClick: () => setBanSelection({ boardId: board.id, threadIds: bannable, kind: 'deleteBan' }),
+        })
+      }
+    }
+    items.push({ label: t('select.clear'), onClick: clearSelection })
     return items
   }
   return (
@@ -152,6 +234,9 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
                   active={props.active}
                   slug={props.slug}
                   onOpen={openThread}
+                  selectable={selectable().has(id)}
+                  selected={selected().has(id)}
+                  onSelect={(shift) => selectThread(id, shift)}
                 />
               )}
             </For>
@@ -178,6 +263,25 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
       </Show>
       <Show when={mobile()}>
         <TabBar boardsActive settingsActive={false} onGoHome={tabs.goHome} onOpenSettings={tabs.openSettings} />
+      </Show>
+      <Show when={props.active && model.operations.selectionProgress}>
+        {(progress) => <ProgressPill label={t('select.progress', { done: progress().done, total: progress().total })} />}
+      </Show>
+      <Show when={props.active && banSelection()} keyed>
+        {(request) => (
+          <Portal>
+            <BanModal
+              roleKinds={scope()?.entities.threads[request.threadIds[0]]?.roles.map((role) => role.kind) ?? []}
+              txid={null}
+              busy={moderationBusy()}
+              onClose={() => setBanSelection(undefined)}
+              onBan={async (scope, durationMs, reason) => {
+                const completed = await moderateSelection(request.boardId, request.threadIds, { kind: request.kind, scope, durationMs, reason })
+                if (completed && banSelection() === request) setBanSelection(undefined)
+              }}
+            />
+          </Portal>
+        )}
       </Show>
     </section>
   )
