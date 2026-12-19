@@ -9,7 +9,14 @@ import { Button } from './Button'
 import { PostBody, postVariants, type PostViewCtx } from './Post'
 import { SelectionCheckbox, type SelectionCheckboxProps } from './SelectionCheckbox'
 
-const separatorVariants = cva('my-3 -ml-[var(--post-list-padding-left)] -mr-[var(--post-list-padding-right)] h-px bg-separator bg-clip-content px-2')
+const separatorVariants = cva('-ml-[var(--post-list-padding-left)] -mr-[var(--post-list-padding-right)] h-0.5 bg-secondary/40 bg-clip-content px-2', {
+  variants: {
+    compact: {
+      true: 'my-3 has-[+[data-hidden-thread]]:bg-transparent',
+      false: 'my-5',
+    },
+  },
+})
 const hiddenLabelVariants = cva('cursor-pointer px-0.5 text-lg leading-none italic text-secondary')
 const postsColumnVariants = cva('flex w-fit max-w-full flex-col')
 const actionRowVariants = cva('flex items-center gap-2 max-w-post')
@@ -57,7 +64,7 @@ export function ThreadPreview(props: {
           <Show
             when={!row().locallyHidden}
             fallback={
-              <section>
+              <section data-hidden-thread="">
                 <div
                   class={hiddenLabelVariants()}
                   onClick={() => {
@@ -128,7 +135,7 @@ export function ThreadPreview(props: {
               </div>
             </section>
           </Show>
-          <div class={separatorVariants()} />
+          <div class={separatorVariants({ compact: row().locallyHidden })} />
         </Show>
       )}
     </Show>
