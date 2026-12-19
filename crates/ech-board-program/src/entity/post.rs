@@ -316,6 +316,7 @@ impl Post {
         }
         let bump = thread.live_posts()? < board.bump_limit as u64 && !thread.pinned;
         let post_number = board.allocate_post(number, thread.bump, bump)?;
+        let is_op = post_number == number;
         if bump {
             thread.bump = post_number;
         }
@@ -328,6 +329,7 @@ impl Post {
         let user = User::record_post(
             board.post_rate_limit_ms,
             pow_bits,
+            is_op,
             min_posts,
             !media_hashes.is_empty(),
             board.key.slug.clone(),
@@ -369,7 +371,7 @@ impl Post {
             .checked_add(1)
             .ok_or(ForumError::CounterOverflow)?;
         thread.posts.insert(&thread.post_count, &post_number)?;
-        if post_number != number {
+        if !is_op {
             thread.last_posts.push(post_number);
             if thread.last_posts.len() > 3 {
                 thread.last_posts.remove(0);

@@ -85,6 +85,7 @@ impl User {
     pub(crate) fn record_post(
         post_rate_limit_ms: u32,
         pow_bits: u8,
+        is_op: bool,
         min_posts: u64,
         has_media: bool,
         board: String,
@@ -100,12 +101,12 @@ impl User {
             if has_media && posts == 0 {
                 return Err(ForumError::MediaRequiresPost);
             }
-            let totals = user.total_counters();
             let now = Context::time();
             if now.saturating_sub(user.last_post) < post_rate_limit_ms as u64 {
                 return Err(ForumError::RateLimited);
             }
-            if totals.posts == 0 && Self::leading_zero_bits(&Context::txid()) < u32::from(pow_bits)
+            if (is_op || posts == 0)
+                && Self::leading_zero_bits(&Context::txid()) < u32::from(pow_bits)
             {
                 return Err(ForumError::PowRequired);
             }
