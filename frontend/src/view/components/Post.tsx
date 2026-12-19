@@ -51,6 +51,9 @@ export const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-a
     selected: {
       true: 'outline outline-accent -outline-offset-[1.5px] outline-[1.5px]',
     },
+    deleted: {
+      true: 'isolate after:pointer-events-none after:absolute after:inset-0 after:z-[1] after:rounded-[inherit] after:bg-bg/50',
+    },
     tooltip: {
       true: 'outline outline-glass2 -outline-offset-[1px] outline-[1px]',
     },
@@ -206,6 +209,7 @@ function PostCard(props: PostBodyProps) {
       class={postVariants({
         variant: props.post.op ? 'op' : props.post.mine ? 'mine' : props.post.repliedMine ? 'repliedMine' : 'default',
         selected: selected(),
+        deleted: props.post.hidden,
         threadRow: !!props.expansion,
         tooltip: !!props.tooltip,
       })}

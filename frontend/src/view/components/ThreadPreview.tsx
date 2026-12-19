@@ -33,8 +33,9 @@ export function ThreadPreview(props: {
   const model = useForumModel()
   const read = useForumQueries()
   const post = () => model.scopes[forumKey(props.ctx.forumId)]?.entities.threads[props.id]
+  const opSource = () => read.get(post()?.opId ?? '', props.ctx.forumId)
   const op = () => {
-    const source = read.get(post()?.opId ?? '', props.ctx.forumId)
+    const source = opSource()
     return source?.locallyVisible ? source : undefined
   }
   const threadSelection = (number: number): SelectionCheckboxProps => ({
@@ -42,7 +43,11 @@ export function ThreadPreview(props: {
     checked: props.selected,
     onToggle: props.onSelect,
   })
-  const selectionCardClass = () => postVariants({ selected: props.selected, class: 'flex items-center gap-1.5' })
+  const selectionCardClass = () => postVariants({
+    selected: props.selected,
+    deleted: post()?.deleted || opSource()?.deleted,
+    class: 'flex items-center gap-1.5',
+  })
   const hide = () => {
     store.setThreadHidden(props.id, true)
   }
