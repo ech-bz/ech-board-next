@@ -1,6 +1,6 @@
 import { Router, Route as RouterRoute, useIsRouting, useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from 'solid-js'
 import type { ForumRuntime } from '../controller/createController'
 import { forumKey } from '../model/selectors/forum'
 import { findForum } from '../model/selectors/navigation'
@@ -122,18 +122,21 @@ function Shell() {
     const current = route()
     return current.page === 'board' ? current : null
   })
-  const boardViews = createMemo(() => Object.values(model.scopes).flatMap((scope) => (
-    Object.keys(scope.boardViews).map((slug) => `${scope.root}/${slug}`)
-  )))
   const activeBoard = createMemo(() => {
     const board = boardRoute()
     return board ? `${forumKey(board.forumId)}/${board.slug}` : null
   })
+  const retainedBoardKey = createMemo<string | null>((previous) => {
+    const key = activeBoard() ?? previous
+    if (key === null) return null
+    const [forumId, slug] = key.split('/')
+    return model.scopes[forumId]?.boardViews[slug] ? key : null
+  }, null)
   const cachedBoard = () => {
     const active = activeBoard()
     const failed = model.navigation.route
     if (error() && failed?.page === 'board' && active === `${forumKey(failed.forumId)}/${failed.slug}`) return false
-    return active !== null && boardViews().includes(active)
+    return active !== null && active === retainedBoardKey()
   }
   const catalogRoute = createMemo(() => {
     const current = route()
@@ -195,12 +198,12 @@ function Shell() {
                   <TitleSync boards={boards()} />
                   <aside class={asideVariants({ collapsed: collapsed() })}>{panel()}</aside>
                   <main ref={held.ref} class={mainVariants({ offset: collapsed() ? 'collapsed' : 'nav' })} style={{ 'min-height': !cachedBoard() && !cachedThread() && (loading() || (refreshing() && !threadRoute())) ? `${held.height()}px` : '' }}>
-                    <For each={boardViews()}>
+                    <Show when={retainedBoardKey()} keyed>
                       {(key) => {
                         const [forumId, slug] = key.split('/')
-                        return <BoardPage forumId={forumId} slug={slug} active={cachedBoard() && activeBoard() === key} restoring={historyPath() !== undefined} host={forumHost(forumId)} />
+                        return <BoardPage forumId={forumId} slug={slug} active={cachedBoard() && activeBoard() === key} host={forumHost(forumId)} />
                       }}
-                    </For>
+                    </Show>
                     <Show when={retainedThreadKey()} keyed>
                       {(_key) => {
                         const thread = model.retainedThread!

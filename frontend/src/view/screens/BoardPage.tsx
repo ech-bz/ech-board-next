@@ -47,7 +47,7 @@ const downSlotVariants = cva('absolute inset-x-0', {
 
 type BanSelection = { boardId: string; threadIds: string[]; kind: 'ban' | 'deleteBan' }
 
-export function BoardPage(props: { forumId: string; slug: string; active: boolean; restoring: boolean; host?: string }) {
+export function BoardPage(props: { forumId: string; slug: string; active: boolean; host?: string }) {
   const { t, showDeleted } = useI18n()
   const mobile = useIsMobile()
   const tabs = useMobileTabs()
@@ -146,9 +146,6 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
     && model.page.forumId === props.forumId && model.page.boardId === info()?.id
     && !model.navigation.loading && !model.navigation.refreshing
   const pull = createPullToRefresh(scroller, canLoad, () => { void store.refreshPage() })
-  createEffect(on(() => props.active, (active) => {
-    if (active && !props.restoring) scrollUp()
-  }, { defer: true }))
   let sentinel!: HTMLDivElement
   createEffect(() => {
     const root = scroller()
