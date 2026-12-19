@@ -102,6 +102,17 @@
 @utility w-tooltip { width: 120px; }
 @utility max-h-debug { max-height: 40vh; }
 @utility max-w-post { max-width: min(var(--post-max-w), 100%); }
+@utility post-list-gutters {
+  --post-list-padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+  --post-list-padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+  padding-left: var(--post-list-padding-left);
+  padding-right: var(--post-list-padding-right);
+
+  @media (min-width: 900px) {
+    --post-list-padding-left: 1rem;
+    --post-list-padding-right: 0.875rem;
+  }
+}
 @utility glass {
   -webkit-backdrop-filter: blur(24px) saturate(150%);
   backdrop-filter: blur(24px) saturate(150%);

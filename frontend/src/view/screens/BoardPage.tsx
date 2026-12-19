@@ -31,11 +31,11 @@ const screenVariants = cva('board-viewport relative flex h-dvh min-w-0 flex-col'
 const scrollVariants = cva('min-h-0 flex-1 overflow-y-auto overscroll-y-none [scrollbar-gutter:stable]')
 const headerIconBtnVariants = cva('px-1 py-2 hover:bg-hover')
 const boardMenuTriggerVariants = cva('px-1 py-2 hover:bg-hover')
-const listVariants = cva('pl-[var(--board-list-padding-left)] pr-[var(--board-list-padding-right)]', {
+const listVariants = cva('post-list-gutters', {
   variants: {
     mobile: {
-      false: 'pb-12 pt-4 [--board-list-padding-left:1.5rem] [--board-list-padding-right:1.5rem]',
-      true: 'pb-[calc(var(--mobile-tab)+80px)] pt-2.5 [--board-list-padding-left:calc(1rem+env(safe-area-inset-left,0px))] [--board-list-padding-right:calc(1.25rem+env(safe-area-inset-right,0px))]',
+      false: 'pb-12 pt-4',
+      true: 'pb-[calc(var(--mobile-tab)+80px)] pt-2.5',
     },
   },
 })

@@ -31,7 +31,7 @@ import { threadModItems } from '../threadModItems'
 const emptyPostIds: readonly string[] = []
 const screenVariants = cva('thread-viewport grid min-w-0 grid-rows-[auto_minmax(0,1fr)]')
 const menuTriggerVariants = cva('ml-auto px-1 py-2 hover:bg-hover')
-const listVariants = cva('relative min-h-full pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] min-[900px]:pl-4 min-[900px]:pr-3.5')
+const listVariants = cva('post-list-gutters relative min-h-full')
 const markerVariants = cva('mb-3 w-full border-t-2 border-dashed border-accent', {
   variants: { first: { true: 'mt-3', false: 'mt-1' } },
 })
