@@ -12,7 +12,7 @@ import { GrantRoleModal } from './components/GrantRoleModal'
 import { BansModal } from './components/BansModal'
 import { BoardSettingsModal } from './components/BoardSettingsModal'
 import { CreateBoardModal } from './components/CreateBoardModal'
-import { ForumTitleModal } from './components/ForumTitleModal'
+import { ForumSettingsModal } from './components/ForumSettingsModal'
 import { LogsModal } from './components/LogsModal/LogsModal'
 import { ModeratorsModal } from './components/ModeratorsModal'
 import { ThreadSettingsModal } from './components/ThreadSettingsModal'
@@ -73,16 +73,21 @@ export function ModalsProvider(props: { roles: RoleOption[]; relayUrl: string; c
   return (
     <ModalsCtx.Provider value={api}>
       {props.children}
-      <Show when={model.dialogs.forumTitle} keyed>
-        {(dialog) => (
-          <ForumTitleModal
-            initial={read.forumObjectOf(dialog.forumId)?.title ?? ''}
-            busy={mod.busy()}
-            allowed={!!roleForForumSettings(read.forumObjectOf(dialog.forumId)?.roles ?? [])}
-            onSave={(title) => { void controller.setForumTitle(dialog.forumId, title) }}
-            onClose={() => controller.closeDialog('forumTitle')}
-          />
-        )}
+      <Show when={model.dialogs.forumSettings} keyed>
+        {(dialog) => {
+          const forum = () => read.forumObjectOf(dialog.forumId)
+          return (
+            <ForumSettingsModal
+              title={forum()?.title ?? ''}
+              powBits={forum()?.powBits ?? 0}
+              busy={mod.busy()}
+              allowed={!!roleForForumSettings(forum()?.roles ?? [])}
+              onSaveTitle={(title) => { void controller.setForumTitle(dialog.forumId, title) }}
+              onSavePowBits={(bits) => { void controller.setForumPowBits(dialog.forumId, bits) }}
+              onClose={() => controller.closeDialog('forumSettings')}
+            />
+          )
+        }}
       </Show>
       <Show when={model.dialogs.createBoard} keyed>
         {(dialog) => (

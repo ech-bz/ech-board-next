@@ -9,7 +9,7 @@ import type { Commit } from '../commit'
 import type { ForumGateway } from '../forumGateway'
 import { forumChanges } from '../ingestion/pages'
 import type { Receive } from '../ingestion/receive'
-import { Calls } from '../io/ech/forumApi'
+import { Calls, type Call } from '../io/ech/forumApi'
 
 export function createForumCommands(model: ForumState, commit: Commit, gateway: ForumGateway, receive: Receive, onError: (error: unknown) => void) {
   const forumOf = (forumId: string) => {
@@ -18,33 +18,47 @@ export function createForumCommands(model: ForumState, commit: Commit, gateway: 
   }
   const moderator = (forumId: string) => roleForForumSettings(forumOf(forumId)?.roles ?? [])
 
+  async function saveForumSetting(
+    forumId: string,
+    call: Call,
+    options?: { blobs: { hash: string; bytes: Uint8Array }[]; closeDialog: boolean },
+  ) {
+    if (model.operations.moderating) return
+    const root = forumKey(forumId)
+    const scope = model.scopes[root]
+    const role = moderator(root)
+    if (!scope || !role) return
+    commit({ type: 'operations.patch', value: { moderating: true } })
+    try {
+      const api = await gateway.connect(scope.relayUrl)
+      await api.append(call, options?.blobs, roleTweak(role))
+      const changes = forumChanges(await gateway.readForum(scope.relayUrl))
+      if (options?.closeDialog && model.dialogs.forumSettings?.forumId === root) {
+        receive(changes, { type: 'dialogs.patch', value: { forumSettings: null } })
+      } else {
+        receive(changes)
+      }
+    } catch (error) {
+      onError(error)
+    } finally {
+      commit({ type: 'operations.patch', value: { moderating: false } })
+    }
+  }
+
   return {
-    openForumTitle(forumId: string) {
-      if (forumOf(forumId)) commit({ type: 'dialogs.patch', value: { forumTitle: { forumId: forumKey(forumId) } } })
+    openForumSettings(forumId: string) {
+      if (forumOf(forumId)) commit({ type: 'dialogs.patch', value: { forumSettings: { forumId: forumKey(forumId) } } })
     },
     async setForumTitle(forumId: string, title: string) {
-      if (model.operations.moderating || !title.trim()) return
-      const root = forumKey(forumId)
-      const scope = model.scopes[root]
-      const role = moderator(root)
-      if (!scope || !role) return
-      commit({ type: 'operations.patch', value: { moderating: true } })
-      try {
-        const bytes = new TextEncoder().encode(title.trim())
-        const hash = toHex(blake2b(bytes, { dkLen: 32 }))
-        const api = await gateway.connect(scope.relayUrl)
-        await api.append(Calls.forum.set_title(hash), [{ hash, bytes }], roleTweak(role))
-        const changes = forumChanges(await gateway.readForum(scope.relayUrl))
-        if (model.dialogs.forumTitle?.forumId === root) {
-          receive(changes, { type: 'dialogs.patch', value: { forumTitle: null } })
-        } else {
-          receive(changes)
-        }
-      } catch (error) {
-        onError(error)
-      } finally {
-        commit({ type: 'operations.patch', value: { moderating: false } })
-      }
+      const name = title.trim()
+      if (!name) return
+      const bytes = new TextEncoder().encode(name)
+      const hash = toHex(blake2b(bytes, { dkLen: 32 }))
+      await saveForumSetting(forumId, Calls.forum.set_title(hash), { blobs: [{ hash, bytes }], closeDialog: true })
+    },
+    async setForumPowBits(forumId: string, bits: number) {
+      if (!Number.isInteger(bits) || bits < 0 || bits > 255) return
+      await saveForumSetting(forumId, Calls.forum.set_pow_bits(bits))
     },
     openCreateBoard(forumId: string) {
       if (moderator(forumId)) commit({ type: 'dialogs.patch', value: { createBoard: { forumId } } })

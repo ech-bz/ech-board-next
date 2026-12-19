@@ -1,5 +1,6 @@
 export const ru = {
   'forum.title': 'Название форума',
+  'forum.powBits': 'Минимальный PoW на форуме (бит)',
   'forum.untitled': 'Форум без названия',
   'forum.copyEsid': 'Скопировать ESID',
   'forum.createBoard': 'Создать доску',

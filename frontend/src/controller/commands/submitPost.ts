@@ -8,6 +8,7 @@ import type { ForumState } from '../../model/state/forum'
 import { finalizeParts, parseBbCode } from '../content/bbcode'
 import { makePostResolver } from '../content/postResolver'
 import type { ForumGateway } from '../forumGateway'
+import { forumChanges } from '../ingestion/pages'
 import { stripExif } from '../io/browser/exif'
 import { Calls, type Call, type ForumApi } from '../io/ech/forumApi'
 import { EntityId } from '../io/ech/protocol/entityId'
@@ -98,7 +99,7 @@ function splitName(value: string): { name: string; trip: string | null } {
 function powBits(ctx: PostSubmitCtx): number {
   const scope = ctx.model.scopes[ctx.forumId]
   const board = scope?.entities.boards[ctx.boardId]?.powBits ?? 0
-  const forum = scope?.entities.forums[ctx.forumId]?.powBits ?? 0
+  const forum = scope?.entities.forums[EntityId.forum()]?.powBits ?? 0
   return Math.max(board, forum)
 }
 
@@ -120,12 +121,25 @@ async function append(
   onProgress?: Progress,
   signal?: AbortSignal,
 ): Promise<{ txid: string; result: Uint8Array }> {
+  const submit = (bits: number, blobs: typeof entry.blobs) =>
+    api.append(entry.call, blobs, entry.tweak, undefined, entry.requests, entry.trip, bits, onProgress, signal)
   try {
-    return await api.append(entry.call, entry.blobs, entry.tweak, undefined, entry.requests, entry.trip, 0, onProgress, signal)
+    return await submit(0, entry.blobs)
   } catch (error) {
+    if (!powRequired(error)) throw error
     const bits = powBits(ctx)
-    if (bits === 0 || !powRequired(error)) throw error
-    return await api.append(entry.call, [], entry.tweak, undefined, entry.requests, entry.trip, bits, onProgress, signal)
+    if (bits > 0) {
+      try {
+        return await submit(bits, [])
+      } catch (retryError) {
+        if (!powRequired(retryError)) throw retryError
+      }
+    }
+    signal?.throwIfAborted()
+    ctx.receive(forumChanges(await ctx.gateway.readForum(ctx.relayUrl)))
+    const refreshedBits = powBits(ctx)
+    if (refreshedBits === bits) throw error
+    return await submit(refreshedBits, [])
   }
 }
 

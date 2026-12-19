@@ -2,6 +2,7 @@ import type { Dict } from './ru'
 
 export const en: Dict = {
   'forum.title': 'Forum title',
+  'forum.powBits': 'Forum-wide minimum PoW (bits)',
   'forum.untitled': 'Untitled forum',
   'forum.copyEsid': 'Copy ESID',
   'forum.createBoard': 'Create board',

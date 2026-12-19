@@ -109,7 +109,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
       },
       { label: t('mod.moderators'), onClick: () => ea.openForumModerators(forum.forumId) },
     )
-    if (forumObject) items.push({ label: t('mod.manageForum'), onClick: () => controller.openForumTitle(forum.forumId) })
+    if (forumObject) items.push({ label: t('mod.manageForum'), onClick: () => controller.openForumSettings(forum.forumId) })
     return items
   }
   const remove = (forum: ForumInfo) => {
