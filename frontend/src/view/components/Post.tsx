@@ -71,7 +71,7 @@ const postTextVariants = cva('post-text whitespace-pre-wrap break-words', {
   defaultVariants: { state: 'expanded' },
 })
 
-const aiBlockVariants = cva('relative isolate mt-2 whitespace-pre-wrap break-words rounded-adj-sm bg-panel2 border-accent px-2 py-1.5 w-fit')
+const aiBlockVariants = cva('relative isolate mt-2 w-fit max-w-full whitespace-pre-wrap wrap-anywhere rounded-adj-sm bg-panel2 border-accent px-2 py-1.5')
 
 const reactionVariants = cva('inline-flex cursor-pointer items-center justify-center rounded-full border-0 px-2 py-0.5 gap-1 text-sm text-fg text-bold leading-none hover:bg-hover', {
   variants: {
