@@ -34,7 +34,7 @@ const relayToggleVariants = cva('flex min-w-0 flex-1 cursor-pointer items-center
 })
 const logoVariants = cva('inline-flex h-logo shrink-0 items-center')
 const hostVariants = cva('min-w-0 flex-1 ellipsis font-semibold text-fg text-lg')
-const boardVariants = cva('grid cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-1.5 rounded-adj-md px-2 py-2.5 no-underline hover:bg-hover', {
+const boardVariants = cva('grid cursor-pointer grid-cols-[54px_1fr_auto] items-center gap-1.5 rounded-adj-md px-2 py-2.5 no-underline hover:bg-hover', {
   variants: {
     active: {
       true: 'bg-active',
@@ -140,7 +140,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
                 <For each={read.boardsOf(forum.forumId)}>
                   {(board) => (
                     <a
-                      class="grid w-full cursor-pointer grid-cols-[44px_1fr] items-center rounded-adj-md px-1 py-2.5 no-underline hover:bg-hover"
+                      class="grid w-full cursor-pointer grid-cols-[54px_1fr] items-center rounded-adj-md px-1 py-2.5 no-underline hover:bg-hover"
                       title={`${host(forum)}/${board.slug}/`}
                       href={boardPath(forum.forumId, board.slug)}
                       onClick={(e) => {
