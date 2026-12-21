@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ech_board_entity::{Entity, HistoryPage, Store, Stored};
 use ech_db_guest::{load_transaction, load_transactions, Tx, Txid};
 
-use crate::entity::{Board, Forum, ForumKey, Post, Thread, ThreadKey};
+use crate::entity::{Board, Forum, ForumKey, NewcomerPow, Post, Thread, ThreadKey};
 use crate::error::{ForumError, Result};
 use crate::types::Hash;
 
@@ -53,6 +53,11 @@ impl Debug {
                     let entity: Entity<Forum> = bcs::from_bytes(&value).expect("forum decodes");
                     txids.insert(*entity.genesis.as_array());
                 }
+                NewcomerPow::NAMESPACE => {
+                    let entity: Entity<NewcomerPow> =
+                        bcs::from_bytes(&value).expect("newcomer pow decodes");
+                    txids.insert(*entity.genesis.as_array());
+                }
                 _ => return Err(ForumError::NotFound),
             }
             entities.push(value);
@@ -86,6 +91,8 @@ impl Debug {
             Self::history_of::<Thread>(&id, before, limit)
         } else if namespace == Post::NAMESPACE {
             Self::history_of::<Post>(&id, before, limit)
+        } else if namespace == NewcomerPow::NAMESPACE {
+            Self::history_of::<NewcomerPow>(&id, before, limit)
         } else {
             Err(ForumError::NotFound)
         }

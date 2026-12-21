@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use ech_board_entity::{Entity, Stored};
 use ech_board_program::component::bans::Ban;
 use ech_board_program::entity::{
-    Board, BoardPage, Forum, ForumKey, ForumPage, Post, PostPage, PostV1, PostV2, PostV3, PostV4,
-    PostV5, Thread, ThreadKey, ThreadMeta, ThreadPage, ThreadPreview,
+    Board, BoardPage, Forum, ForumKey, ForumPage, NewcomerPow, Post, PostPage, PostV1, PostV2, PostV3,
+    PostV4, PostV5, Thread, ThreadKey, ThreadMeta, ThreadPage, ThreadPreview,
 };
 use ech_board_program::error::ForumError;
 use ech_board_program::types::Hash;
@@ -178,6 +178,7 @@ impl Resources {
             "thread" => migrated::<Thread>(bytes)?.resources(),
             "board" => migrated::<Board>(bytes)?.resources(),
             "forum" => migrated::<Forum>(bytes)?.resources(),
+            NewcomerPow::NAMESPACE => migrated::<NewcomerPow>(bytes)?.resources(),
             _ => return Err(DomainError::NotFound),
         })
     }
@@ -257,6 +258,14 @@ impl PageResources for Entity<Forum> {
         let mut resources = Resources::default();
         resources.transaction(self.genesis);
         resources.text(Kind::Plaintext, self.title_hash);
+        resources
+    }
+}
+
+impl PageResources for Entity<NewcomerPow> {
+    fn resources(&self) -> Resources {
+        let mut resources = Resources::default();
+        resources.transaction(self.genesis);
         resources
     }
 }

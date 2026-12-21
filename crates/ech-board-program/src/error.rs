@@ -101,6 +101,8 @@ pub enum ForumError {
     NonZeroInitialVotes,
     #[error("agi is forbidden")]
     AgiForbidden,
+    #[error("proof of work requires {bits} bits")]
+    PowDifficultyRequired { bits: u8 },
 }
 
 pub type Result<T> = std::result::Result<T, ForumError>;

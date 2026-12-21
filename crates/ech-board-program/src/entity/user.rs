@@ -4,9 +4,12 @@ use ech_board_entity::{entity, Entity, EntityError, Upgrade};
 use ech_db_guest::Bind;
 use serde::{Deserialize, Serialize};
 
-use crate::context::Context;
+use crate::context::{Context, ServerContext};
+use crate::entity::NewcomerPow;
 use crate::error::{ForumError, Result};
 use crate::types::{Esid, Sid};
+
+const NEWCOMER_WINDOW_MS: u64 = 3 * 60 * 60_000;
 
 #[entity(Sid, private)]
 #[derive(Bind, Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -82,6 +85,24 @@ impl User {
         }
     }
 
+    fn is_newcomer(previous: Option<&Entity<Self>>, now: u64) -> Result<bool> {
+        let Some(user) = previous else {
+            return Ok(true);
+        };
+        if user.last_post != 0 {
+            if now.saturating_sub(user.last_post) >= NEWCOMER_WINDOW_MS {
+                return Ok(false);
+            }
+            let genesis = user.genesis()?;
+            let first_post = ServerContext::decode(&genesis.server.ctx)?.time;
+            return Ok(now.saturating_sub(first_post) < NEWCOMER_WINDOW_MS);
+        }
+        Ok(!user
+            .board_counters
+            .values()
+            .any(|counters| counters.posts > 0))
+    }
+
     pub(crate) fn record_post(
         post_rate_limit_ms: u32,
         pow_bits: u8,
@@ -90,7 +111,7 @@ impl User {
         has_media: bool,
         board: String,
     ) -> Result<Entity<Self>> {
-        Self::update(|user| {
+        Self::update(|user, previous| {
             let posts = user
                 .board_counters
                 .get(&board)
@@ -105,7 +126,9 @@ impl User {
             if now.saturating_sub(user.last_post) < post_rate_limit_ms as u64 {
                 return Err(ForumError::RateLimited);
             }
-            if (is_op || posts == 0)
+            if Self::is_newcomer(previous, now)? {
+                NewcomerPow::record(now, pow_bits, Self::leading_zero_bits(&Context::txid()))?;
+            } else if (is_op || posts == 0)
                 && Self::leading_zero_bits(&Context::txid()) < u32::from(pow_bits)
             {
                 return Err(ForumError::PowRequired);
@@ -121,7 +144,7 @@ impl User {
     }
 
     pub(crate) fn record_reaction(board: String, rate_limit_ms: u32) -> Result<Entity<Self>> {
-        Self::update(|user| {
+        Self::update(|user, _| {
             let posts = user
                 .board_counters
                 .get(&board)
@@ -139,7 +162,7 @@ impl User {
     }
 
     pub(crate) fn record_thread(board: String) -> Result<Entity<Self>> {
-        Self::update(|user| {
+        Self::update(|user, _| {
             let count = user.board_counters.entry(board).or_default();
             count.threads = count
                 .threads
@@ -157,18 +180,23 @@ impl User {
             return Err(ForumError::NotAuthorized);
         }
         let sid = Context::sid(&esid)?;
-        Self::update_with(sid, |user| {
+        Self::update_with(sid, |user, _| {
             user.board_counters = counts.into_iter().collect();
             Ok(())
         })?;
         Ok(())
     }
 
-    fn update(f: impl FnOnce(&mut Self) -> Result<()>) -> Result<Entity<Self>> {
+    fn update(
+        f: impl FnOnce(&mut Self, Option<&Entity<Self>>) -> Result<()>,
+    ) -> Result<Entity<Self>> {
         Self::update_with(Context::author_sid()?, f)
     }
 
-    fn update_with(sid: Sid, f: impl FnOnce(&mut Self) -> Result<()>) -> Result<Entity<Self>> {
+    fn update_with(
+        sid: Sid,
+        f: impl FnOnce(&mut Self, Option<&Entity<Self>>) -> Result<()>,
+    ) -> Result<Entity<Self>> {
         let existing = Self::get_by(sid)?;
         let mut value = existing
             .as_ref()
@@ -180,7 +208,7 @@ impl User {
                     board_counters: BTreeMap::new(),
                 })
             });
-        f(&mut value)?;
+        f(&mut value, existing.as_ref())?;
         match existing {
             Some(mut user) => {
                 user.value = value;
