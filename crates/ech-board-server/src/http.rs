@@ -16,16 +16,16 @@ use tokio::sync::broadcast;
 use tokio::time::{self, MissedTickBehavior};
 use tracing::Instrument;
 
-use ech_board_entity::{Entity, Stored};
+use ech_board_entity::{Entity, Output, Stored};
 use ech_board_program::component::bans::Ban;
 use ech_board_program::context::{GenerationRequest, ServerContext, UserRequests};
 use ech_board_program::entity::{
-    Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread,
-    ThreadMeta, ThreadPage,
+    Board, BoardCounters, BoardKey, BoardPage, Forum, ForumPage, Page, PostPage, Thread, ThreadMeta,
+    ThreadPage,
 };
 use ech_board_program::types::{Esid, Hash};
 use ech_db_protocol::id::Txid;
-use ech_db_protocol::value::{Author, Tx, UserPart};
+use ech_db_protocol::value::{Author, Program, Tx, UserPart};
 
 use crate::assets;
 use crate::content::{self, Key, Kind};
@@ -124,6 +124,12 @@ struct AuthorHistory {
 #[derive(Deserialize)]
 struct TransactionHistory {
     from: Option<String>,
+}
+
+#[derive(Serialize)]
+struct TransactionWithResult {
+    tx: Tx,
+    result: Vec<u8>,
 }
 
 async fn health() -> &'static str {
@@ -705,15 +711,23 @@ async fn transactions(app: web::Data<App>, body: web::Bytes) -> Result<HttpRespo
             "txids must be between 1 and {TRANSACTIONS_LIMIT}"
         )));
     }
-    let loaded: Vec<(Hash, Tx)> = stream::iter(txids)
+    let transactions: BTreeMap<Hash, TransactionWithResult> = stream::iter(txids)
         .map(|txid| {
             let forum = app.forum.clone();
-            async move { Ok::<_, DomainError>((*txid.as_array(), forum.record(txid).await?.tx)) }
+            async move {
+                let record = forum.record(txid).await?;
+                let tx = record.tx;
+                let result = match tx.user.call.program {
+                    Program::Native => record.result,
+                    Program::Txid(_) => from_bytes::<Output>(&record.result)?.result,
+                };
+                Ok::<_, DomainError>((*txid.as_array(), TransactionWithResult { tx, result }))
+            }
         })
         .buffer_unordered(TRANSACTIONS_CONCURRENCY)
         .try_collect()
         .await?;
-    Ok(encoded(&to_bytes(&BTreeMap::from_iter(loaded))?))
+    Ok(encoded(&to_bytes(&transactions)?))
 }
 
 fn client_ip(req: &HttpRequest) -> Option<IpAddr> {
