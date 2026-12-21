@@ -103,11 +103,6 @@ function powBits(ctx: PostSubmitCtx): number {
   return Math.max(board, forum)
 }
 
-function powRequired(error: unknown): boolean {
-  const failure = describeError(error)
-  return typeof failure !== 'string' && failure.code === 'PowRequired'
-}
-
 async function append(
   ctx: PostSubmitCtx,
   api: ForumApi,
@@ -121,25 +116,34 @@ async function append(
   onProgress?: Progress,
   signal?: AbortSignal,
 ): Promise<{ txid: string; result: Uint8Array }> {
-  const submit = (bits: number, blobs: typeof entry.blobs) =>
-    api.append(entry.call, blobs, entry.tweak, undefined, entry.requests, entry.trip, bits, onProgress, signal)
-  try {
-    return await submit(0, entry.blobs)
-  } catch (error) {
-    if (!powRequired(error)) throw error
-    const bits = powBits(ctx)
-    if (bits > 0) {
-      try {
-        return await submit(bits, [])
-      } catch (retryError) {
-        if (!powRequired(retryError)) throw retryError
+  let bits = 0
+  let refreshed = false
+  for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted()
+    try {
+      return await api.append(entry.call, attempt === 0 ? entry.blobs : [], entry.tweak, undefined, entry.requests, entry.trip, bits, onProgress, signal)
+    } catch (error) {
+      const failure = describeError(error)
+      if (typeof failure === 'string' || failure.code !== 'PowRequired' || attempt >= 5) throw error
+      const required = failure.params.bits
+      if (typeof required === 'number') {
+        if (required <= bits) throw error
+        bits = required
+      } else {
+        const cached = powBits(ctx)
+        if (attempt === 0 && cached > 0) {
+          bits = cached
+        } else {
+          if (refreshed) throw error
+          refreshed = true
+          signal?.throwIfAborted()
+          ctx.receive(forumChanges(await ctx.gateway.readForum(ctx.relayUrl)))
+          const current = powBits(ctx)
+          if (current === bits) throw error
+          bits = current
+        }
       }
     }
-    signal?.throwIfAborted()
-    ctx.receive(forumChanges(await ctx.gateway.readForum(ctx.relayUrl)))
-    const refreshedBits = powBits(ctx)
-    if (refreshedBits === bits) throw error
-    return await submit(refreshedBits, [])
   }
 }
 

@@ -130,10 +130,12 @@ export async function submit(
   const form = new FormData()
   const txids: string[] = []
   for (const entry of entries) {
+    signal?.throwIfAborted()
     const ctx = encodeUserRequests(entry.requests)
     const user = entry.powBits
-      ? await identity.grind(relay.root, ctx, entry.request, entry.powBits, entry.access.tweak)
+      ? await identity.grind(relay.root, ctx, entry.request, entry.powBits, entry.access.tweak, signal)
       : identity.sign(relay.root, ctx, entry.request, entry.access.tweak)
+    signal?.throwIfAborted()
     txids.push(txid(relay, user))
     const payload = SignedSchema.serialize({ user, decryptions: entry.access.decrypt ?? [] }).toBytes()
     form.append('signed', new Blob([payload.slice().buffer as ArrayBuffer], { type: CONTENT_TYPE }))

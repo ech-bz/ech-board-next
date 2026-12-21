@@ -70,6 +70,7 @@ export const ForumErrorSchema = bcs.enum('ForumError', {
   NotEnoughPostsToVote: null,
   NonZeroInitialVotes: null,
   AgiForbidden: null,
+  PowDifficultyRequired: bcs.struct('PowDifficultyRequired', { bits: bcs.u8() }),
 })
 
 export type ForumError = typeof ForumErrorSchema.$inferType

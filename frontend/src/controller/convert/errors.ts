@@ -3,6 +3,7 @@ import { ForumErrorSchema, type ForumError, type DomainError, type ProtocolError
 
 function forumError(error: ForumError): ErrorDetail {
   if (error.$kind === 'Guest') return guestError(error.Guest)
+  if (error.$kind === 'PowDifficultyRequired') return { code: 'PowRequired', params: error.PowDifficultyRequired }
   if (error.$kind !== 'Entity') return { code: error.$kind, params: {} }
   const entity = error.Entity
   switch (entity.$kind) {
