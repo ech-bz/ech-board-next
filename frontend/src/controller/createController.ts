@@ -89,7 +89,7 @@ export function createController() {
       ...createUnreadCommands(model, read, write),
       ...createUserCommands(gateway),
       loadBans: inspection.loadBans,
-      ...createTransactionCommands(model, write, gateway),
+      ...createTransactionCommands(model, write, gateway, receive),
       loadSnapshot: inspection.loadSnapshot,
       loadHistory: inspection.loadHistory,
       revealSecret: secrets.revealSecret,

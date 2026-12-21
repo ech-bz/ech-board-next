@@ -3,7 +3,7 @@ import type { BanScope } from '../../model/rules/permissions'
 import { emptyDialogs } from '../../model/state/dialogs'
 import type { ForumState } from '../../model/state/forum'
 import type { Operation } from '../commit'
-import type { BoardViewData, ForumViewData, PostViewData, ThreadViewData } from '../forumGateway'
+import type { BoardViewData, ForumViewData, PostCardsData, PostViewData, ThreadViewData } from '../forumGateway'
 import type { PostEntity, PostPageEntity } from '../io/ech/protocol/entities'
 import { EntityId } from '../io/ech/protocol/entityId'
 import type { EntityUpdate } from '../state/entities.types'
@@ -65,6 +65,21 @@ export function boardChanges(data: BoardViewData, append = false): EntityUpdate 
 export function postChanges(data: PostViewData): EntityUpdate {
   const posts = data.op && data.op.key.number !== data.post.key.number ? [data.post, data.op] : [data.post]
   return { ...resources(data), myReactions: myReactions(posts, data.myReactions), myVotes: data.myVotes, bans: bans(posts, data.bans), boards: [...data.boards, data.board], threads: [data.thread], posts }
+}
+
+export function postCardChanges(data: PostCardsData): EntityUpdate {
+  return {
+    scope: { forumId: data.forumId, relayUrl: data.relayUrl },
+    boards: data.boards,
+    threads: data.threads,
+    posts: data.posts,
+    contents: data.contentMap,
+    attachments: data.mediaMeta,
+    transactions: data.transactions,
+    myReactions: myReactions(data.posts, data.myReactions),
+    myVotes: data.myVotes,
+    bans: bans(data.posts, data.bans),
+  }
 }
 
 export function pageReplacement(model: ForumState, page: ForumState['page']): Operation[] {

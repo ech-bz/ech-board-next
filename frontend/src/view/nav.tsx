@@ -30,7 +30,7 @@ export function NavProvider(props: { children: JSX.Element }) {
     if (routeToPath(from) === to) return
     const fromSettings = from.page === 'settings'
     const toSettings = route.page === 'settings'
-    const opensTransactions = route.page === 'transactions' && from.page !== 'transactions'
+    const opensTransactions = route.page === 'transactions' && (from.page !== 'transactions' || route.tab !== from.tab)
     const replace = !opensTransactions && (fromSettings || (!toSettings && depthOf(route) <= depthOf(from)))
     if (!replace) canGoBack = true
     router(to, { replace })
@@ -40,7 +40,7 @@ export function NavProvider(props: { children: JSX.Element }) {
     const forumId = !relayUrl || context?.relayUrl === relayUrl ? context?.forumId
       : model.navigation.forums.find((forum) => forum.relayUrl === relayUrl || read.relayUrl(forum.forumId) === relayUrl)?.forumId
     const txid = transactionId(raw)
-    if (forumId && txid) go({ page: 'transactions', forumId, txid })
+    if (forumId && txid) go({ page: 'transactions', forumId, tab: 'all', txid })
   }
   const navigatePath = (path: string) => go(parseRoute(path, model.navigation.defaultForumId))
   const home = () => router('/', { replace: true })

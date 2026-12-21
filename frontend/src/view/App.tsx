@@ -229,7 +229,7 @@ function Shell() {
                           {(r) => <ComposePage forumId={r().forumId ?? ''} slug={r().slug} heading={boardHeading()} />}
                         </Show>
                         <Show when={transactionsRoute()}>
-                          {(r) => <TransactionsPage forumId={r().forumId} txid={r().txid} host={forumHost(context()?.forumId ?? r().forumId)} />}
+                          {(r) => <TransactionsPage forumId={r().forumId} tab={r().tab} txid={r().txid} host={forumHost(context()?.forumId ?? r().forumId)} />}
                         </Show>
                         <Show when={route().page === 'boards' ? true : null}>
                           <Show when={!mobile()} fallback={<BoardsScreen />}>

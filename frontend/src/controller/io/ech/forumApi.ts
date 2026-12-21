@@ -6,10 +6,10 @@ import type { Poll } from '../../../model/entities/post'
 import type { SessionState } from '../../../model/state/session'
 import { Identity, randomTweak } from '../crypto/identity'
 import { ArgumentSchemas, PostCreateV2Arguments, ThreadCreateV2Arguments } from './protocol/arguments'
-import { MyVotesSchema, type BoardPageEntity, type PollSchema, type PostKeySchema, type PostPageEntity, type ThreadPageEntity, type UserEntity, type UserRequests } from './protocol/entities'
+import { MyVotesSchema, type BoardPageEntity, type PollSchema, type PostKeySchema, type PostPageEntity, type ThreadPageEntity, type TransactionWithResult, type UserEntity, type UserRequests } from './protocol/entities'
 import type { BoardCursor } from '../../../model/entities/board'
 import { EntityId } from './protocol/entityId'
-import { EsidSchema, type Esid, type Media, type Resources, type Tx, type UserPart } from './protocol/transactions'
+import { EsidSchema, type Esid, type Media, type Resources, type UserPart } from './protocol/transactions'
 import * as relay from './relay'
 
 const Hash = bcs.bytes(32)
@@ -398,7 +398,7 @@ export class ForumApi {
     )
   }
 
-  async transactions(txids: string[], signal?: AbortSignal): Promise<Map<string, Tx>> {
+  async transactions(txids: string[], signal?: AbortSignal): Promise<Map<string, TransactionWithResult>> {
     if (!txids.length) return new Map()
     return relay.readTransactions(this.relay, txids.map(hashBytes), signal)
   }
@@ -448,12 +448,12 @@ export class ForumApi {
     return pages
   }
 
-  threadMetadata(ids: string[]) {
-    return relay.readThreadMetadata(this.relay, this.identity, ids, this.access())
+  threadMetadata(ids: string[], signal?: AbortSignal) {
+    return relay.readThreadMetadata(this.relay, this.identity, ids, this.access(), signal)
   }
 
-  posts(ids: string[]) {
-    return relay.readPosts(this.relay, this.identity, ids, this.access())
+  posts(ids: string[], signal?: AbortSignal) {
+    return relay.readPosts(this.relay, this.identity, ids, this.access(), signal)
   }
 
   async post(id: string): Promise<Resources<PostPageEntity>> {

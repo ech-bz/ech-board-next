@@ -1,4 +1,5 @@
 import type { Failure } from '../errors'
+import type { TransactionTab } from './inspection'
 export type SettingSlug = 'profile' | 'appearance' | 'post-hiding' | 'about'
 export type SettingKey = 'Profile' | 'Appearance' | 'Post hiding' | 'About'
 
@@ -9,7 +10,7 @@ export type Route =
   | { page: 'catalog'; forumId: string; slug: string }
   | { page: 'thread'; forumId: string; slug: string; threadNum: number; replyTo?: number; scrollTo?: 'top' | 'bottom'; postNum?: number }
   | { page: 'compose'; forumId: string; slug: string }
-  | { page: 'transactions'; forumId: string; txid?: string }
+  | { page: 'transactions'; forumId: string; tab: TransactionTab; txid?: string }
   | { page: 'settings'; setting?: SettingSlug }
 
 

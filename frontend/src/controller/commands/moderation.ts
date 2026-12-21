@@ -182,7 +182,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       const target = txid.trim().replace(/^0x/i, '').toLowerCase()
       if (!/^[0-9a-f]{64}$/.test(target)) throw new Error('invalid txid')
       const api = await gateway.connect(env.relayUrl)
-      const tx = (await api.transactions([target])).get(target)
+      const tx = (await api.transactions([target])).get(target)?.tx
       if (!tx) throw new Error('transaction not found')
       const author = txSender(tx)
       if (author === null) throw new Error('transaction has no user author')

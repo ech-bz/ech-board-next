@@ -1,5 +1,5 @@
 import { ArgumentSchemas } from './arguments'
-import { parseServerContext, parseUserRequests, type Tx } from './entities'
+import { BoardKeySchema, ForumKeySchema, PostKeySchema, parseServerContext, parseUserRequests, postCreationFunctions, type TransactionWithResult, type Tx } from './entities'
 
 function decode(parse: ((bytes: Uint8Array) => unknown) | undefined, bytes: Uint8Array): unknown {
   if (!parse) return bytes
@@ -14,6 +14,7 @@ export function describeTransaction(tx: Tx): unknown {
   const call = tx.user.call
   const native = call.program.$kind === 'Native'
   return {
+    ...tx,
     user: {
       ...tx.user,
       ctx: decode(native ? undefined : parseUserRequests, tx.user.ctx),
@@ -24,4 +25,14 @@ export function describeTransaction(tx: Tx): unknown {
     },
     server: { ...tx.server, ctx: decode(parseServerContext, tx.server.ctx) },
   }
+}
+
+export function describeTransactionResult({ tx, result }: TransactionWithResult): unknown {
+  const { function: name, program } = tx.user.call
+  if (program.$kind !== 'Native') {
+    if (postCreationFunctions.has(name)) return decode((bytes) => PostKeySchema.parse(bytes), result)
+    if (name === 'board.create') return decode((bytes) => BoardKeySchema.parse(bytes), result)
+    if (name === 'forum.create') return decode((bytes) => ForumKeySchema.parse(bytes), result)
+  }
+  return result.length ? result : '()'
 }

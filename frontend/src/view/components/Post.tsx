@@ -93,6 +93,7 @@ interface PostBodyProps {
   slug?: string
   threadNum?: number
   boardPage?: boolean
+  numberLabel?: string
   previewOrdinal?: number | null
   active?: boolean
   tooltip?: boolean
@@ -244,7 +245,7 @@ function PostCard(props: PostBodyProps) {
             <Show when={props.post.flagUrl}>{(url) => <img class={'h-3.5 w-auto flex-none rounded-xs'} src={url()} alt="" />}</Show>
             <span data-post-time="" class={'whitespace-nowrap'}>{renderText(text().time)}</span>
           </Show>
-          <Show when={link(props.post.number)} fallback={<span class={'whitespace-nowrap text-postnum'}>{renderText(text().number)}</span>}>
+          <Show when={link(props.post.number)} fallback={<span class={'whitespace-nowrap text-postnum'}>{props.numberLabel ?? renderText(text().number)}</span>}>
             {(href) => (
               <Show
                 when={props.boardPage}
@@ -260,7 +261,7 @@ function PostCard(props: PostBodyProps) {
                 }
               >
                 <a class={'post-num bg-transparent p-0 cursor-pointer whitespace-nowrap text-postnum [font:inherit]'} href={href()} ref={(element) => { element.setAttribute("noscroll", "true"); element.setAttribute("link", "") }} classList={{ active: linkState(href()).active, inactive: !linkState(href()).active }} aria-current={linkState(href()).exact ? "page" : undefined} onClick={(e) => gotoPost(e, props.post.number)}>
-                  {renderText(text().number)}
+                  {props.numberLabel ?? renderText(text().number)}
                 </a>
               </Show>
             )}

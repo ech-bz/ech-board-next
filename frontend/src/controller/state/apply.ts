@@ -1,6 +1,7 @@
 import { produce, reconcile, type SetStoreFunction } from 'solid-js/store'
 import { forumKey } from '../../model/selectors/forum'
 import type { ForumState } from '../../model/state/forum'
+import { transactionFeedKey } from '../../model/state/inspection'
 import type { Operation } from './operations'
 import { expirePermissions, refreshPermissions } from './permissions'
 
@@ -67,7 +68,11 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
     }
     case 'history.set': write('resources', 'history', operation.value.key, reconcile(operation.value.value)); break
     case 'snapshot.set': write('resources', 'snapshots', operation.value.key, reconcile(operation.value.value)); break
-    case 'transactionFeed.set': write('resources', 'transactionFeeds', operation.value.root, reconcile(operation.value.value, { key: 'txid' })); break
+    case 'transactionFeed.set': {
+      const { root, tab, value } = operation.value
+      write('resources', 'transactionFeeds', transactionFeedKey(root, tab), reconcile(value, { key: 'txid' }))
+      break
+    }
     case 'transactionDetail.set': write('resources', 'transactionDetails', operation.value.root, reconcile(operation.value.value)); break
     case 'secret.set': write('resources', 'secrets', operation.value.key, reconcile(operation.value.value)); break
     case 'reactionUpload.set': write('resources', 'reactions', operation.value.key, reconcile(operation.value.value)); break

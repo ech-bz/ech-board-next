@@ -21,12 +21,14 @@ import {
   PostPageSchema,
   ThreadMetaSchema,
   ThreadPageSchema,
+  TransactionWithResultSchema,
   UserEntitySchema,
   encodeUserRequests,
   type BoardPageEntity,
   type ForumPageEntity,
   type PostPageEntity,
   type ThreadPageEntity,
+  type TransactionWithResult,
   type UserEntity,
   type UserRequests,
 } from './protocol/entities'
@@ -34,14 +36,12 @@ import { EntityId } from './protocol/entityId'
 import {
   ResourcesSchema,
   MediaMetaSchema,
-  TxSchema,
   type Media,
   SignedSchema,
   UserPartSchema,
   type Call,
   type Esid,
   type Resources,
-  type Tx,
   type UserPart,
 } from './protocol/transactions'
 
@@ -218,20 +218,21 @@ export async function query(
   relay: Relay,
   identity: Identity,
   queries: Query[],
+  signal?: AbortSignal,
 ): Promise<Uint8Array[]> {  const body = queries.map(({ request, access }) => ({
     user: identity.sign(relay.root, encodeUserRequests(NO_REQUESTS), request, access.tweak),
     decryptions: access.decrypt ?? [],
   }))
   const payload = bcs.vector(SignedSchema).serialize(body).toBytes()
-  const bytes = await post(relay, 'query', payload)
+  const bytes = await post(relay, 'query', payload, signal)
   return bcs.vector(bcs.byteVector()).parse(bytes)
 }
 
-export async function readTransactions(relay: Relay, txids: Uint8Array[], signal?: AbortSignal): Promise<Map<string, Tx>> {
+export async function readTransactions(relay: Relay, txids: Uint8Array[], signal?: AbortSignal): Promise<Map<string, TransactionWithResult>> {
   const payload = bcs.vector(bcs.bytes(32)).serialize(txids).toBytes()
   const bytes = await post(relay, 'transactions', payload, signal)
-  const parsed = bcs.map(bcs.bytes(32), TxSchema).parse(bytes)
-  return new Map(Array.from(parsed, ([hash, tx]) => [hex(hash), tx]))
+  const parsed = bcs.map(bcs.bytes(32), TransactionWithResultSchema).parse(bytes)
+  return new Map(Array.from(parsed, ([hash, transaction]) => [hex(hash), transaction]))
 }
 
 export async function readMetadata(
@@ -309,13 +310,13 @@ export function readPost(
   )
 }
 
-export async function readThreadMetadata(relay: Relay, identity: Identity, ids: string[], access: Access) {
-  const results = await query(relay, identity, ids.map((id) => ({ request: call(relay, 'thread.meta', unhex(id)), access })))
+export async function readThreadMetadata(relay: Relay, identity: Identity, ids: string[], access: Access, signal?: AbortSignal) {
+  const results = await query(relay, identity, ids.map((id) => ({ request: call(relay, 'thread.meta', unhex(id)), access })), signal)
   return results.map((bytes) => parseResources<typeof ThreadMetaSchema.$inferType>(bytes, ThreadMetaSchema))
 }
 
-export async function readPosts(relay: Relay, identity: Identity, ids: string[], access: Access) {
-  const results = await query(relay, identity, ids.map((id) => ({ request: call(relay, 'post.get', unhex(id)), access })))
+export async function readPosts(relay: Relay, identity: Identity, ids: string[], access: Access, signal?: AbortSignal) {
+  const results = await query(relay, identity, ids.map((id) => ({ request: call(relay, 'post.get', unhex(id)), access })), signal)
   return results.map((bytes) => parseResources<PostPageEntity>(bytes, PostPageSchema))
 }
 

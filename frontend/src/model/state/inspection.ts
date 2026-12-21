@@ -31,8 +31,19 @@ export interface TransactionSummary {
   function: string
 }
 
+export interface PostSummary {
+  txid: string
+  postId: string
+}
+
+export type TransactionTab = 'all' | 'posts'
+
+export function transactionFeedKey(root: string, tab: TransactionTab): string {
+  return tab === 'all' ? root : `${root}/posts`
+}
+
 export interface TransactionFeed {
-  entries: TransactionSummary[]
+  entries: (TransactionSummary | PostSummary)[]
   next: string | null
   loading: 'latest' | 'older' | null
   paused: boolean

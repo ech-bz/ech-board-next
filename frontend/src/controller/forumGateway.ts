@@ -46,6 +46,11 @@ export interface PostViewData extends PostCtx {
   op: PostEntity | null
 }
 
+export interface PostCardsData extends Pick<PostCtx, 'relayUrl' | 'forumId' | 'boards' | 'contentMap' | 'mediaMeta' | 'transactions' | 'myReactions' | 'myVotes' | 'bans'> {
+  posts: PostEntity[]
+  threads: ThreadEntity[]
+}
+
 export interface UserViewData {
   genesis: string
   history: number
@@ -226,6 +231,31 @@ export function createForumGateway(model: ForumState, commit: Commit) {
     }
   }
 
+  async function readPostCards(api: ForumApi, ids: string[], signal: AbortSignal): Promise<PostCardsData> {
+    const relayUrl = api.relay.base
+    const forumId = relay.hex(api.root)
+    const postPages = await api.posts(ids, signal)
+    const posts = postPages.map(({ view }) => view.post)
+    const threadIds = [...new Set(posts.map((post) => EntityId.thread(post.key.board, Number(postValue(post).thread))))]
+    const boardIds = model.scopes[forumId]?.boardIds
+    const [threadPages, boardPages, myVotes] = await Promise.all([
+      api.threadMetadata(threadIds, signal),
+      posts.some((post) => !boardIds?.[post.key.board]) ? api.metadata().then((data) => data.boards) : null,
+      readMyVotes(api, posts),
+    ])
+    return {
+      relayUrl,
+      forumId,
+      boards: boardPages?.view.boards ?? [],
+      posts,
+      threads: threadPages.map(({ view }) => view.thread),
+      myReactions: new Map(postPages.flatMap(({ view }) => [...view.my_reactions])),
+      myVotes,
+      bans: mergeBans(postPages.map(({ view }) => toBans(view.bans))),
+      ...resources([...postPages, ...threadPages, ...(boardPages ? [boardPages] : [])]),
+    }
+  }
+
   async function readUser(relayUrl: string): Promise<UserViewData | null> {
     const api = await connect(relayUrl)
     const entity = await api.user()
@@ -243,7 +273,7 @@ export function createForumGateway(model: ForumState, commit: Commit) {
     }
   }
 
-  return { connect, readThread, readBoard, readBoardPreviews, readForum, readPost, readUser }
+  return { connect, readThread, readBoard, readBoardPreviews, readForum, readPost, readPostCards, readUser }
 }
 
 export type ForumGateway = ReturnType<typeof createForumGateway>

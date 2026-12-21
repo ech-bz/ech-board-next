@@ -38,6 +38,10 @@ export const PostKeySchema = struct('PostKey', {
   board: bcs.string(),
 })
 
+export const postCreationFunctions = new Set([
+  'post.create', 'thread.create', 'post.create_v2', 'thread.create_v2', 'post.import', 'thread.import',
+])
+
 export const MyVotesSchema = bcs.map(Hash, bcs.vector(Hash))
 
 const PostV1Schema = struct('PostV1', {
@@ -154,7 +158,7 @@ const ThreadV5Schema = struct('ThreadV5', {
   allow_agi: bcs.bool(),
 })
 
-const BoardKeySchema = struct('BoardKey', {
+export const BoardKeySchema = struct('BoardKey', {
   slug: bcs.string(),
 })
 
@@ -176,7 +180,14 @@ const BoardV1Schema = struct('BoardV1', {
   bans: BansSchema,
 })
 
-const ForumKeySchema = struct('ForumKey', {})
+export const ForumKeySchema = struct('ForumKey', {})
+
+export const TransactionWithResultSchema = struct('TransactionWithResult', {
+  tx: TxSchema,
+  result: bcs.byteVector(),
+})
+
+export type TransactionWithResult = typeof TransactionWithResultSchema.$inferType
 
 const ForumV1Schema = struct('ForumV1', {
   title_hash: bcs.option(Hash),

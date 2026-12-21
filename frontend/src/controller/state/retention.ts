@@ -1,5 +1,5 @@
 import { produce, type SetStoreFunction } from 'solid-js/store'
-import { previewPostOwners, retentionForPost } from '../../model/rules/retention'
+import { retentionForPost, temporaryPostOwners } from '../../model/rules/retention'
 import type { ForumState } from '../../model/state/forum'
 import type { PostRetention } from '../../model/state/retention'
 
@@ -16,7 +16,7 @@ export function createPostRetention(model: ForumState, write: SetStoreFunction<F
 
   const release = (remove: (root: string, ids: string[]) => void) => {
     for (const [root, scope] of Object.entries(model.scopes)) {
-      const held = previewPostOwners(model, root)
+      const held = temporaryPostOwners(model, root)
       const ids = Object.keys(scope.postLifetime.temporary).filter((id) => !held.has(id))
       if (!ids.length) continue
       remove(root, ids)

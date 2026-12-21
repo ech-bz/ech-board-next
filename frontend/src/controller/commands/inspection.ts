@@ -34,7 +34,7 @@ export function createInspectionCommands(model: ForumState, commit: Commit, gate
         if (!current(`bans:${key}`, request)) return
         const items = bans.map((ban) => {
           const target = toHex(ban.target)
-          const tx = transactions.get(target)
+          const tx = transactions.get(target)?.tx
           const author = tx ? txAuthor(tx) : null
           if (author === null) throw new Error(`Missing transaction ${target}`)
           const hash = ban.reason_hash ? toHex(ban.reason_hash) : null

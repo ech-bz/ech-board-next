@@ -97,7 +97,7 @@ export function RelayList(props: { compact?: boolean; mobile?: boolean }) {
       { label: t('mod.debug'), onClick: () => ea.openLogs('forum', undefined, forum.relayUrl) },
     ]
     if (forumObject && roleForForumSettings(forumObject.roles)) items.push({ label: t('forum.createBoard'), onClick: () => controller.openCreateBoard(forum.forumId) })
-    const transactions: Route = { page: 'transactions', forumId: forum.forumId }
+    const transactions: Route = { page: 'transactions', forumId: forum.forumId, tab: 'all' }
     items.push({ label: t('tx.title'), href: routeToPath(transactions), onClick: () => nav.navigate(transactions) })
     if (forumKey(forum.forumId) !== model.navigation.defaultForumId) items.push({ label: t('forum.removeRelay'), danger: true, onClick: () => remove(forum) })
     items.push(
