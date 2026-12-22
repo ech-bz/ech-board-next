@@ -28,6 +28,8 @@ import { makePostResolver } from '../content/postResolver'
 import { txSender } from '../convert/genesis'
 
 import type { ForumGateway } from '../forumGateway'
+import { postCardChanges } from '../ingestion/pages'
+import type { Receive } from '../ingestion/receive'
 import { Calls, type Call } from '../io/ech/forumApi'
 import { EntityId } from '../io/ech/protocol/entityId'
 
@@ -49,6 +51,10 @@ export type BoardSelectionAction =
   | { kind: 'delete' }
   | { kind: 'ban' | 'deleteBan'; scope: BanScope; durationMs: number; reason: string }
 
+export type PostSelectionAction = BoardSelectionAction | { kind: 'restore' }
+
+type SelectionCall = { role: RoleOption; call: Call }
+
 const text = new TextEncoder()
 
 function hashOf(value: string): Uint8Array {
@@ -64,7 +70,7 @@ function postNumber(post: Post): number {
   return post.number
 }
 
-export function createModActions(getEnv: () => ModEnv, model: ForumState, commit: Commit, gateway: ForumGateway, onError: (error: unknown) => void) {
+export function createModActions(getEnv: () => ModEnv, model: ForumState, commit: Commit, gateway: ForumGateway, onError: (error: unknown) => void, receive: Receive) {
   const busy = () => model.operations.moderating
   const setBusy = (moderating: boolean) => commit({ type: 'operations.patch', value: { moderating } })
 
@@ -291,6 +297,41 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       await submit(env, role, threadCall(threadId, action))
     })
 
+  const submitSelection = async (
+    env: Pick<ModEnv, 'relayUrl'>,
+    bans: SelectionCall[],
+    changes: SelectionCall[],
+    blobs: ReturnType<typeof reasonOf>['blobs'],
+  ) => {
+    const total = bans.length + changes.length
+    if (!total) return
+    let done = 0
+    const reportProgress = () => commit({ type: 'operations.patch', value: { selectionProgress: { done, total } } })
+    reportProgress()
+    try {
+      for (const { role, call } of bans) {
+        try {
+          await submit(env, role, call, blobs)
+        } catch (error) {
+          if (!(error instanceof RequestError && error.detail.code === 'AlreadyBanned')) throw error
+        }
+        done++
+        reportProgress()
+      }
+      for (const { role, call } of changes) {
+        try {
+          await submit(env, role, call)
+        } catch (error) {
+          if (!(error instanceof RequestError && error.detail.code === 'NoChange')) throw error
+        }
+        done++
+        reportProgress()
+      }
+    } finally {
+      commit({ type: 'operations.patch', value: { selectionProgress: null } })
+    }
+  }
+
   const runBoardSelection = async (
     forumId: string,
     boardId: string,
@@ -315,7 +356,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
         if (!role) throw new Error('no role for thread deletion')
         return { role, call: threadCall(thread.id, 'delete') }
       })
-      const bans: { role: RoleOption; call: Call }[] = []
+      const bans: SelectionCall[] = []
       const reason = reasonOf(action.kind === 'delete' ? '' : action.reason)
       if (action.kind !== 'delete') {
         const expires = expiresOf(action.durationMs)
@@ -328,28 +369,64 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
         }
       }
 
-      const total = bans.length + deletions.length
-      let done = 0
-      const reportProgress = () => commit({ type: 'operations.patch', value: { selectionProgress: { done, total } } })
-      if (total) reportProgress()
+      await submitSelection(env, bans, deletions, reason.blobs)
+      completed = true
+    })
+    return completed
+  }
+
+  const runPostSelection = async (forumId: string, ids: readonly string[], action: PostSelectionAction): Promise<boolean> => {
+    if (model.operations.selectionProgress || !ids.length) return false
+    let completed = false
+    await runAction(async () => {
+      const root = forumKey(forumId)
+      const scope = model.scopes[root]
+      if (!scope) throw new Error('forum is not loaded')
+      const bans: SelectionCall[] = []
+      const changes: SelectionCall[] = []
+      const ban = action.kind === 'ban' || action.kind === 'deleteBan' ? action : null
+      const reason = reasonOf(ban?.reason ?? '')
+      const expires = ban ? expiresOf(ban.durationMs) : null
+      const restore = action.kind === 'restore'
+      for (const id of ids) {
+        const post = scope.entities.posts[id]
+        const thread = post && scope.entities.threads[post.threadId]
+        if (!thread) throw new Error('post or thread is not loaded')
+        if (ban) {
+          const role = roleForBan(ban.scope, thread.roles)
+          if (!role) throw new Error(`no role for ${ban.scope} ban`)
+          const boardId = EntityId.board(post.board)
+          bans.push({ role, call: banTarget({ boardId }, ban.scope, thread.id, toHex(post.txid), senderEsid(post), reason.hash, expires) })
+        }
+        if (action.kind === 'ban' || post.hidden !== restore) continue
+        const operation = restore ? 'restore' : 'delete'
+        const role = roleForPostAction(operation, thread.roles)
+        if (!role) throw new Error(`no role for post ${operation}`)
+        if (post.op && thread.deleted === restore) {
+          changes.push({ role, call: threadCall(thread.id, operation) })
+        }
+        if ((!post.op || restore) && post.deleted === restore) {
+          changes.push({ role, call: Calls.post.set_deleted(post.id, !restore) })
+        }
+      }
+
+      const visible = () => model.page.mode === 'transactions' && model.page.forumId === root
       try {
-        for (const { role, call } of bans) {
-          try {
-            await submit(env, role, call, reason.blobs)
-          } catch (error) {
-            if (!(error instanceof RequestError && error.detail.code === 'AlreadyBanned')) throw error
-          }
-          done++
-          reportProgress()
-        }
-        for (const { role, call } of deletions) {
-          await submit(env, role, call)
-          done++
-          reportProgress()
-        }
+        await submitSelection(scope, bans, changes, reason.blobs)
         completed = true
       } finally {
-        if (total) commit({ type: 'operations.patch', value: { selectionProgress: null } })
+        if (visible() && (bans.length || changes.length)) {
+          try {
+            const api = await gateway.connect(scope.relayUrl)
+            const batchSize = 20
+            for (let offset = 0; visible() && offset < ids.length; offset += batchSize) {
+              const cards = await gateway.readPostCards(api, ids.slice(offset, offset + batchSize))
+              if (visible()) receive(postCardChanges(cards))
+            }
+          } catch (error) {
+            onError(error)
+          }
+        }
       }
     })
     return completed
@@ -516,6 +593,7 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
     runPostUnbanMedia,
     runThreadAction,
     runBoardSelection,
+    runPostSelection,
     runThreadCloseDelete,
     runThreadEditTopic,
     runBanTxid,

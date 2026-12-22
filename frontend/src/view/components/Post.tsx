@@ -1,6 +1,6 @@
 import { useLocation } from '@solidjs/router'
 import { cva } from 'class-variance-authority'
-import { createMemo, createSignal, For, Show, useContext } from 'solid-js'
+import { createMemo, createSignal, For, Show, useContext, type JSX } from 'solid-js'
 import type { PostText, PostTextSpan } from '../../model/content/postText'
 import { reactionUrl } from '../../model/content/reactions'
 import type { MediaInfo } from '../../model/entities/media'
@@ -94,6 +94,7 @@ interface PostBodyProps {
   threadNum?: number
   boardPage?: boolean
   numberLabel?: string
+  numberSuffix?: JSX.Element
   previewOrdinal?: number | null
   active?: boolean
   tooltip?: boolean
@@ -266,6 +267,7 @@ function PostCard(props: PostBodyProps) {
               </Show>
             )}
           </Show>
+          {props.numberSuffix}
           <Show when={!props.post.locallyHidden} fallback={<span class={'min-w-0 break-words font-normal text-secondary'}>{renderText(text().status)}</span>}>
             <Show when={!props.post.hidden && ordinal() !== null}>
               <span data-post-ordinal="" class={'text-quote'}>{props.previewOrdinal ?? renderText(text().status)}</span>

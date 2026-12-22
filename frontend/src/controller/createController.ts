@@ -67,7 +67,7 @@ export function createController() {
         rolesForThread: (id: string) => withThreadRoles(read.roles(), read.rolesForThread(id)),
         onPostContent: (hash: string, bytes: Uint8Array) => posts.addContent(hash, bytes, info.forumId),
       }
-    }, model, write, gateway, notify)
+    }, model, write, gateway, notify, receive)
     const composer = createComposerCommands(model, read, write, moderation)
     const controller = {
       ...navigation,

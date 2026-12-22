@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority'
-import { createSignal, For, Show } from 'solid-js'
+import { createSignal, For, Show, type JSX } from 'solid-js'
 import { canBan, type BanScope } from '../../model/rules/permissions'
 import type { RoleKind } from '../../model/rules/roles'
 import { useI18n } from '../i18n'
@@ -34,13 +34,18 @@ export function BanModal(props: {
   roleKinds: RoleKind[]
   txid: string | null
   busy?: boolean
+  title?: string
+  submitLabel?: string
+  initial?: { scope: BanScope; durationMs: number; reason: string }
+  children?: JSX.Element
   onClose: () => void
   onBan: (scope: BanScope, durationMs: number, reason: string, txid: string | null) => void
 }) {
   const { t } = useI18n()
-  const [scope, setScope] = createSignal<BanScope>('thread')
-  const [durationIdx, setDurationIdx] = createSignal(3)
-  const [reason, setReason] = createSignal('')
+  const [scope, setScope] = createSignal<BanScope>(props.initial?.scope ?? 'thread')
+  const initialDuration = DURATIONS.findIndex(({ ms }) => ms === props.initial?.durationMs)
+  const [durationIdx, setDurationIdx] = createSignal(initialDuration < 0 ? 3 : initialDuration)
+  const [reason, setReason] = createSignal(props.initial?.reason ?? '')
   const [txid, setTxid] = createSignal(props.txid ?? '')
   const scopes = () =>
     (['thread', 'board', 'forum'] as BanScope[]).filter(
@@ -51,7 +56,8 @@ export function BanModal(props: {
   const txidValid = () => /^[0-9a-f]{64}$/.test(normalized())
   const canSubmit = () => scopes().length > 0 && (props.txid === null || txidValid())
   return (
-    <Modal title={t('ban.title')} onClose={props.onClose}>
+    <Modal title={props.title ?? t('ban.title')} onClose={props.onClose}>
+      {props.children}
       <Show when={props.txid !== null}>
         <div class={sectionVariants()}>
           <div class={labelVariants()}>{t('ban.txid')}</div>
@@ -85,7 +91,7 @@ export function BanModal(props: {
               props.onBan(effectiveScope(), DURATIONS[durationIdx()].ms, reason(), props.txid === null ? null : normalized())
             }
           >
-            {t('mod.save')}
+            {props.submitLabel ?? t('mod.save')}
           </Button>
         </div>
       </div>

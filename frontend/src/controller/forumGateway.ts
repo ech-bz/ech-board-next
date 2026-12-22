@@ -231,7 +231,7 @@ export function createForumGateway(model: ForumState, commit: Commit) {
     }
   }
 
-  async function readPostCards(api: ForumApi, ids: string[], signal: AbortSignal): Promise<PostCardsData> {
+  async function readPostCards(api: ForumApi, ids: string[], signal?: AbortSignal): Promise<PostCardsData> {
     const relayUrl = api.relay.base
     const forumId = relay.hex(api.root)
     const postPages = await api.posts(ids, signal)
