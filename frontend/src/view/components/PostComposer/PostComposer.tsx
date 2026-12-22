@@ -80,6 +80,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; active?: boolea
   const setStripExifOn = (stripExifOn: boolean) => store.updateComposerDraft(mode(), { stripExifOn })
   const setSelfAdmin = (selfAdmin: boolean) => store.updateComposerDraft(mode(), { selfAdmin })
   const maxMedia = () => read.boardObject()?.maxMedia ?? null
+  const musicRelay = () => props.active === false ? undefined : model.relays[read.info()?.relayUrl ?? '']?.endpoint
   const [dragOver, setDragOver] = createSignal(false)
 
   const token = {}
@@ -105,7 +106,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; active?: boolea
 
   const addFiles = (incoming: FileList | File[]) => {
     const arr = Array.from(incoming).filter((file) => isAllowedMedia(file.type))
-    if (arr.length === 0) return
+    if (arr.length === 0) return false
     let accepted = arr
     const limit = maxMedia()
     if (limit != null && limit >= 0) {
@@ -113,13 +114,14 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; active?: boolea
       if (room < arr.length) {
         if (room === 0) {
           reportError(t('postForm.maxMediaReached', { n: limit }))
-          return
+          return false
         }
         reportError(t('postForm.maxMediaPartial', { n: limit, added: room, skipped: arr.length - room }))
         accepted = arr.slice(0, room)
       }
     }
     store.updateComposerDraft(mode(), { files: [...files(), ...accepted] })
+    return true
   }
 
   const removeFile = (idx: number) => store.updateComposerDraft(mode(), { files: files().filter((_, i) => i !== idx) })
@@ -306,6 +308,8 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; active?: boolea
             onStripExifChange={setStripExifOn}
             poll={draft().poll}
             onPollChange={(poll) => store.updateComposerDraft(mode(), { poll })}
+            musicRelay={musicRelay()}
+            onAttachMusic={(file) => addFiles([file])}
             onInsertTag={insertTag}
           />
         </Show>

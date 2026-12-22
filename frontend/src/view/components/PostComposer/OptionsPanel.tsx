@@ -1,13 +1,16 @@
 import { cva } from 'class-variance-authority'
-import { createSignal, createUniqueId, For, Show } from 'solid-js'
+import { createEffect, createSignal, createUniqueId, For, on, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import type { RelayEndpoint } from '../../../model/content/url'
 import type { PollDraft } from '../../../model/rules/poll'
 import type { RoleKind, RoleOption } from '../../../model/rules/roles'
 import { useI18n } from '../../i18n'
+import { MusicIcon } from '../../icons/MusicIcon'
 import { PollIcon } from '../../icons/PollIcon'
-import { Button } from '../Button'
 import { Field } from '../Field'
+import { IconButton } from '../IconButton'
 import { BbToolbar } from './BbToolbar'
+import { MusicSearchModal } from './MusicSearchModal'
 import { PollEditorModal } from './PollEditorModal'
 
 const optionsPanelVariants = cva('flex flex-col gap-1.5 rounded-adj-lg bg-glass2 p-2 glass')
@@ -34,6 +37,8 @@ export interface OptionsPanelProps {
   onSelfAdminChange: (v: boolean) => void
   poll: PollDraft | null
   onPollChange: (poll: PollDraft | null) => void
+  musicRelay?: RelayEndpoint
+  onAttachMusic: (file: File) => boolean
   onInsertTag: (tag: string) => void
 }
 
@@ -41,6 +46,8 @@ export function OptionsPanel(props: OptionsPanelProps) {
   const { t } = useI18n()
   const tripcodeListId = createUniqueId()
   const [pollOpen, setPollOpen] = createSignal(false)
+  const [musicOpen, setMusicOpen] = createSignal(false)
+  createEffect(on(() => props.musicRelay, () => setMusicOpen(false), { defer: true }))
   const applyPoll = (poll: PollDraft | null) => {
     props.onPollChange(poll)
     setPollOpen(false)
@@ -49,28 +56,6 @@ export function OptionsPanel(props: OptionsPanelProps) {
     <div class={optionsPanelVariants()}>
       <Show when={!props.isEdit}>
         <div class={optionsRowVariants()}>
-          <Button
-            intent="neutral"
-            class="h-[calc(1lh+var(--spacing)*4)] max-w-[min(50%,16rem)] shrink-0 py-0! font-normal"
-            classList={{ 'px-[calc(0.5lh-var(--spacing))]!': props.poll !== null }}
-            aria-haspopup="dialog"
-            onClick={() => setPollOpen(true)}
-          >
-            <Show when={props.poll} fallback={t('poll.title')}>
-              {(poll) => (
-                <>
-                  <span class="inline-flex size-6 shrink-0 items-center justify-center rounded-adj-sm bg-panel3">
-                    <PollIcon width={16} height={16} aria-hidden="true" />
-                  </span>
-                  <span class="min-w-0 truncate">
-                    <Show when={poll().title.trim()} fallback={t('poll.title')}>
-                      {(title) => <><span class="sr-only">{t('poll.title')} </span>{title()}</>}
-                    </Show>
-                  </span>
-                </>
-              )}
-            </Show>
-          </Button>
           <Field as="input" grow="min-w-0" list={tripcodeListId} value={props.name} onInput={(e) => props.onNameChange(e.currentTarget.value)} placeholder={t('postForm.name')} />
           <datalist id={tripcodeListId}>
             <For each={props.tripcodes}>{(value) => <option value={value} />}</For>
@@ -104,13 +89,49 @@ export function OptionsPanel(props: OptionsPanelProps) {
             </label>
           </Show>
         </div>
+      </Show>
+      <BbToolbar onInsertTag={props.onInsertTag} />
+      <Show when={!props.isEdit}>
+        <div class={optionsRowVariants()}>
+          <IconButton
+            size="md"
+            shape="rounded"
+            variant={props.poll ? undefined : 'glass'}
+            classList={{ 'bg-accent': props.poll !== null }}
+            title={props.poll?.title.trim() || t('poll.title')}
+            aria-label={t('poll.title')}
+            aria-haspopup="dialog"
+            onClick={() => setPollOpen(true)}
+          >
+            <PollIcon width={18} height={18} stroke-width={4} classList={{ 'text-bg': props.poll !== null }} aria-hidden="true" />
+          </IconButton>
+          <Show when={props.musicRelay}>
+            <IconButton
+              size="md"
+              shape="rounded"
+              variant="glass"
+              title={t('music.title')}
+              aria-label={t('music.title')}
+              aria-haspopup="dialog"
+              onClick={() => setMusicOpen(true)}
+            >
+              <MusicIcon width={18} height={18} aria-hidden="true" />
+            </IconButton>
+          </Show>
+        </div>
         <Show when={pollOpen()}>
           <Portal>
             <PollEditorModal poll={props.poll} onApply={applyPoll} onClose={() => setPollOpen(false)} />
           </Portal>
         </Show>
+        <Show when={musicOpen() && props.musicRelay} keyed>
+          {(relay) => (
+            <Portal>
+              <MusicSearchModal relay={relay} onAttach={props.onAttachMusic} onClose={() => setMusicOpen(false)} />
+            </Portal>
+          )}
+        </Show>
       </Show>
-      <BbToolbar onInsertTag={props.onInsertTag} />
     </div>
   )
 }

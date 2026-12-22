@@ -44,7 +44,7 @@ function formatSize(bytes: number) {
   return `${(bytes / 1048576).toFixed(1)}MB`
 }
 
-function formatDuration(ms: number) {
+export function formatDuration(ms: number) {
   const total = Math.round(ms / 1000)
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
