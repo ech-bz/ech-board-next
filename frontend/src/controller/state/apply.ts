@@ -43,7 +43,10 @@ export function applyLocalOperation(model: ForumState, write: SetStoreFunction<F
     case 'relay.set': write('relays', operation.value.key, reconcile(operation.value.value)); break
     case 'draft.patch': {
       const { mode, value } = operation.value
-      write('drafts', mode, { ...value, revision: model.drafts[mode].revision + 1 })
+      const draft = model.drafts[mode]
+      const changed = (Object.keys(value) as (keyof typeof value)[])
+        .some((key) => key !== 'optionsOpen' && !Object.is(value[key], draft[key]))
+      write('drafts', mode, { ...value, revision: draft.revision + Number(changed) })
       break
     }
     case 'reaction.setBusy': {

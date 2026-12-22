@@ -10,8 +10,14 @@ import type { ModActions } from './moderation'
 export function createComposerCommands(model: ForumState, read: ForumQueries, commit: Commit, moderation: ModActions) {
   const updateComposerDraft = (mode: ComposerMode, value: ComposerChanges) => commit({ type: 'draft.patch', value: { mode, value } })
   const cancelPostEdit = () => commit({ type: 'draft.patch', value: { mode: 'reply', value: { editing: null } } })
-  const complete = (mode: ComposerMode, revision: number) => {
-    if (model.drafts[mode].revision !== revision) return
+  const complete = (mode: ComposerMode, revision: number, submittedFiles: readonly File[]) => {
+    const draft = model.drafts[mode]
+    if (draft.revision !== revision) {
+      if (draft.editing || !submittedFiles.length) return
+      const files = draft.files.filter((file) => !submittedFiles.includes(file))
+      if (files.length !== draft.files.length) updateComposerDraft(mode, { files })
+      return
+    }
     commit({
       type: 'draft.patch', value: {
         mode, value: {

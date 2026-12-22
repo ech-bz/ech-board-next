@@ -14,8 +14,9 @@ export function createSubmissionCommands(model: ForumState, read: ForumQueries, 
       if (!info || !threadId || threadNumber === null) return null
       const draft = model.drafts.reply
       const revision = draft.revision
-      const result = await posting.createReply({ gateway, model, ...info, slug, threadId, threadNumber, role: read.roles().find((role) => role.kind === draft.sendAsKind), receive }, composerForm(draft))
-      if (result) composer.complete('reply', revision)
+      const form = composerForm(draft)
+      const result = await posting.createReply({ gateway, model, ...info, slug, threadId, threadNumber, role: read.roles().find((role) => role.kind === draft.sendAsKind), receive }, form)
+      if (result) composer.complete('reply', revision, form.files)
       return result
     },
     async submitThread(slug: string) {
@@ -23,8 +24,9 @@ export function createSubmissionCommands(model: ForumState, read: ForumQueries, 
       if (!info) return null
       const draft = model.drafts.thread
       const revision = draft.revision
-      const result = await posting.createThread({ gateway, model, ...info, slug, role: read.roles().find((role) => role.kind === draft.sendAsKind), receive }, composerForm(draft), draft.subject)
-      if (result) composer.complete('thread', revision)
+      const form = composerForm(draft)
+      const result = await posting.createThread({ gateway, model, ...info, slug, role: read.roles().find((role) => role.kind === draft.sendAsKind), receive }, form, draft.subject)
+      if (result) composer.complete('thread', revision, form.files)
       return result ? { thread: result.thread, forumId: info.forumId, slug } : null
     }
   }
