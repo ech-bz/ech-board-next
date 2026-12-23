@@ -1,4 +1,6 @@
 import type { RelayEndpoint } from '../../../model/content/url'
+import { RequestError } from '../../../model/errors'
+import { fetchWithRelayAccess, relayAccessRequired, RelayAccessError, withRelayAccess } from './access'
 
 const TRANSFER_TIMEOUT = 5_000
 const RETRY_MIN_DELAY = 250
@@ -10,11 +12,7 @@ export interface RelayResponse {
   statusText: string
   contentType: string | null
   bytes: Uint8Array
-}
-
-function withTimeout(signal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
-  const timeout = AbortSignal.timeout(timeoutMs)
-  return signal ? AbortSignal.any([signal, timeout]) : timeout
+  accessRequired?: boolean
 }
 
 function retryDelay(attempt: number): number {
@@ -33,7 +31,13 @@ function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
   })
 }
 
-async function withEndpointRetry<T>(relay: RelayEndpoint, start: () => string, perform: (target: string) => Promise<T>, signal?: AbortSignal | null): Promise<T> {
+async function withEndpointRetry<T>(
+  relay: RelayEndpoint,
+  start: () => string,
+  perform: (target: string) => Promise<T>,
+  signal?: AbortSignal | null,
+  maxAttempts = Infinity,
+): Promise<T> {
   let attempt = 0
   for (;;) {
     const target = start()
@@ -42,18 +46,27 @@ async function withEndpointRetry<T>(relay: RelayEndpoint, start: () => string, p
       relay.report(target, true)
       return value
     } catch (error) {
-      if (signal?.aborted) throw error
+      if (signal?.aborted || error instanceof RelayAccessError) throw error
       relay.report(target, false)
       attempt += 1
+      if (attempt >= maxAttempts) {
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new RequestError({ code: 'Relay.Connection', params: { relay: relay.url, reason } })
+      }
       await sleep(retryDelay(attempt), signal)
       if (signal?.aborted) throw error
     }
   }
 }
 
-export function retryFetch(relay: RelayEndpoint, url: () => string, init: RequestInit = {}, timeoutMs = TRANSFER_TIMEOUT): Promise<RelayResponse> {
+export function retryFetch(
+  relay: RelayEndpoint,
+  url: () => string,
+  init: RequestInit = {},
+  { timeoutMs = TRANSFER_TIMEOUT, maxAttempts }: { timeoutMs?: number; maxAttempts?: number } = {},
+): Promise<RelayResponse> {
   return withEndpointRetry(relay, url, async (target) => {
-    const response = await fetch(target, { ...init, signal: withTimeout(init.signal, timeoutMs) })
+    const response = await fetchWithRelayAccess(relay, target, init, timeoutMs)
     const bytes = new Uint8Array(await response.arrayBuffer())
     return {
       ok: response.ok,
@@ -62,7 +75,7 @@ export function retryFetch(relay: RelayEndpoint, url: () => string, init: Reques
       contentType: response.headers.get('content-type'),
       bytes,
     }
-  }, init.signal)
+  }, init.signal, maxAttempts)
 }
 
 function uploadRequest(
@@ -71,6 +84,7 @@ function uploadRequest(
   signal: AbortSignal | null | undefined,
   onProgress: ((loaded: number, total: number) => void) | undefined,
   responseTimeout: number,
+  credentials: boolean,
 ): Promise<RelayResponse> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
@@ -91,6 +105,7 @@ function uploadRequest(
     }
     signal?.addEventListener('abort', onAbort)
     request.open('POST', url)
+    if (credentials) request.withCredentials = true
     request.responseType = 'arraybuffer'
     request.upload.onprogress = (event) => {
       if (onProgress && event.total > 0) onProgress(event.loaded, event.total)
@@ -113,6 +128,7 @@ function uploadRequest(
         statusText,
         contentType: request.getResponseHeader('content-type'),
         bytes: body ? new Uint8Array(body) : new Uint8Array(),
+        accessRequired: relayAccessRequired(status, request.getResponseHeader('x-ech-gate')),
       })
     }
     request.onerror = request.onabort = () => {
@@ -132,9 +148,15 @@ export function uploadRelay(
   onProgress?: (loaded: number, total: number) => void,
   responseTimeout = TRANSFER_TIMEOUT,
 ): Promise<RelayResponse> {
-  return withEndpointRetry(relay, () => `${relay.endpointOf()}${path}`, (target) => uploadRequest(target, body, signal, onProgress, responseTimeout), signal)
+  return withEndpointRetry(relay, () => `${relay.endpointOf()}${path}`, (target) => withRelayAccess(
+    relay,
+    target,
+    (credentials) => uploadRequest(target, body, signal, onProgress, responseTimeout, credentials),
+    (response) => response.accessRequired === true,
+    signal,
+  ), signal)
 }
 
 export function fetchRelay(relay: RelayEndpoint, path: string, init?: RequestInit, timeoutMs = TRANSFER_TIMEOUT): Promise<RelayResponse> {
-  return retryFetch(relay, () => `${relay.endpointOf()}${path}`, init, timeoutMs)
+  return retryFetch(relay, () => `${relay.endpointOf()}${path}`, init, { timeoutMs })
 }

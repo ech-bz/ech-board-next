@@ -1,5 +1,6 @@
 import { connectionInfo, type Relay } from './relay'
 import type { RelayEndpoint } from '../../../model/content/url'
+import { fetchWithRelayAccess, relayIsProtected, RelayAccessError, usesRelayCredentials } from './access'
 
 export type Subscription = { kind: 'forum' | 'thread' | 'board'; id: string }
 
@@ -18,24 +19,32 @@ export class RealtimeClient {
   private timer: number | null = null
   private generation = 0
   private pending: { resolve: () => void; reject: (error: Error) => void } | null = null
-  private closed = false
+  private preparing: AbortController | null = null
 
   constructor(private handlers: RealtimeHandlers) { }
 
   async begin(relay: RelayEndpoint, subscription: Subscription): Promise<void> {
     this.close()
-    this.closed = false
+    const request = new AbortController()
+    this.preparing = request
     const base = relay.endpointOf().replace(/\/$/, '')
     try {
+      if (relayIsProtected(relay)) {
+        const response = await fetchWithRelayAccess(relay, `${base}/api/root`, { signal: request.signal }, READY_TIMEOUT)
+        if (!response.ok) throw new Error(`Relay access check failed with HTTP ${response.status}`)
+      }
+      request.signal.throwIfAborted()
       await this.open(relay, base, subscription)
     } catch (error) {
-      if (!this.closed) this.handlers.onDrop()
+      if (!request.signal.aborted && !(error instanceof RelayAccessError)) this.handlers.onDrop()
       throw error
+    } finally {
+      if (this.preparing === request) this.preparing = null
     }
   }
 
   private async open(relay: RelayEndpoint, base: string, subscription: Subscription): Promise<void> {
-    const source = new EventSource(`${base}/sse/${subscription.kind}/${subscription.id}`)
+    const source = new EventSource(`${base}/sse/${subscription.kind}/${subscription.id}`, { withCredentials: usesRelayCredentials(base) })
     this.source = source
     this.timer = window.setTimeout(() => {
       if (this.source !== source) return
@@ -103,7 +112,8 @@ export class RealtimeClient {
   get revision(): number { return this.generation }
 
   close(): void {
-    this.closed = true
+    this.preparing?.abort()
+    this.preparing = null
     this.generation++
     if (this.timer !== null) {
       window.clearTimeout(this.timer)

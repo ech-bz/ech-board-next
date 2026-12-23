@@ -46,6 +46,7 @@ import {
 } from './protocol/transactions'
 
 const CONTENT_TYPE = 'application/octet-stream'
+const CONNECT_ATTEMPTS = 3
 const EXTENDED_RESPONSE_TIMEOUT = 30_000
 const AGI_RESPONSE_TIMEOUT = 150_000
 export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, generation: null }
@@ -87,7 +88,7 @@ function relayEndpoint(base: string): Promise<RelayEndpoint> {
 export async function connect(base = BASE): Promise<Relay> {
   base = base.replace(/\/$/, '')
   const endpoint = await relayEndpoint(base)
-  const response = await fetchRelay(endpoint, '/api/root')
+  const response = await retryFetch(endpoint, () => `${endpoint.endpointOf()}/api/root`, {}, { maxAttempts: CONNECT_ATTEMPTS })
   if (!response.ok) throw responseError(response)
   return connectionInfo(base, JSON.parse(new TextDecoder().decode(response.bytes)), endpoint)
 }

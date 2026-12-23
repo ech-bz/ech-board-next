@@ -1,6 +1,8 @@
 import type { Dict } from './ru'
 
 export const en: Dict = {
+  'relay.accessTitle': 'Verify relay access',
+  'relay.accessPrompt': 'Complete the verification to connect to',
   'forum.title': 'Forum title',
   'forum.powBits': 'Forum-wide minimum PoW (bits)',
   'forum.untitled': 'Untitled forum',
@@ -22,6 +24,7 @@ export const en: Dict = {
   'error.Server.Store': 'Storage error: {reason}',
   'error.Server.Generation': 'Image generation failed',
   'error.Server.Http': 'HTTP error {status}: {message}',
+  'error.Relay.Connection': 'Could not connect to {relay}: {reason}',
   'error.Protocol.Bcs': 'Protocol BCS error: {reason}',
   'error.Protocol.Hex': 'Invalid hex encoding',
   'error.Protocol.Root': 'Invalid root encoding',

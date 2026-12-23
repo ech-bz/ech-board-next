@@ -131,6 +131,12 @@ export class UnsRelayEndpoint implements RelayEndpoint {
     return this.withAddress(alive.includes(preferred) ? preferred : alive[index % alive.length]!)
   }
 
+  origins(): string[] {
+    const addresses = cache.get(this.parsed.host)
+    if (!addresses) return [this.parsed.origin]
+    return addresses.map((address) => new URL(this.withAddress(address)).origin)
+  }
+
   private withAddress(address: string): string {
     const endpoint = new URL(this.parsed)
     endpoint.hostname = address

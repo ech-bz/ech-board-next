@@ -19,5 +19,9 @@ export class IcannRelayEndpoint implements RelayEndpoint {
     return this.url
   }
 
+  origins(): string[] {
+    return [new URL(this.url).origin]
+  }
+
   report(_address: string, _reachable: boolean): void { }
 }

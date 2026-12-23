@@ -1,4 +1,6 @@
 export const ru = {
+  'relay.accessTitle': 'Проверка доступа',
+  'relay.accessPrompt': 'Пройдите проверку, чтобы подключиться к',
   'forum.title': 'Название форума',
   'forum.powBits': 'Минимальный PoW на форуме (бит)',
   'forum.untitled': 'Форум без названия',
@@ -20,6 +22,7 @@ export const ru = {
   'error.Server.Store': 'Ошибка хранилища: {reason}',
   'error.Server.Generation': 'Ошибка генерации',
   'error.Server.Http': 'Ошибка HTTP {status}: {message}',
+  'error.Relay.Connection': 'Не удалось подключиться к {relay}: {reason}',
   'error.Protocol.Bcs': 'Ошибка BCS протокола: {reason}',
   'error.Protocol.Hex': 'Некорректная hex-строка',
   'error.Protocol.Root': 'Некорректное кодирование корня',
