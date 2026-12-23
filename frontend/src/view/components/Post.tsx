@@ -3,7 +3,6 @@ import { cva } from 'class-variance-authority'
 import { createMemo, createSignal, For, Show, useContext, type JSX } from 'solid-js'
 import type { PostText, PostTextSpan } from '../../model/content/postText'
 import { reactionUrl } from '../../model/content/reactions'
-import type { MediaInfo } from '../../model/entities/media'
 import type { Post } from '../../model/entities/post'
 import { forumKey, referenceKey } from '../../model/selectors/forum'
 import type { ThreadSearchMatch } from '../../model/selectors/queries'
@@ -19,7 +18,6 @@ import { useNav } from '../nav'
 import { usePostSelection } from '../postSelection/PostSelectionProvider'
 import { ROLE_STYLE } from '../roleStyles'
 import { useRoutes } from '../route'
-import type { SourceRect } from './Gallery/context'
 import { useGallery } from './Gallery/useGallery'
 import { useIsMobile } from './Gallery/useIsMobile'
 import { IncrementalList } from './IncrementalList'
@@ -129,14 +127,9 @@ function PostCard(props: PostBodyProps) {
   const { postTextLocale } = useI18n()
   const { reportError } = useErrors()
   const { openMedia: openGalleryMedia } = useGallery(() => props.ctx.forumId)
-  const openMedia = (media: MediaInfo, rect?: SourceRect) => {
-    if (media.meta?.kind.type !== 'audio') {
-      openGalleryMedia(media, rect)
-      return
-    }
+  const openAudioThread = () => {
     const forumId = props.ctx.forumId
     const post = props.post
-    if (!store.playAudio(forumId, media)) return
     if (model.page.forumId !== forumId || model.page.threadId !== post.threadId) {
       nav.navigate({ page: 'thread', forumId, slug: post.board, threadNum: post.threadNumber, postNum: post.number })
     }
@@ -189,7 +182,7 @@ function PostCard(props: PostBodyProps) {
     nav.navigate({ page: 'thread', forumId: props.ctx.forumId, slug: props.slug, threadNum: props.threadNum, postNum: number })
   }
   const hasBody = () => props.post.poll !== null || props.post.media.length > 0 || (props.post.parts !== null ? props.post.parts.length > 0 : props.post.plain.length > 0)
-  const besideText = () => !props.tooltip && props.post.media.length === 1 && (props.post.hasText || !!props.post.aiText)
+  const besideText = () => !props.tooltip && props.post.media.length === 1 && props.post.media[0].meta?.kind.type !== 'audio' && (props.post.hasText || !!props.post.aiText)
 
   const react = async (hex: string) => {
     const rec = props.post
@@ -292,7 +285,15 @@ function PostCard(props: PostBodyProps) {
       <Show when={!props.post.locallyHidden}>
         <div classList={{ 'min-[900px]:flex min-[900px]:items-start min-[900px]:gap-3': besideText() }}>
           <Show when={props.post.media.length > 0}>
-            <PostMedia post={props.post} text={text().media} renderText={renderText} onOpen={openMedia} besideText={besideText()} />
+            <PostMedia
+              post={props.post}
+              forumId={props.ctx.forumId}
+              text={text().media}
+              renderText={renderText}
+              onOpen={openGalleryMedia}
+              onAudioStart={openAudioThread}
+              besideText={besideText()}
+            />
           </Show>
           <div class="min-w-0">
             <div class={postTextVariants({ state: text().expand.value && !manuallyExpanded() && !searchExpandsPost() ? 'collapsed' : 'expanded' })}>

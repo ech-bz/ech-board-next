@@ -12,6 +12,7 @@ const batchSize = 32
 function templateKey(post: Post) {
   if (post.op || !post.locallyVisible || post.locallyHidden || post.hidden || post.role || post.tripText
     || post.flagUrl || post.poll || post.aiText || post.lineCount > 15 || post.bannedScopes.length
+    || post.media.some(item => item.meta?.kind.type === 'audio')
     || !post.parts || post.parts.some(part => !('ReplyTo' in part) && (!('Plain' in part) || /https?:\/\//i.test(part.Plain)))) return null
   return JSON.stringify([
     post.relNum !== null, post.postcount !== null, !!(post.parts.length || post.media.length),

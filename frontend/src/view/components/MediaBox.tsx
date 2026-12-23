@@ -9,7 +9,6 @@ import type { Post } from '../../model/entities/post'
 import { MediaStripMeasurements } from '../interactions/mediaStrip'
 import { useEntityActions } from '../entityActions'
 import { useI18n } from '../i18n'
-import { MusicIcon } from '../icons/MusicIcon'
 import { SearchIcon } from '../icons/SearchIcon'
 import { XIcon } from '../icons/XIcon'
 import type { SourceRect } from './Gallery/context'
@@ -37,13 +36,7 @@ const mediaThumbVariants = cva('absolute inset-0 m-auto h-auto w-auto max-h-full
 const mediaBadgeVariants = cva('pointer-events-none absolute right-1.25 top-1.25 rounded-adj-sm bg-shade px-1.5 py-0.5 text-xs leading-snug text-scrim-fg [font-variant-numeric:tabular-nums]')
 const mediaModBtnVariants = cva('absolute left-0 top-0 z-control flex size-4 cursor-pointer items-center justify-center bg-shade opacity-70 text-scrim-fg hover:opacity-100')
 const mediaInfoVariants = cva('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-shade px-2 py-1.5 text-xs leading-snug opacity-100 transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [&:has(mark[data-search-active])]:opacity-100 text-scrim-fg')
-const mediaAudioThumbVariants = cva('absolute inset-0 flex items-center justify-center bg-shade text-scrim-fg')
-const mediaAudioBackdropVariants = cva('pointer-events-none absolute inset-0 flex items-center justify-center opacity-20')
-const mediaAudioCoverVariants = cva('size-full object-contain')
-const mediaAudioIconVariants = cva('absolute size-26 max-[899px]:size-18')
-const mediaAudioInfoVariants = cva('relative flex w-full min-w-0 flex-col items-center gap-1 px-2 py-2 text-center')
-const mediaAudioTitleVariants = cva('w-full truncate text-xl leading-tight max-[899px]:text-lg')
-const mediaAudioArtistVariants = cva('w-full truncate text-lg leading-tight opacity-75 max-[899px]:text-md')
+const mediaPdfThumbVariants = cva('absolute inset-0 flex items-center justify-center bg-shade text-scrim-fg')
 const mediaPdfLabelVariants = cva('text-base font-bold tracking-wide')
 const mediaSearchVariants = cva('absolute right-0 top-0 z-control flex')
 
@@ -61,14 +54,11 @@ export function MediaBox(props: {
   onOpen: (m: MediaInfo, rect?: SourceRect) => void
 }) {
   const { t } = useI18n()
-  const actions = useEntityActions()
   const [failedThumbnail, setFailedThumbnail] = createSignal<string>()
-  const audioNote = () => <MusicIcon class={mediaAudioIconVariants()} />
   const kind = () => props.m.meta?.kind
   const isVideo = () => kind()?.type === 'video'
-  const isAudio = () => kind()?.type === 'audio'
   const thumbnailFailed = () => props.m.thumbUrl !== undefined && failedThumbnail() === props.m.thumbUrl
-  const unavailable = () => props.m.banned || !props.m.meta || !isAudio() && thumbnailFailed()
+  const unavailable = () => props.m.banned || !props.m.meta || thumbnailFailed()
   const isDocument = () => kind()?.type === 'pdf'
   const isGif = () => props.m.meta?.mime === 'image/gif'
   const isImage = () => kind()?.type === 'image'
@@ -86,13 +76,11 @@ export function MediaBox(props: {
         { label: t('media.searchIqdb'), href: `https://iqdb.org/?url=${encodeURIComponent(props.m.fullUrl)}` },
       ]
       : []
-  const banMedia = () => actions.runBanMedia(props.post, props.post.threadId, [fromHex(props.m.hash)])
-  const unbanMedia = () => actions.runUnbanMedia(props.post, props.post.threadId, [fromHex(props.m.hash)])
   return (
     <a
       data-media=""
       draggable={false}
-      class={mediaCardVariants({ banned: unavailable(), borderedUnbanned: (isVideo() || isGif() || isAudio() || isDocument()) && !unavailable() })}
+      class={mediaCardVariants({ banned: unavailable(), borderedUnbanned: (isVideo() || isGif() || isDocument()) && !unavailable() })}
       href={unavailable() ? undefined : props.m.fullUrl}
       target={isDocument() ? '_blank' : undefined}
       rel={isDocument() ? 'noopener noreferrer' : undefined}
@@ -113,46 +101,10 @@ export function MediaBox(props: {
         fallback={<img class={mediaBannedVariants()} src="/static/banned_media.png" alt="" />}
       >
         <Show
-          when={!isAudio() && !isDocument()}
+          when={!isDocument()}
           fallback={
-            <div class={mediaAudioThumbVariants()}>
-              <Show when={isDocument()} fallback={
-                <>
-                  <div class={mediaAudioBackdropVariants()} aria-hidden="true">
-                    <Show
-                      when={props.m.thumbUrl && !thumbnailFailed()}
-                      fallback={audioNote()}
-                    >
-                      <RetryImage
-                        class={mediaAudioCoverVariants()}
-                        src={thumbnail}
-                        relay={props.m.relay}
-                        loadingPlaceholder={audioNote()}
-                        stopOnNotFound
-                        alt=""
-                        onFinalError={() => setFailedThumbnail(props.m.thumbUrl)}
-                        loading="lazy"
-                        decoding="async"
-                        draggable={false}
-                      />
-                    </Show>
-                  </div>
-                  <div class={mediaAudioInfoVariants()}>
-                    <Show when={props.text?.audioTitle.value}>
-                      <span class={mediaAudioTitleVariants()} title={props.text?.audioTitle.value}>
-                        {props.renderText(props.text?.audioTitle)}
-                      </span>
-                    </Show>
-                    <Show when={props.text?.audioArtist.value}>
-                      <span class={mediaAudioArtistVariants()} title={props.text?.audioArtist.value}>
-                        {props.renderText(props.text?.audioArtist)}
-                      </span>
-                    </Show>
-                  </div>
-                </>
-              }>
-                <span class={mediaPdfLabelVariants()}>{props.renderText(props.text?.pdf)}</span>
-              </Show>
+            <div class={mediaPdfThumbVariants()}>
+              <span class={mediaPdfLabelVariants()}>{props.renderText(props.text?.pdf)}</span>
             </div>
           }
         >
@@ -189,34 +141,7 @@ export function MediaBox(props: {
           />
         </div>
       </Show>
-      <Show when={props.post.canBanMedia && !props.m.banned}>
-        <button
-          type="button"
-          class={mediaModBtnVariants()}
-          title={t('mod.banMedia')}
-          onClick={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            banMedia()
-          }}
-        >
-          <XIcon width={12} height={12} />
-        </button>
-      </Show>
-      <Show when={props.post.canUnbanMedia && props.m.banned}>
-        <button
-          type="button"
-          class={mediaModBtnVariants()}
-          title={t('mod.unbanMedia')}
-          onClick={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            unbanMedia()
-          }}
-        >
-          {props.renderText(props.text?.unban)}
-        </button>
-      </Show>
+      <MediaModerationControls media={props.m} post={props.post} class={mediaModBtnVariants()} unbanLabel={props.renderText(props.text?.unban)} />
       <Show when={!unavailable()}>
         <div class={mediaInfoVariants()}>
           <span>{props.renderText(props.text?.format)}</span>
@@ -224,5 +149,42 @@ export function MediaBox(props: {
         </div>
       </Show>
     </a>
+  )
+}
+
+export function MediaModerationControls(props: { media: MediaInfo; post: Post; class: string; unbanLabel?: JSX.Element }) {
+  const { t } = useI18n()
+  const actions = useEntityActions()
+  return (
+    <>
+      <Show when={props.post.canBanMedia && !props.media.banned}>
+        <button
+          type="button"
+          class={props.class}
+          title={t('mod.banMedia')}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            actions.runBanMedia(props.post, props.post.threadId, [fromHex(props.media.hash)])
+          }}
+        >
+          <XIcon width={12} height={12} />
+        </button>
+      </Show>
+      <Show when={props.post.canUnbanMedia && props.media.banned}>
+        <button
+          type="button"
+          class={props.class}
+          title={t('mod.unbanMedia')}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            actions.runUnbanMedia(props.post, props.post.threadId, [fromHex(props.media.hash)])
+          }}
+        >
+          {props.unbanLabel}
+        </button>
+      </Show>
+    </>
   )
 }

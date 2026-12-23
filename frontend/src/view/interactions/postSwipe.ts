@@ -15,6 +15,7 @@ export function createPostSwipe(element: Accessor<HTMLElement | undefined>, allo
     swipe = null
     if (!allowed()) return
     const target = e.target
+    if (target instanceof Element && target.closest('[data-audio-seek]')) return
     const carousel = target instanceof Element ? target.closest<HTMLElement>('[data-media-row]') : null
     if (carousel && carousel.scrollWidth > carousel.clientWidth) return
     const touch = e.touches[0]

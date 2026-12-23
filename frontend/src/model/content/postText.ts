@@ -92,7 +92,10 @@ export function postText(post: Post, locale: PostTextLocale, expanded: boolean, 
     : post.hideRuleName ? `${locale.hidden} (${post.hideRuleName})` : locale.hidden)
   const media = shown ? post.media.map((item) => {
     const labels = mediaText(item, locale.audio)
-    const available = !item.banned && item.meta
+    const meta = item.meta
+    const available = !item.banned && meta
+    const audio = meta?.kind.type === 'audio'
+    const size = audio ? formatSize(meta.size) : labels.size
     return {
       pdf: add(available ? labels.pdf : '', '\n'),
       duration: add(available ? labels.duration : ''),
@@ -100,8 +103,8 @@ export function postText(post: Post, locale: PostTextLocale, expanded: boolean, 
       audioArtist: add(available ? labels.audioArtist : ''),
       art: add(available ? labels.art : ''),
       unban: add(post.canUnbanMedia && item.banned ? '↺' : ''),
-      format: add(available ? labels.format : ''),
-      size: add(available ? labels.size : ''),
+      format: add(available && !audio ? labels.format : ''),
+      size: add(available ? size : ''),
     }
   }) : []
   const body = add(context && shown ? post.parts ? partsToPlainText(post.parts, true, context) : post.plain : '', '\n')

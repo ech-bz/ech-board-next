@@ -12,6 +12,13 @@ interface TrackSeek {
   seek: (position: number) => void
 }
 
+export interface AudioTrackLabels {
+  title?: JSX.Element
+  artist?: JSX.Element
+  duration?: JSX.Element
+  details?: JSX.Element
+}
+
 export function AudioTrackRow(props: {
   title: string
   artist: string
@@ -21,9 +28,10 @@ export function AudioTrackRow(props: {
   loadingLabel?: string
   disabled?: boolean
   current?: boolean
-  clickableRow?: boolean
+  highlightCurrent?: boolean
   onToggle: () => void
   seek: TrackSeek
+  labels?: AudioTrackLabels
   action?: JSX.Element
 }) {
   const { t } = useI18n()
@@ -34,13 +42,12 @@ export function AudioTrackRow(props: {
       role="listitem"
       aria-current={props.current ? 'true' : undefined}
       class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2"
-      classList={{ 'bg-active': props.current && props.clickableRow, 'hover:bg-hover': props.clickableRow }}
+      classList={{ 'bg-active': props.current && props.highlightCurrent }}
     >
       <IconButton
         size="lg"
         shape="rounded"
         class="bg-panel2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        classList={{ 'after:absolute after:inset-0': props.clickableRow }}
         disabled={props.disabled}
         title={playbackLabel()}
         aria-label={`${playbackLabel()} ${props.title}`}
@@ -57,19 +64,24 @@ export function AudioTrackRow(props: {
         </span>
       </IconButton>
       <div class="relative min-w-0">
-        <div class="break-words font-medium">{props.title}</div>
+        <div class="break-words font-medium">{props.labels?.title ?? props.title}</div>
         <Show when={props.artist}>
-          <div class="break-words text-sm text-secondary">{props.artist}</div>
+          <div class="break-words text-sm text-secondary">{props.labels?.artist ?? props.artist}</div>
         </Show>
         <Show when={props.loadingLabel}>
           <span class="sr-only" role="status">{props.loadingLabel}</span>
         </Show>
       </div>
       <div class="flex items-center gap-2">
-        <span class="text-right text-sm text-secondary tabular-nums" title={props.duration ? undefined : t('music.noDuration')}>
-          {props.duration || '—'}
-        </span>
-        {props.action}
+        <div class="flex flex-col items-end">
+          <span class="text-right text-sm text-secondary tabular-nums" title={props.duration ? undefined : t('music.noDuration')}>
+            {props.labels?.duration ?? (props.duration || '—')}
+          </span>
+          {props.labels?.details}
+        </div>
+        <Show when={props.action}>
+          {(action) => <div class="relative z-1">{action()}</div>}
+        </Show>
       </div>
       <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 col-start-2 col-end-3 h-0.5 bg-separator">
         <AudioTrackSeek title={props.title} playback={props.seek} disabled={props.disabled} />
@@ -91,7 +103,9 @@ function AudioTrackSeek(props: { title: string; playback: TrackSeek; disabled?: 
         style={{ transform: `scaleX(${position()})` }}
       />
       <div
-        class="pointer-events-auto absolute inset-x-0 bottom-0 h-3 cursor-pointer touch-none rounded-adj-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent"
+        data-audio-seek=""
+        class="absolute inset-x-0 bottom-0 h-2 touch-none rounded-adj-sm after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 hover:after:bg-fg/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent pointer-coarse:h-3"
+        classList={{ 'pointer-events-auto cursor-pointer': !props.disabled }}
         {...pointerHandlers}
       >
         <input

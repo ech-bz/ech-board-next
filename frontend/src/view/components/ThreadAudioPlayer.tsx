@@ -1,6 +1,8 @@
 import { createContext, createEffect, createMemo, createSignal, on, Show, useContext, type Accessor, type JSX } from 'solid-js'
+import { contentUrl } from '../../model/content/content'
 import { mediaText } from '../../model/content/postText'
-import type { MediaReference } from '../../model/entities/media'
+import type { MediaInfo, MediaReference } from '../../model/entities/media'
+import { forumKey } from '../../model/selectors/forum'
 import { createMediaRetry } from '../effects/mediaRetry'
 import { RetryImage } from './RetryImage'
 import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
@@ -11,7 +13,8 @@ import { PauseIcon } from '../icons/PauseIcon'
 import { PlayIcon } from '../icons/PlayIcon'
 import { XIcon } from '../icons/XIcon'
 import { createAudioSeek, setAudioPosition } from '../interactions/audioSeek'
-import { AudioTrackRow } from './AudioTrackRow'
+import { MediaStripMeasurements } from '../interactions/mediaStrip'
+import { AudioTrackRow, type AudioTrackLabels } from './AudioTrackRow'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
 import { IncrementalList } from './IncrementalList'
@@ -23,7 +26,7 @@ const AudioProgressContext = createContext<{
   canSeek: Accessor<boolean>
   waiting: Accessor<boolean>
   seek: (position: number) => void
-  seekTrack: (forumId: string, reference: MediaReference, position: number) => void
+  seekTrack: (forumId: string, reference: MediaReference, position: number) => boolean
 }>()
 
 export function AudioPlayerProvider(props: { children: JSX.Element }) {
@@ -71,18 +74,20 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
     updateProgress(audio)
   }
   const seekTrack = (forumId: string, reference: MediaReference, position: number) => {
-    const track = read.audioMedia(forumId, reference)
-    if (!track) return
+    const root = forumKey(forumId)
+    const track = read.audioMedia(root, reference)
+    if (!track) return false
     const previousUrl = source() === track.fullUrl ? undefined : playback.url()
     startPosition = { source: track.fullUrl, position, previousUrl }
     const selected = model.audio
-    const current = selected?.forumId === forumId && selected.postId === reference.postId && selected.hash === reference.hash
-    if (!current && !controller.playAudio(forumId, reference)) {
+    const current = selected?.forumId === root && selected.postId === reference.postId && selected.hash === reference.hash
+    if (!current && !controller.playAudio(root, reference)) {
       startPosition = undefined
-      return
+      return false
     }
     const audio = element()
     if (audio) applyStartPosition(audio)
+    return true
   }
   observeAudioPlayback(element, playback.url, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, applyStartPosition, stop, () => playing() && controller.playAdjacentAudio(1))
   observeAudioMediaSession(element, mediaSessionMetadata, playing, read.audioHasAdjacentTracks, controller.setAudioPlaying, controller.playAdjacentAudio)
@@ -218,11 +223,74 @@ function AudioSeekBar(props: { playing: boolean }) {
   )
 }
 
-function AudioPlaylist(props: { forumId: string; threadId: string }) {
+export function ThreadAudioTrackRow(props: {
+  forumId: string
+  media: MediaInfo
+  labels?: AudioTrackLabels
+  action?: JSX.Element
+  onStart?: () => void
+}) {
   const { t, postTextLocale } = useI18n()
   const audio = useContext(AudioProgressContext)
   if (!audio) throw new Error('Audio player is missing')
+  const measuring = !!useContext(MediaStripMeasurements)
   const model = useForumModel()
+  const controller = useForumController()
+  const read = useForumQueries()
+  const text = createMemo(() => mediaText(props.media, postTextLocale().audio))
+  const [failedCover, setFailedCover] = createSignal<string>()
+  const active = () => {
+    const selected = model.audio
+    return selected?.forumId === forumKey(props.forumId) && selected.postId === props.media.postId && selected.hash === props.media.hash
+  }
+  const playing = () => active() && !!model.audio?.playing && !read.galleryInterruptsAudio()
+
+  return (
+    <AudioTrackRow
+      title={text().audioTitle}
+      artist={text().audioArtist}
+      duration={text().duration}
+      current={active()}
+      highlightCurrent
+      playing={playing()}
+      loadingLabel={playing() && audio.waiting() ? t('common.loading') : undefined}
+      labels={props.labels}
+      action={props.action}
+      onToggle={() => {
+        if (playing()) controller.setAudioPlaying(false)
+        else if (controller.playAudio(props.forumId, props.media)) props.onStart?.()
+      }}
+      cover={
+        <Show when={!measuring && props.media.thumbUrl !== failedCover() && props.media.thumbUrl} keyed>
+          {(src) => (
+            <RetryImage
+              class="absolute inset-0 size-full object-cover"
+              src={(relay) => contentUrl(relay, props.media.path, props.media.hash, 'thumbnail')}
+              relay={props.media.relay}
+              stopOnNotFound
+              loadingPlaceholder={null}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              onFinalError={() => setFailedCover(src)}
+            />
+          )}
+        </Show>
+      }
+      seek={{
+        source: props.media.fullUrl,
+        progress: () => active() ? audio.progress() : 0,
+        seek: (position) => {
+          if (audio.seekTrack(props.forumId, props.media, position)) props.onStart?.()
+        },
+      }}
+    />
+  )
+}
+
+function AudioPlaylist(props: { forumId: string; threadId: string }) {
+  const { t } = useI18n()
   const controller = useForumController()
   const read = useForumQueries()
   const tracks = createMemo(() => read.audioPlaylist(props.forumId, props.threadId))
@@ -234,53 +302,7 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
           <IncrementalList each={tracks()} revision={0} key={(item) => `${item.postId}:${item.hash}`}>
             {(reference) => (
               <Show when={read.audioMedia(props.forumId, reference())}>
-                {(media) => {
-                  const text = createMemo(() => mediaText(media(), postTextLocale().audio))
-                  const [failedCover, setFailedCover] = createSignal<string>()
-                  const active = () => {
-                    const selected = model.audio
-                    return selected?.forumId === props.forumId && selected.postId === reference().postId && selected.hash === reference().hash
-                  }
-                  const playing = () => active() && !!model.audio?.playing && !read.galleryInterruptsAudio()
-                  return (
-                    <AudioTrackRow
-                      title={text().audioTitle}
-                      artist={text().audioArtist}
-                      duration={text().duration}
-                      current={active()}
-                      clickableRow
-                      playing={playing()}
-                      loadingLabel={playing() && audio.waiting() ? t('common.loading') : undefined}
-                      onToggle={() => {
-                        if (playing()) controller.setAudioPlaying(false)
-                        else controller.playAudio(props.forumId, reference())
-                      }}
-                      cover={
-                        <Show when={media().thumbUrl !== failedCover() && media().thumbUrl} keyed>
-                          {(src) => (
-                            <RetryImage
-                              class="absolute inset-0 size-full object-cover"
-                              src={() => src}
-                              relay={media().relay}
-                              stopOnNotFound
-                              loadingPlaceholder={null}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              draggable={false}
-                              onFinalError={() => setFailedCover(src)}
-                            />
-                          )}
-                        </Show>
-                      }
-                      seek={{
-                        source: media().fullUrl,
-                        progress: () => active() ? audio.progress() : 0,
-                        seek: (position) => audio.seekTrack(props.forumId, reference(), position),
-                      }}
-                    />
-                  )
-                }}
+                {(media) => <ThreadAudioTrackRow forumId={props.forumId} media={media()} />}
               </Show>
             )}
           </IncrementalList>
