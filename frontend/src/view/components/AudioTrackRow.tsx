@@ -29,6 +29,7 @@ export function AudioTrackRow(props: {
   disabled?: boolean
   current?: boolean
   highlightCurrent?: boolean
+  horizontalPadding?: boolean
   onToggle: () => void
   seek: TrackSeek
   labels?: AudioTrackLabels
@@ -41,8 +42,8 @@ export function AudioTrackRow(props: {
     <div
       role="listitem"
       aria-current={props.current ? 'true' : undefined}
-      class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2"
-      classList={{ 'bg-active': props.current && props.highlightCurrent }}
+      class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-2"
+      classList={{ 'px-3': props.horizontalPadding !== false, 'bg-active': props.current && props.highlightCurrent }}
     >
       <IconButton
         size="lg"

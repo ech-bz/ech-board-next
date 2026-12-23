@@ -229,6 +229,7 @@ export function ThreadAudioTrackRow(props: {
   labels?: AudioTrackLabels
   action?: JSX.Element
   onStart?: () => void
+  horizontalPadding?: boolean
 }) {
   const { t, postTextLocale } = useI18n()
   const audio = useContext(AudioProgressContext)
@@ -252,6 +253,7 @@ export function ThreadAudioTrackRow(props: {
       duration={text().duration}
       current={active()}
       highlightCurrent
+      horizontalPadding={props.horizontalPadding}
       playing={playing()}
       loadingLabel={playing() && audio.waiting() ? t('common.loading') : undefined}
       labels={props.labels}

@@ -93,6 +93,7 @@ export function PostMedia(props: {
                 <ThreadAudioTrackRow
                   forumId={props.forumId}
                   media={item}
+                  horizontalPadding={false}
                   onStart={props.onAudioStart}
                   labels={{
                     title: props.renderText(text()?.audioTitle),
