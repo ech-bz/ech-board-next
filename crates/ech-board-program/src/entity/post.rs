@@ -314,10 +314,15 @@ impl Post {
         if text_hash.is_none() && media_hashes.is_empty() && poll.is_none() {
             return Err(ForumError::EmptyPost);
         }
+        let has_posts_on_board = User::get()?.is_some_and(|user| {
+            user.board_counters
+                .get(&board.key.slug)
+                .is_some_and(|counters| counters.posts > 0)
+        });
         let bump = thread.live_posts()? < board.bump_limit as u64 && !thread.pinned;
-        let post_number = board.allocate_post(number, thread.bump, bump)?;
+        let post_number = board.allocate_post(number, thread.bump, bump && has_posts_on_board)?;
         let is_op = post_number == number;
-        if bump {
+        if bump && has_posts_on_board {
             thread.bump = post_number;
         }
         let pow_bits = board.pow_bits.max(forum.pow_bits);
