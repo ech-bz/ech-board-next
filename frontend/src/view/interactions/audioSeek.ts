@@ -2,6 +2,14 @@ import { batch, createEffect, createSignal, on, type Accessor } from 'solid-js'
 
 type SeekPointerEvent = PointerEvent & { currentTarget: HTMLElement }
 
+export function setAudioPosition(audio: HTMLAudioElement, position: number, durationMs?: number | null): boolean {
+  const ready = audio.readyState >= audio.HAVE_METADATA
+  const duration = ready ? audio.duration : (durationMs ?? 0) / 1000
+  if (!Number.isFinite(duration) || duration <= 0) return false
+  audio.currentTime = duration * position
+  return ready
+}
+
 function pointerPosition(event: SeekPointerEvent) {
   const { left, width } = event.currentTarget.getBoundingClientRect()
   return Math.min(1, Math.max(0, (event.clientX - left) / width))

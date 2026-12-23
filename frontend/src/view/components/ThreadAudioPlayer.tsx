@@ -1,6 +1,6 @@
-import { cva } from 'class-variance-authority'
 import { createContext, createEffect, createMemo, createSignal, on, Show, useContext, type Accessor, type JSX } from 'solid-js'
 import { mediaText } from '../../model/content/postText'
+import type { MediaReference } from '../../model/entities/media'
 import { createMediaRetry } from '../effects/mediaRetry'
 import { RetryImage } from './RetryImage'
 import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
@@ -10,20 +10,20 @@ import { useI18n } from '../i18n'
 import { PauseIcon } from '../icons/PauseIcon'
 import { PlayIcon } from '../icons/PlayIcon'
 import { XIcon } from '../icons/XIcon'
-import { createAudioSeek } from '../interactions/audioSeek'
+import { createAudioSeek, setAudioPosition } from '../interactions/audioSeek'
+import { AudioTrackRow } from './AudioTrackRow'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
 import { IncrementalList } from './IncrementalList'
 import { MediaVolume } from './MediaVolume'
 import { Modal } from './Modal'
 
-const trackRowVariants = cva('flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-adj-md px-3 py-2 text-left text-fg hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent', {
-  variants: { active: { true: 'bg-active' } },
-})
 const AudioProgressContext = createContext<{
   progress: Accessor<number>
   canSeek: Accessor<boolean>
+  waiting: Accessor<boolean>
   seek: (position: number) => void
+  seekTrack: (forumId: string, reference: MediaReference, position: number) => void
 }>()
 
 export function AudioPlayerProvider(props: { children: JSX.Element }) {
@@ -34,6 +34,8 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
   const [element, setElement] = createSignal<HTMLAudioElement>()
   const [progress, setProgress] = createSignal(0)
   const [canSeek, setCanSeek] = createSignal(false)
+  const [waiting, setWaiting] = createSignal(false)
+  let startPosition: { source: string; position: number; previousUrl?: string } | undefined
   const source = createMemo(() => read.audioTrack()?.fullUrl)
   const playback = createMediaRetry(source, undefined)
   const playing = createMemo(() => !!model.audio?.playing && !read.galleryInterruptsAudio())
@@ -56,26 +58,55 @@ export function AudioPlayerProvider(props: { children: JSX.Element }) {
   }
   const seek = (position: number) => {
     const audio = element()
-    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return
-    audio.currentTime = audio.duration * position
+    if (audio && setAudioPosition(audio, position)) updateProgress(audio)
+  }
+  const applyStartPosition = (audio: HTMLAudioElement) => {
+    const request = startPosition
+    const track = read.audioTrack()
+    const url = playback.url()
+    if (!request || !url || url === request.previousUrl || track?.fullUrl !== request.source || audio.getAttribute('src') !== url) return
+    const kind = track.meta?.kind
+    if (!setAudioPosition(audio, request.position, kind?.type === 'audio' ? kind.durationMs : undefined)) return
+    startPosition = undefined
     updateProgress(audio)
   }
-  observeAudioPlayback(element, playback.url, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, stop, () => playing() && controller.playAdjacentAudio(1))
+  const seekTrack = (forumId: string, reference: MediaReference, position: number) => {
+    const track = read.audioMedia(forumId, reference)
+    if (!track) return
+    const previousUrl = source() === track.fullUrl ? undefined : playback.url()
+    startPosition = { source: track.fullUrl, position, previousUrl }
+    const selected = model.audio
+    const current = selected?.forumId === forumId && selected.postId === reference.postId && selected.hash === reference.hash
+    if (!current && !controller.playAudio(forumId, reference)) {
+      startPosition = undefined
+      return
+    }
+    const audio = element()
+    if (audio) applyStartPosition(audio)
+  }
+  observeAudioPlayback(element, playback.url, playing, () => model.preferences.audioMuted, () => model.preferences.audioVolume, applyStartPosition, stop, () => playing() && controller.playAdjacentAudio(1))
   observeAudioMediaSession(element, mediaSessionMetadata, playing, read.audioHasAdjacentTracks, controller.setAudioPlaying, controller.playAdjacentAudio)
 
-  createEffect(on(source, resetProgress))
+  createEffect(on(source, (url) => {
+    if (startPosition?.source !== url) startPosition = undefined
+    resetProgress()
+    setWaiting(false)
+  }))
   createEffect(() => {
     if (model.audio && (!source() || model.navigation.error)) controller.closeAudio()
   })
 
   return (
-    <AudioProgressContext.Provider value={{ progress, canSeek, seek }}>
+    <AudioProgressContext.Provider value={{ progress, canSeek, waiting, seek, seekTrack }}>
       <audio
         ref={setElement}
         preload="metadata"
         onTimeUpdate={(event) => updateProgress(event.currentTarget)}
         onDurationChange={(event) => updateProgress(event.currentTarget)}
+        onLoadedMetadata={(event) => applyStartPosition(event.currentTarget)}
         onEmptied={resetProgress}
+        onWaiting={() => setWaiting(true)}
+        onPlaying={() => setWaiting(false)}
         onPause={(event) => {
           const audio = event.currentTarget
           if (audio.paused && !audio.ended && !read.galleryInterruptsAudio()) stop()
@@ -189,6 +220,8 @@ function AudioSeekBar(props: { playing: boolean }) {
 
 function AudioPlaylist(props: { forumId: string; threadId: string }) {
   const { t, postTextLocale } = useI18n()
+  const audio = useContext(AudioProgressContext)
+  if (!audio) throw new Error('Audio player is missing')
   const model = useForumModel()
   const controller = useForumController()
   const read = useForumQueries()
@@ -197,7 +230,7 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
   return (
     <Modal title={t('media.playlist')} onClose={() => controller.closeDialog('audioPlaylist')}>
       <Show when={tracks().length} fallback={<p class="py-4 text-center text-secondary">{t('media.playlistEmpty')}</p>}>
-        <div class="flex flex-col gap-1">
+        <div role="list">
           <IncrementalList each={tracks()} revision={0} key={(item) => `${item.postId}:${item.hash}`}>
             {(reference) => (
               <Show when={read.audioMedia(props.forumId, reference())}>
@@ -210,24 +243,27 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
                   }
                   const playing = () => active() && !!model.audio?.playing && !read.galleryInterruptsAudio()
                   return (
-                    <button
-                      type="button"
-                      class={trackRowVariants({ active: active() })}
-                      aria-current={active() ? 'true' : undefined}
-                      aria-label={`${t(playing() ? 'media.pause' : 'media.play')} ${text().audioTitle}, ${text().audioArtist}`}
-                      onClick={() => {
+                    <AudioTrackRow
+                      title={text().audioTitle}
+                      artist={text().audioArtist}
+                      duration={text().duration}
+                      current={active()}
+                      clickableRow
+                      playing={playing()}
+                      loadingLabel={playing() && audio.waiting() ? t('common.loading') : undefined}
+                      onToggle={() => {
                         if (playing()) controller.setAudioPlaying(false)
                         else controller.playAudio(props.forumId, reference())
                       }}
-                    >
-                      <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-panel3 has-[img]:bg-shade has-[img]:text-scrim-fg" aria-hidden="true">
+                      cover={
                         <Show when={media().thumbUrl !== failedCover() && media().thumbUrl} keyed>
                           {(src) => (
                             <RetryImage
-                              class="absolute inset-0 size-full object-cover object-center brightness-[0.4]"
+                              class="absolute inset-0 size-full object-cover"
                               src={() => src}
                               relay={media().relay}
                               stopOnNotFound
+                              loadingPlaceholder={null}
                               alt=""
                               loading="lazy"
                               decoding="async"
@@ -236,17 +272,13 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
                             />
                           )}
                         </Show>
-                        <Show when={playing()} fallback={<PlayIcon width={16} height={16} class="relative" />}>
-                          <PauseIcon width={16} height={16} class="relative" />
-                        </Show>
-                      </span>
-                      <span class="min-w-0">
-                        <span class="block truncate text-lg font-medium">{text().audioTitle}</span>
-                        <span class="block truncate font-normal text-secondary">
-                          {text().duration ? `${text().duration} - ${text().audioArtist}` : text().audioArtist}
-                        </span>
-                      </span>
-                    </button>
+                      }
+                      seek={{
+                        source: media().fullUrl,
+                        progress: () => active() ? audio.progress() : 0,
+                        seek: (position) => audio.seekTrack(props.forumId, reference(), position),
+                      }}
+                    />
                   )
                 }}
               </Show>

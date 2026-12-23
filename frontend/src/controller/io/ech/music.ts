@@ -7,6 +7,7 @@ export interface MusicTrack {
   artist: string
   album: string | null
   duration_ms: number | null
+  thumbnail_url?: string | null
   url: string
 }
 

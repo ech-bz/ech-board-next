@@ -6,6 +6,7 @@ export function observeAudioPlayback(
   playing: Accessor<boolean>,
   muted: Accessor<boolean>,
   volume: Accessor<number>,
+  preparePlayback: (element: HTMLAudioElement) => void,
   onStop: () => void,
   onEnded: () => boolean,
 ) {
@@ -18,7 +19,10 @@ export function observeAudioPlayback(
 
   createRenderEffect(on([audio, source, playing], ([element, url, shouldPlay]) => {
     if (!element) return
-    if (url && element.getAttribute('src') !== url) element.src = url
+    if (url && element.getAttribute('src') !== url) {
+      element.src = url
+      if (element.readyState === element.HAVE_NOTHING) element.currentTime = 0
+    }
     if (!url || !shouldPlay) {
       element.pause()
       if (!url && element.hasAttribute('src')) {
@@ -30,6 +34,7 @@ export function observeAudioPlayback(
     let active = true
     const play = () => {
       if (element.error) element.load()
+      preparePlayback(element)
       void element.play().catch(() => { if (active) onStop() })
     }
     const ended = () => {
