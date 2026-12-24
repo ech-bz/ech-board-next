@@ -230,6 +230,7 @@ export function ThreadAudioTrackRow(props: {
   action?: JSX.Element
   onStart?: () => void
   horizontalPadding?: boolean
+  highlightCurrent?: boolean
 }) {
   const { t, postTextLocale } = useI18n()
   const audio = useContext(AudioProgressContext)
@@ -252,7 +253,7 @@ export function ThreadAudioTrackRow(props: {
       artist={text().audioArtist}
       duration={text().duration}
       current={active()}
-      highlightCurrent
+      highlightCurrent={props.highlightCurrent}
       horizontalPadding={props.horizontalPadding}
       playing={playing()}
       loadingLabel={playing() && audio.waiting() ? t('common.loading') : undefined}
@@ -304,7 +305,7 @@ function AudioPlaylist(props: { forumId: string; threadId: string }) {
           <IncrementalList each={tracks()} revision={0} key={(item) => `${item.postId}:${item.hash}`}>
             {(reference) => (
               <Show when={read.audioMedia(props.forumId, reference())}>
-                {(media) => <ThreadAudioTrackRow forumId={props.forumId} media={media()} />}
+                {(media) => <ThreadAudioTrackRow forumId={props.forumId} media={media()} highlightCurrent />}
               </Show>
             )}
           </IncrementalList>
