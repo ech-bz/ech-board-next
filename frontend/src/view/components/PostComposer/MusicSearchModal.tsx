@@ -136,7 +136,7 @@ export function MusicSearchModal(props: { relay: RelayEndpoint; onAttach: (file:
     if (downloading()) return
     setError('')
     const file = await loadTrack(track, 'attach')
-    if (file && !closed && props.onAttach(file)) props.onClose()
+    if (file && !closed) props.onAttach(file)
   }
 
   return (
