@@ -34,6 +34,7 @@ export interface Preferences {
   hideThreadsCompletely: boolean
   previewReplies: (typeof PREVIEW_REPLY_COUNTS)[number]
   expandFolds: boolean
+  showNewYear: boolean
   showSnow: boolean
   postOutline: boolean
   muted: boolean
@@ -47,4 +48,4 @@ export interface Preferences {
   tripcodes: string[]
 }
 
-export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', radius: 1, showDeleted: false, hideThreadsCompletely: false, previewReplies: 3, expandFolds: false, showSnow: true, postOutline: false, muted: true, volume: 1, audioMuted: false, audioVolume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })
+export const initialPreferences = (): Preferences => ({ lang: 'ru', theme: 'dark', appearance: 'default_dark', radius: 1, showDeleted: false, hideThreadsCompletely: false, previewReplies: 3, expandFolds: false, showNewYear: true, showSnow: true, postOutline: false, muted: true, volume: 1, audioMuted: false, audioVolume: 1, showGalleryThumbnails: true, hiddenThreads: [], hiddenPosts: {}, postHideRules: [], tripcodes: [] })

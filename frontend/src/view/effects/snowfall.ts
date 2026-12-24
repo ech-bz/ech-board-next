@@ -1,4 +1,4 @@
-import { onCleanup } from 'solid-js'
+import { createEffect, onCleanup } from 'solid-js'
 import { createSnowDrift, createSnowDriftCanvas, type SnowDrift } from './snowdrift'
 import { createSnowfallRenderer } from './snowfallRenderer'
 
@@ -24,14 +24,8 @@ function spawnFlake(width: number, height = 0) {
 type Flake = ReturnType<typeof spawnFlake>
 type PostDrift = { left: number; top: number; snow: SnowDrift }
 
-export function observeSnowfall(layer: HTMLDivElement) {
-  const renderer = createSnowfallRenderer(maxFlakes)
-  if (!renderer) return
-  const { canvas, draw, dispose } = renderer
+export function observeSnowfall(layer: HTMLDivElement, settings: { decorations: boolean; falling: boolean }) {
   const particles = new Float32Array(maxFlakes * 4)
-  canvas.style.top = '0'
-  layer.append(canvas)
-
   const page = layer.parentElement!
   const virtualized = page.classList.contains('thread-viewport')
   const header = page.querySelector<HTMLElement>('[data-page-header]')
@@ -40,6 +34,8 @@ export function observeSnowfall(layer: HTMLDivElement) {
   const flakes: Flake[] = []
   const postSnow = new WeakMap<HTMLElement, SnowDrift>()
   const postCanvases = new Map<HTMLElement, NonNullable<ReturnType<typeof createSnowDriftCanvas>>>()
+  let renderer: ReturnType<typeof createSnowfallRenderer> = null
+  let showDrifts = false
   let postDrifts: PostDrift[] = []
   let width = 1
   let floor = 1
@@ -49,7 +45,7 @@ export function observeSnowfall(layer: HTMLDivElement) {
   let layoutScroll = 0
   let scrollTop = 0
   let timer: number | undefined
-  let layoutPending = false
+  let layoutFrame: number | undefined
   let frame: number | undefined
   let previous: number | undefined
   let time = 0
@@ -76,10 +72,7 @@ export function observeSnowfall(layer: HTMLDivElement) {
   }
 
   const render = (now: number) => {
-    if (layoutPending) {
-      arrange()
-      if (frame === undefined) return
-    }
+    if (!renderer) return
     const dt = previous === undefined ? 0 : Math.min(0.05, (now - previous) / 1000)
     previous = now
     time += dt
@@ -108,7 +101,7 @@ export function observeSnowfall(layer: HTMLDivElement) {
       particles[offset++] = flake.opacity
     }
 
-    draw(particles, offset / 4, width, floor)
+    renderer.draw(particles, offset / 4, width, floor)
     if (now >= nextDriftPaint) {
       drawDrifts()
       nextDriftPaint = now + 125
@@ -117,20 +110,30 @@ export function observeSnowfall(layer: HTMLDivElement) {
   }
 
   const setSnowVisible = (visible: boolean) => {
-    canvas.hidden = !visible
+    if (renderer) renderer.canvas.hidden = !visible
     for (const view of postCanvases.values()) view.canvas.hidden = !visible
   }
 
-  const pause = () => {
+  const stopAnimation = () => {
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = previous = undefined
-    layoutPending = false
+  }
+
+  const pause = () => {
+    stopAnimation()
     setSnowVisible(false)
   }
 
+  const removeRenderer = () => {
+    stopAnimation()
+    renderer?.dispose?.()
+    renderer?.canvas.remove()
+    renderer = null
+    flakes.length = 0
+  }
+
   const arrange = () => {
-    timer = undefined
-    layoutPending = false
+    timer = layoutFrame = undefined
     const area = layer.getBoundingClientRect()
     const bounds = page.getBoundingClientRect()
     const left = Math.max(area.left, bounds.left)
@@ -148,16 +151,14 @@ export function observeSnowfall(layer: HTMLDivElement) {
       width = nextWidth
     }
     scale = Math.min(window.devicePixelRatio || 1, 1.5)
-    const count = Math.min(maxFlakes, Math.round(width * floor / 1250))
-    flakes.length = count
-    for (let index = 0; index < count; index++) flakes[index] ??= spawnFlake(width, floor)
 
     scroller = page.querySelector<HTMLElement>('[data-thread-scroll], [data-board-scroll]')
     layoutScroll = scrollTop = scroller?.scrollTop ?? 0
     const postHost = virtualized ? page.querySelector('[data-thread-posts]') : scroller ?? page
+    const posts = showDrifts ? postHost?.querySelectorAll<HTMLElement>(postSelector) : undefined
     const decorated = new Set<HTMLElement>()
     postDrifts = []
-    for (const post of postHost?.querySelectorAll<HTMLElement>(postSelector) ?? []) {
+    for (const post of posts ?? []) {
       const rect = post.getBoundingClientRect()
       const top = rect.top - area.top
       const driftWidth = Math.floor(rect.width) - margin * 2
@@ -192,32 +193,59 @@ export function observeSnowfall(layer: HTMLDivElement) {
     }
     postDrifts.sort((a, b) => a.top - b.top)
 
-    canvas.style.left = `${left - area.left}px`
-    canvas.style.width = `${width}px`
-    canvas.style.height = `${floor}px`
-    const pixelWidth = Math.round(width * scale)
-    const pixelHeight = Math.round(floor * scale)
-    if (canvas.width !== pixelWidth) canvas.width = pixelWidth
-    if (canvas.height !== pixelHeight) canvas.height = pixelHeight
+    if (renderer) {
+      const count = Math.min(maxFlakes, Math.round(width * floor / 1250))
+      flakes.length = count
+      for (let index = 0; index < count; index++) flakes[index] ??= spawnFlake(width, floor)
+      const { canvas } = renderer
+      canvas.style.left = `${left - area.left}px`
+      canvas.style.width = `${width}px`
+      canvas.style.height = `${floor}px`
+      const pixelWidth = Math.round(width * scale)
+      const pixelHeight = Math.round(floor * scale)
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight
+      if (frame === undefined) frame = requestAnimationFrame(render)
+    }
     drawDrifts()
     setSnowVisible(true)
-    if (frame === undefined) frame = requestAnimationFrame(render)
   }
 
   const schedule = () => {
-    if (!layoutPending && timer === undefined && !motion.matches && !document.hidden) timer = window.setTimeout(arrange, 100)
+    if ((showDrifts || renderer) && timer === undefined && layoutFrame === undefined && !document.hidden) {
+      timer = window.setTimeout(arrange, 100)
+    }
   }
 
   const onScroll = (event: Event) => {
+    if (!showDrifts) return
     if (event.target === scroller) scrollTop = scroller?.scrollTop ?? 0
     if (event.target === document || event.target instanceof Node && page.contains(event.target)) schedule()
   }
 
-  const update = () => {
+  const cancelLayout = () => {
     window.clearTimeout(timer)
-    timer = undefined
-    if (motion.matches || document.hidden) pause()
-    else arrange()
+    if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame)
+    timer = layoutFrame = undefined
+  }
+
+  const update = () => {
+    showDrifts = settings.decorations
+    const falling = settings.falling && !motion.matches
+    cancelLayout()
+    if (!falling) removeRenderer()
+    if (document.hidden) {
+      pause()
+      return
+    }
+    if (falling && !renderer) {
+      renderer = createSnowfallRenderer(maxFlakes)
+      if (renderer) {
+        renderer.canvas.style.top = '0'
+        layer.append(renderer.canvas)
+      }
+    }
+    arrange()
   }
 
   const resizeObserver = new ResizeObserver(schedule)
@@ -226,14 +254,16 @@ export function observeSnowfall(layer: HTMLDivElement) {
   if (header) resizeObserver.observe(header)
   if (composer) resizeObserver.observe(composer)
   const postObserver = new MutationObserver(records => {
+    if (!showDrifts || document.hidden) return
     const changed = records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some(
       node => node instanceof Element && (node.matches(postSelector) || node.querySelector(postSelector)),
     ))
     if (!changed) return
-    if (virtualized && frame !== undefined) {
+    if (virtualized) {
+      if (layoutFrame !== undefined) return
       window.clearTimeout(timer)
       timer = undefined
-      layoutPending = true
+      layoutFrame = requestAnimationFrame(arrange)
     } else {
       schedule()
     }
@@ -242,17 +272,16 @@ export function observeSnowfall(layer: HTMLDivElement) {
   document.addEventListener('scroll', onScroll, { capture: true, passive: true })
   document.addEventListener('visibilitychange', update)
   motion.addEventListener('change', update)
-  update()
+  createEffect(update)
 
   onCleanup(() => {
-    window.clearTimeout(timer)
-    pause()
+    cancelLayout()
+    removeRenderer()
     resizeObserver.disconnect()
     postObserver.disconnect()
     document.removeEventListener('scroll', onScroll, true)
     document.removeEventListener('visibilitychange', update)
     motion.removeEventListener('change', update)
     for (const view of postCanvases.values()) view.canvas.remove()
-    dispose?.()
   })
 }

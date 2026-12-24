@@ -146,7 +146,7 @@ function PostCard(props: PostBodyProps) {
   const context = createMemo(() => read.postRefContext(props.ctx.forumId, props.post, postTextLocale()))
   const text = createMemo(() => props.searchText ?? read.textOfPost(props.post, postTextLocale(), manuallyExpanded()))
   const nameInitial = createMemo(() => {
-    if (!model.preferences.showSnow) return
+    if (!model.preferences.showNewYear) return
     const name = text().name.value
     const match = /\p{L}\p{M}*/u.exec(name) ?? /\S\p{M}*/u.exec(name)
     if (!match) return

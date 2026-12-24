@@ -7,7 +7,7 @@ const keys: Record<keyof Preferences, string> = {
   radius: 'ech-board-radius',
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
   previewReplies: 'ech-board-preview-replies',
-  showSnow: 'ech-board-show-snow',
+  showSnow: 'ech-board-show-snow', showNewYear: 'ech-board-show-new-year',
   postOutline: 'ech-board-post-outline',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
   audioMuted: 'ech-board-audio-muted', audioVolume: 'ech-board-audio-volume',
@@ -46,7 +46,7 @@ export function loadPreferences(): Preferences {
   const appearance = APPEARANCES.find((item) => item.id === savedAppearance)
   preferences.appearance = appearance?.id ?? preferences.appearance
   preferences.theme = appearance?.theme ?? (read('theme') === 'light' ? 'light' : 'dark')
-  for (const key of ['showDeleted', 'hideThreadsCompletely', 'expandFolds', 'showSnow', 'postOutline', 'muted', 'audioMuted', 'showGalleryThumbnails'] as const) {
+  for (const key of ['showDeleted', 'hideThreadsCompletely', 'expandFolds', 'showSnow', 'showNewYear', 'postOutline', 'muted', 'audioMuted', 'showGalleryThumbnails'] as const) {
     const value = read(key)
     if (value === 'true' || value === 'false') preferences[key] = value === 'true'
   }

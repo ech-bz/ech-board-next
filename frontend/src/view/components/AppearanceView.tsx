@@ -94,6 +94,16 @@ export function AppearanceView() {
         />
       </label>
       <label class={settingRowVariants()}>
+        <span>{t('settings.showNewYear')}</span>
+        <input
+          ref={(el) => haptic(el)}
+          type="checkbox"
+          class={toggleVariants()}
+          checked={model.preferences.showNewYear}
+          onChange={(e) => controller.updatePreferences({ showNewYear: e.currentTarget.checked })}
+        />
+      </label>
+      <label class={settingRowVariants()}>
         <span>{t('settings.showSnow')}</span>
         <input
           ref={(el) => haptic(el)}
