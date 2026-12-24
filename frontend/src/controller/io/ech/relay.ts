@@ -156,7 +156,8 @@ export async function submit(
   } else if (entries.some(({ requests, hasAttachments }) => hasAttachments || requests.generation !== null)) {
     responseTimeout = EXTENDED_RESPONSE_TIMEOUT
   }
-  const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout)
+  const identityKey = hex(blake2b(identity.master, { dkLen: 32 }))
+  const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout, identityKey)
   if (!response.ok) throw responseError(response)
   const results = bcs.vector(bcs.byteVector()).parse(response.bytes)
   return txids.map((txid, index) => ({ txid, result: results[index] }))

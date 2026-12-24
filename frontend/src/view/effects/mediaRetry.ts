@@ -1,6 +1,5 @@
 import { createEffect, createSignal, onCleanup, untrack, type Accessor } from 'solid-js'
 import type { RelayEndpoint } from '../../model/content/url'
-import { fetchWithRelayAccess, relayIsProtected, RelayAccessError, verifiedRelay } from '../../controller/io/ech/access'
 
 const RETRY_MIN_DELAY = 250
 const RETRY_MAX_DELAY = 5_000
@@ -29,17 +28,15 @@ function pending(media: Media): boolean {
   return !lazy || nearby(media)
 }
 
-async function checkMedia(url: string, relay: RelayEndpoint | undefined, signal: AbortSignal, checkMissing: boolean): Promise<boolean> {
-  const protectedRelay = verifiedRelay(url) ?? (relay && relayIsProtected(relay) ? relay : undefined)
-  if (!protectedRelay && !checkMissing) return false
+async function isNotFound(url: string, signal: AbortSignal): Promise<boolean> {
   try {
-    const request = { method: 'HEAD', cache: 'no-store', signal } as const
-    const response = protectedRelay
-      ? await fetchWithRelayAccess(protectedRelay, url, request, LOAD_TIMEOUT)
-      : await fetch(url, { ...request, signal: AbortSignal.any([signal, AbortSignal.timeout(LOAD_TIMEOUT)]) })
-    return checkMissing && response.status === 404
-  } catch (error) {
-    if (error instanceof RelayAccessError) throw error
+    const response = await fetch(url, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(LOAD_TIMEOUT)]),
+    })
+    return response.status === 404
+  } catch {
     return false
   }
 }
@@ -92,7 +89,7 @@ export function createMediaRetry(
     activeRetry = request
     stop()
     try {
-      const missing = await checkMedia(current, relay, request.signal, options?.stopOnNotFound() === true)
+      const missing = options?.stopOnNotFound() && await isNotFound(current, request.signal)
       if (request.signal.aborted) return true
       if (missing) {
         options?.onFinalError()
@@ -105,9 +102,6 @@ export function createMediaRetry(
       const next = source() ?? ''
       setUrl(next && next !== current ? next : bust(current, attempt))
       return true
-    } catch (error) {
-      if (error instanceof RelayAccessError) return false
-      throw error
     } finally {
       if (activeRetry === request) activeRetry = undefined
     }

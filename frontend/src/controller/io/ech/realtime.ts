@@ -1,6 +1,5 @@
 import { connectionInfo, type Relay } from './relay'
 import type { RelayEndpoint } from '../../../model/content/url'
-import { fetchWithRelayAccess, relayIsProtected, RelayAccessError, usesRelayCredentials } from './access'
 
 export type Subscription = { kind: 'forum' | 'thread' | 'board'; id: string }
 
@@ -29,14 +28,9 @@ export class RealtimeClient {
     this.preparing = request
     const base = relay.endpointOf().replace(/\/$/, '')
     try {
-      if (relayIsProtected(relay)) {
-        const response = await fetchWithRelayAccess(relay, `${base}/api/root`, { signal: request.signal }, READY_TIMEOUT)
-        if (!response.ok) throw new Error(`Relay access check failed with HTTP ${response.status}`)
-      }
-      request.signal.throwIfAborted()
       await this.open(relay, base, subscription)
     } catch (error) {
-      if (!request.signal.aborted && !(error instanceof RelayAccessError)) this.handlers.onDrop()
+      if (!request.signal.aborted) this.handlers.onDrop()
       throw error
     } finally {
       if (this.preparing === request) this.preparing = null
@@ -44,7 +38,7 @@ export class RealtimeClient {
   }
 
   private async open(relay: RelayEndpoint, base: string, subscription: Subscription): Promise<void> {
-    const source = new EventSource(`${base}/sse/${subscription.kind}/${subscription.id}`, { withCredentials: usesRelayCredentials(base) })
+    const source = new EventSource(`${base}/sse/${subscription.kind}/${subscription.id}`)
     this.source = source
     this.timer = window.setTimeout(() => {
       if (this.source !== source) return

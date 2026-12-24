@@ -1,6 +1,6 @@
 import type { RelayEndpoint } from '../../../model/content/url'
 import { RequestError } from '../../../model/errors'
-import { fetchWithRelayAccess, relayAccessRequired, RelayAccessError, withRelayAccess } from './access'
+import { RelayAccessError, withRelayAccess } from './access'
 
 const TRANSFER_TIMEOUT = 5_000
 const RETRY_MIN_DELAY = 250
@@ -66,7 +66,9 @@ export function retryFetch(
   { timeoutMs = TRANSFER_TIMEOUT, maxAttempts }: { timeoutMs?: number; maxAttempts?: number } = {},
 ): Promise<RelayResponse> {
   return withEndpointRetry(relay, url, async (target) => {
-    const response = await fetchWithRelayAccess(relay, target, init, timeoutMs)
+    const timeout = AbortSignal.timeout(timeoutMs)
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
+    const response = await fetch(target, { ...init, signal })
     const bytes = new Uint8Array(await response.arrayBuffer())
     return {
       ok: response.ok,
@@ -84,7 +86,7 @@ function uploadRequest(
   signal: AbortSignal | null | undefined,
   onProgress: ((loaded: number, total: number) => void) | undefined,
   responseTimeout: number,
-  credentials: boolean,
+  authorization?: string,
 ): Promise<RelayResponse> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
@@ -105,7 +107,7 @@ function uploadRequest(
     }
     signal?.addEventListener('abort', onAbort)
     request.open('POST', url)
-    if (credentials) request.withCredentials = true
+    if (authorization) request.setRequestHeader('Authorization', authorization)
     request.responseType = 'arraybuffer'
     request.upload.onprogress = (event) => {
       if (onProgress && event.total > 0) onProgress(event.loaded, event.total)
@@ -128,7 +130,7 @@ function uploadRequest(
         statusText,
         contentType: request.getResponseHeader('content-type'),
         bytes: body ? new Uint8Array(body) : new Uint8Array(),
-        accessRequired: relayAccessRequired(status, request.getResponseHeader('x-ech-gate')),
+        accessRequired: status === 403 && request.getResponseHeader('x-ech-gate') === 'required',
       })
     }
     request.onerror = request.onabort = () => {
@@ -147,14 +149,18 @@ export function uploadRelay(
   signal?: AbortSignal | null,
   onProgress?: (loaded: number, total: number) => void,
   responseTimeout = TRANSFER_TIMEOUT,
+  identity?: string,
 ): Promise<RelayResponse> {
-  return withEndpointRetry(relay, () => `${relay.endpointOf()}${path}`, (target) => withRelayAccess(
-    relay,
-    target,
-    (credentials) => uploadRequest(target, body, signal, onProgress, responseTimeout, credentials),
-    (response) => response.accessRequired === true,
-    signal,
-  ), signal)
+  return withEndpointRetry(relay, () => `${relay.endpointOf()}${path}`, (target) => {
+    if (!identity) return uploadRequest(target, body, signal, onProgress, responseTimeout)
+    return withRelayAccess(
+      relay,
+      identity,
+      target,
+      (authorization) => uploadRequest(target, body, signal, onProgress, responseTimeout, authorization),
+      signal,
+    )
+  }, signal)
 }
 
 export function fetchRelay(relay: RelayEndpoint, path: string, init?: RequestInit, timeoutMs = TRANSFER_TIMEOUT): Promise<RelayResponse> {

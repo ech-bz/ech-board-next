@@ -1,6 +1,5 @@
 import type { RelayEndpoint } from '../../../model/content/url'
 import { fetchRelay } from './transport'
-import { fetchWithRelayAccess } from './access'
 
 export interface MusicTrack {
   id: string
@@ -33,12 +32,12 @@ export async function searchMusic(relay: RelayEndpoint, query: string, signal: A
 }
 
 export async function downloadMusic(relay: RelayEndpoint, track: MusicTrack, signal: AbortSignal): Promise<File> {
-  const response = await fetchWithRelayAccess(relay, `${relay.endpointOf()}/_music/v1/download`, {
+  const response = await fetch(`${relay.endpointOf()}/_music/v1/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ track }),
-    signal,
-  }, 150_000)
+    signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
+  })
   if (!response.ok) throw musicError(response.status, await response.text())
   const mp3 = await response.blob()
   if (!mp3.size || mp3.type !== 'audio/mpeg') throw new Error('Music service returned an invalid MP3')

@@ -3,7 +3,6 @@ import type { RelayEndpoint } from '../../../model/content/url'
 
 const SESSION_PATH = '/_ech_gate/session'
 const SESSION_TIMEOUT = 10_000
-const TRANSFER_TIMEOUT = 5_000
 const BACKGROUND_CHALLENGE_TIMEOUT = 20_000
 const CHALLENGE_TIMEOUT = 5 * 60_000
 
@@ -11,6 +10,7 @@ interface Prompt {
   relay: string
   href: string
   interactive: () => boolean
+  connecting: () => boolean
   attach: (frame: HTMLIFrameElement) => void
   cancel: () => void
 }
@@ -21,17 +21,19 @@ interface Pending {
   waiting: number
 }
 
+interface Access {
+  token: string
+  expires: number
+}
+
 export class RelayAccessError extends Error { }
 
 const pending = new Map<string, Pending>()
-const transfers = new Map<string, Promise<boolean>>()
-const protectedRelays = new Set<string>()
-const verifiedOrigins = new Map<string, RelayEndpoint>()
 const [currentPrompt, setPrompt] = createSignal<Prompt>()
 
 export const relayAccessPrompt = currentPrompt
 
-function requestAccess(relay: RelayEndpoint, origin: string): Pending {
+function requestAccess(relay: RelayEndpoint, key: string, origin: string): Pending {
   if (!window.isSecureContext) {
     throw new RelayAccessError('Relay access requires a secure page.')
   }
@@ -39,8 +41,8 @@ function requestAccess(relay: RelayEndpoint, origin: string): Pending {
   const challenge = new URL('/_ech_gate/client', origin)
   challenge.searchParams.set('frontend', window.location.origin)
   challenge.searchParams.set('channel', id)
-  challenge.searchParams.set('embedded', 'true')
   const [interactive, setInteractive] = createSignal(false)
+  const [connecting, setConnecting] = createSignal(false)
   let frame: HTMLIFrameElement | undefined
   let backgroundTimer: number | undefined
   let timer: number | undefined
@@ -55,8 +57,8 @@ function requestAccess(relay: RelayEndpoint, origin: string): Pending {
   }
   const finish = () => {
     stopListening()
-    if (pending.get(relay.url)?.result === result) {
-      pending.delete(relay.url)
+    if (pending.get(key)?.result === result) {
+      pending.delete(key)
       setPrompt(pending.values().next().value?.prompt)
     }
   }
@@ -70,21 +72,27 @@ function requestAccess(relay: RelayEndpoint, origin: string): Pending {
     if (!frame?.contentWindow || event.source !== frame.contentWindow) return
     const data = event.data as { channel?: unknown; code?: unknown; status?: unknown } | null
     if (data?.channel !== id) return
-    if (data.status === 'interactive' || data.status === 'error') {
+    if (data.status === 'interactive' || data.status === 'connecting' || data.status === 'error') {
       if (!event.origin.startsWith('https://')) return
       if (data.status === 'error') {
         fail('Could not load relay access verification.')
-      } else {
+      } else if (data.status === 'interactive') {
         window.clearTimeout(backgroundTimer)
         setInteractive(true)
+      } else {
+        setConnecting(true)
+        window.clearTimeout(backgroundTimer)
+        backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
       }
       return
     }
     if (event.origin !== origin || typeof data.code !== 'string' || !/^[\w-]{32}$/.test(data.code)) return
+    setConnecting(true)
     stopListening()
-    void setSession(origin, data.code)
-      .then(() => rememberAccess(relay, origin))
-      .then(resolve, reject)
+    void redeemAccess(origin, data.code)
+      .then((access) => localStorage.setItem(key, JSON.stringify(access)))
+      .then(resolve, (error) => reject(error instanceof RelayAccessError ? error
+        : new RelayAccessError('Could not establish a relay access session.', { cause: error })))
       .finally(finish)
   }
   window.addEventListener('message', receive)
@@ -96,16 +104,16 @@ function requestAccess(relay: RelayEndpoint, origin: string): Pending {
     backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
     timer = window.setTimeout(timeout, CHALLENGE_TIMEOUT)
   }
-  const prompt = { relay: relay.url, href: challenge.href, interactive, attach, cancel }
+  const prompt = { relay: relay.url, href: challenge.href, interactive, connecting, attach, cancel }
   const request = { result, waiting: 0, prompt }
-  pending.set(relay.url, request)
+  pending.set(key, request)
   setPrompt(pending.values().next().value?.prompt)
   return request
 }
 
-function waitForAccess(relay: RelayEndpoint, origin: string, signal?: AbortSignal | null): Promise<void> {
+function waitForAccess(relay: RelayEndpoint, key: string, origin: string, signal?: AbortSignal | null): Promise<void> {
   signal?.throwIfAborted()
-  const request = pending.get(relay.url) ?? requestAccess(relay, origin)
+  const request = pending.get(key) ?? requestAccess(relay, key, origin)
   request.waiting++
   return new Promise<void>((resolve, reject) => {
     let active = true
@@ -119,7 +127,7 @@ function waitForAccess(relay: RelayEndpoint, origin: string, signal?: AbortSigna
     const abort = () => {
       if (!finish()) return
       reject(signal?.reason)
-      if (!request.waiting && pending.get(relay.url) === request) request.prompt.cancel()
+      if (!request.waiting && pending.get(key) === request) request.prompt.cancel()
     }
     signal?.addEventListener('abort', abort, { once: true })
     void request.result.then(() => {
@@ -130,131 +138,50 @@ function waitForAccess(relay: RelayEndpoint, origin: string, signal?: AbortSigna
   })
 }
 
-async function setSession(origin: string, code: string, timeout = SESSION_TIMEOUT): Promise<void> {
-  const url = new URL(SESSION_PATH, origin)
-  const options = { credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(timeout) } as const
+async function redeemAccess(origin: string, code: string): Promise<Access> {
+  const response = await fetch(new URL(SESSION_PATH, origin), {
+    method: 'POST',
+    body: new URLSearchParams({ code }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(SESSION_TIMEOUT),
+  })
+  if (!response.ok) throw new RelayAccessError('Could not establish a relay access session.')
+  const access = await response.json() as Access
+  if (typeof access.token !== 'string' || !(access.expires > Date.now() / 1000)) {
+    throw new RelayAccessError('Invalid relay access token.')
+  }
+  return access
+}
+
+function readAccess(key: string): Access | undefined {
   try {
-    const response = await fetch(url, { ...options, method: 'POST', body: new URLSearchParams({ code }) })
-    if (response.status !== 204 && response.status !== 403) {
-      throw new RelayAccessError('Could not establish a relay access session.')
-    }
-    const check = await fetch(url, options)
-    if (check.status === 204) return
-    if (response.status === 403) throw new RelayAccessError('Relay access verification expired. Try again.')
-    throw new RelayAccessError('The browser did not accept the relay access cookie.')
-  } catch (error) {
-    if (error instanceof RelayAccessError) throw error
-    throw new RelayAccessError('Could not establish a relay access session.', { cause: error })
-  }
+    const access = JSON.parse(localStorage.getItem(key) ?? 'null') as Access | null
+    if (access && typeof access.token === 'string' && access.expires > Date.now() / 1000) return access
+  } catch { }
 }
 
-async function transferSession(relay: RelayEndpoint, target: string): Promise<boolean> {
-  const sources = new Set(relay.origins().filter((source) => verifiedOrigins.get(source)?.url === relay.url))
-  if (location.protocol === 'https:') sources.add(location.origin)
-  sources.delete(target)
-  for (const source of sources) {
-    try {
-      const response = await fetch(new URL(SESSION_PATH, source), {
-        method: 'POST',
-        credentials: 'include',
-        redirect: 'error',
-        body: new URLSearchParams({ target }),
-        signal: AbortSignal.timeout(TRANSFER_TIMEOUT),
-      })
-      if (!response.ok) continue
-      const code = await response.text()
-      if (!/^[\w-]{32}$/.test(code)) continue
-      await setSession(target, code, TRANSFER_TIMEOUT)
-      verifiedOrigins.set(target, relay)
-      return true
-    } catch { }
-  }
-  return false
-}
-
-function accessFromPeer(relay: RelayEndpoint, origin: string): Promise<boolean> {
-  const running = transfers.get(origin)
-  if (running) return running
-  const transfer = transferSession(relay, origin).finally(() => transfers.delete(origin))
-  transfers.set(origin, transfer)
-  return transfer
-}
-
-async function rememberAccess(relay: RelayEndpoint, origin: string): Promise<void> {
-  verifiedOrigins.set(origin, relay)
-  await Promise.all(relay.origins()
-    .filter((peer) => !verifiedOrigins.has(peer))
-    .map((peer) => accessFromPeer(relay, peer)))
-}
-
-export function relayAccessRequired(status: number, header: string | null): boolean {
-  return status === 403 && header === 'required'
-}
-
-export async function withRelayAccess<T>(
+export async function withRelayAccess<T extends { accessRequired?: boolean }>(
   relay: RelayEndpoint,
+  identity: string,
   target: string,
-  perform: (credentials: boolean) => Promise<T>,
-  requiresAccess: (response: T) => boolean,
+  perform: (authorization?: string) => Promise<T>,
   signal?: AbortSignal | null,
 ): Promise<T> {
-  const origin = new URL(target).origin
-  await transfers.get(origin)
-  const included = verifiedOrigins.has(origin)
+  const key = `ech.gate.submit:${relay.url}:${identity}`
+  const previous = readAccess(key)
   signal?.throwIfAborted()
-  let response = await perform(included)
-  if (!requiresAccess(response)) return response
-  protectedRelays.add(relay.url)
-  if (!included) {
-    signal?.throwIfAborted()
-    response = await perform(true)
-    if (!requiresAccess(response)) {
-      await rememberAccess(relay, origin)
-      return response
-    }
+  const response = await perform(previous && `EchGate ${previous.token}`)
+  if (!response.accessRequired) return response
+
+  let access = readAccess(key)
+  if (!access || access.token === previous?.token) {
+    if (access) localStorage.removeItem(key)
+    await waitForAccess(relay, key, new URL(target).origin, signal)
+    access = readAccess(key)
   }
-  verifiedOrigins.delete(origin)
-  if (await accessFromPeer(relay, origin)) {
-    await rememberAccess(relay, origin)
-  } else {
-    await waitForAccess(relay, origin, signal)
-    if (!verifiedOrigins.has(origin)) {
-      throw new RelayAccessError('Could not establish an access session for this relay address.')
-    }
-  }
+  if (!access) throw new RelayAccessError('Could not establish a relay access session.')
   signal?.throwIfAborted()
-  const retry = await perform(true)
-  if (requiresAccess(retry)) throw new RelayAccessError('The relay did not accept the access session.')
+  const retry = await perform(`EchGate ${access.token}`)
+  if (retry.accessRequired) throw new RelayAccessError('The relay did not accept the access session. Try again.')
   return retry
-}
-
-export function relayIsProtected(relay: RelayEndpoint): boolean {
-  return protectedRelays.has(relay.url)
-}
-
-export function usesRelayCredentials(target: string): boolean {
-  return !!verifiedRelay(target)
-}
-
-export function verifiedRelay(target: string): RelayEndpoint | undefined {
-  return verifiedOrigins.get(new URL(target, location.href).origin)
-}
-
-export function fetchWithRelayAccess(
-  relay: RelayEndpoint,
-  target: string,
-  init: RequestInit,
-  timeoutMs: number,
-): Promise<Response> {
-  return withRelayAccess(
-    relay,
-    target,
-    (credentials) => {
-      const timeout = AbortSignal.timeout(timeoutMs)
-      const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
-      return fetch(target, { ...init, credentials: credentials ? 'include' : init.credentials, signal })
-    },
-    (response) => relayAccessRequired(response.status, response.headers.get('x-ech-gate')),
-    init.signal,
-  )
 }
