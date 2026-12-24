@@ -1,5 +1,5 @@
 import { cva } from 'class-variance-authority'
-import { createSignal, For, Show, type JSX } from 'solid-js'
+import { createSignal, For, onCleanup, Show, type JSX } from 'solid-js'
 import { canBan, type BanScope } from '../../model/rules/permissions'
 import type { RoleKind } from '../../model/rules/roles'
 import { useI18n } from '../i18n'
@@ -29,6 +29,9 @@ const SCOPE_LABELS: Record<BanScope, MessageKey> = {
   forum: 'ban.scopeForum',
 }
 
+type BanFields = { scope: BanScope; durationMs: number; reason: string }
+const lastBanFields: Partial<Record<'manual' | 'automatic', BanFields>> = {}
+
 export function BanModal(props: {
   scopes?: BanScope[]
   roleKinds: RoleKind[]
@@ -36,17 +39,26 @@ export function BanModal(props: {
   busy?: boolean
   title?: string
   submitLabel?: string
-  initial?: { scope: BanScope; durationMs: number; reason: string }
+  mode?: 'manual' | 'automatic'
+  initial?: BanFields
   children?: JSX.Element
   onClose: () => void
   onBan: (scope: BanScope, durationMs: number, reason: string, txid: string | null) => void
 }) {
   const { t } = useI18n()
-  const [scope, setScope] = createSignal<BanScope>(props.initial?.scope ?? 'thread')
-  const initialDuration = DURATIONS.findIndex(({ ms }) => ms === props.initial?.durationMs)
+  const mode = props.mode ?? 'manual'
+  const initial = props.initial
+  const fields = initial ?? lastBanFields[mode]
+  const [scope, setScope] = createSignal<BanScope>(fields?.scope ?? 'thread')
+  const initialDuration = DURATIONS.findIndex(({ ms }) => ms === fields?.durationMs)
   const [durationIdx, setDurationIdx] = createSignal(initialDuration < 0 ? 3 : initialDuration)
-  const [reason, setReason] = createSignal(props.initial?.reason ?? '')
+  const [reason, setReason] = createSignal(fields?.reason ?? '')
   const [txid, setTxid] = createSignal(props.txid ?? '')
+  if (!initial) {
+    onCleanup(() => {
+      lastBanFields[mode] = { scope: scope(), durationMs: DURATIONS[durationIdx()].ms, reason: reason() }
+    })
+  }
   const scopes = () =>
     (['thread', 'board', 'forum'] as BanScope[]).filter(
       (entry) => canBan(entry, props.roleKinds) && (!props.scopes || props.scopes.includes(entry)),

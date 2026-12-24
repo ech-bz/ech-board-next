@@ -28,6 +28,7 @@ export function AutoModerationModal(props: {
     <BanModal
       roleKinds={props.roleKinds}
       txid={null}
+      mode="automatic"
       title={t(props.rule ? 'tx.autoEdit' : 'tx.autoModeration')}
       submitLabel={t(props.rule ? 'mod.save' : 'tx.autoStart')}
       initial={props.rule}
