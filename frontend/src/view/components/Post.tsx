@@ -7,6 +7,7 @@ import type { Post } from '../../model/entities/post'
 import { forumKey, referenceKey } from '../../model/selectors/forum'
 import type { ThreadSearchMatch } from '../../model/selectors/queries'
 import { resourceKey } from '../../model/state/resources'
+import santaHat from '../appearances/santa-hat.png'
 import { useForumController, useForumModel, useForumQueries } from '../bindings/forum'
 import { useComposerBridge } from '../composerBridge'
 import { observePostGrowth } from '../effects/postGrowth'
@@ -36,6 +37,8 @@ export interface PostViewCtx {
   forumId: string
   boardId: string
 }
+
+const nameSegments = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null
 
 export const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-adj-lg text-fg border-0 mb-1.5', {
   variants: {
@@ -142,6 +145,15 @@ function PostCard(props: PostBodyProps) {
   const manuallyExpanded = () => props.expansion?.expanded ?? localExpanded()
   const context = createMemo(() => read.postRefContext(props.ctx.forumId, props.post, postTextLocale()))
   const text = createMemo(() => props.searchText ?? read.textOfPost(props.post, postTextLocale(), manuallyExpanded()))
+  const nameInitial = createMemo(() => {
+    if (!model.preferences.showSnow) return
+    const name = text().name.value
+    const match = /\p{L}\p{M}*/u.exec(name) ?? /\S\p{M}*/u.exec(name)
+    if (!match) return
+    const segment = nameSegments?.segment(name).containing(match.index)
+    const start = segment?.index ?? match.index
+    return { start, end: start + (segment?.segment.length ?? match[0].length) }
+  })
   const ordinal = () => props.previewOrdinal === undefined ? props.post.relNum : props.previewOrdinal
   const renderText = (span: PostTextSpan | undefined, from = 0, to?: number) => {
     if (!span) return ''
@@ -231,9 +243,20 @@ function PostCard(props: PostBodyProps) {
               )}
             </Show>
             <span data-post-name="">
-              {renderText(text().name)}
-            <Show when={text().trip.value}>
-              <span class={'whitespace-nowrap text-success'}>{renderText(text().trip)}</span>
+              <Show when={nameInitial()} fallback={renderText(text().name)}>
+                {(initial) => (
+                  <>
+                    {renderText(text().name, 0, initial().start)}
+                    <span class="relative">
+                      {renderText(text().name, initial().start, initial().end)}
+                      <img src={santaHat} alt="" draggable={false} class="pointer-events-none absolute bottom-[calc(0.8em_-_2px)] left-[calc(50%_+_2px)] z-control w-[1.2em] max-w-none -translate-x-1/2 select-none" />
+                    </span>
+                    {renderText(text().name, initial().end)}
+                  </>
+                )}
+              </Show>
+              <Show when={text().trip.value}>
+                <span class={'whitespace-nowrap text-success'}>{renderText(text().trip)}</span>
               </Show>
             </span>
             <Show when={props.post.flagUrl}>{(url) => <img class={'h-3.5 w-auto flex-none rounded-xs'} src={url()} alt="" />}</Show>

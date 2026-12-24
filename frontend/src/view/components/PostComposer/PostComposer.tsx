@@ -28,7 +28,7 @@ const composerRootVariants = cva(
 const dropOverlayVariants = cva(
   'pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-adj-lg border-2 border-dashed border-accent bg-bg text-accent uppercase [letter-spacing:0.03em]',
 )
-const actionRowVariants = cva('flex items-end gap-2')
+const actionRowVariants = cva('relative flex items-end gap-2')
 const textareaVariants = cva('block min-h-composer max-h-composer w-full resize-none overflow-y-hidden bg-transparent p-3 text-lg leading-5 text-fg outline-none transition-[height] duration-[160ms] ease-out')
 const mirrorVariants = cva('box-border min-h-composer max-h-composer resize-none overflow-hidden p-3 text-lg leading-5')
 const hiddenInputVariants = cva('hidden')
@@ -317,6 +317,7 @@ export function PostComposer(props: { mode?: 'reply' | 'thread'; active?: boolea
           <FilePreview files={files()} previewUrls={previewUrls()} onRemove={removeFile} />
         </Show>
         <div class={actionRowVariants()}>
+          <span class="winter-garland winter-garland--above" aria-hidden="true" />
           <input
             ref={fileInput}
             type="file"

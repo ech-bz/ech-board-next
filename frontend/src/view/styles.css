@@ -148,22 +148,12 @@
   border-radius: calc(2px + 30px * var(--radius-scale, 1));
 }
 
-.snowflake {
-  position: absolute;
-  top: 0;
-  left: 0;
-  opacity: 0;
-  pointer-events: none;
-  border-radius: 50%;
-  background-color: #edf7ff;
-  box-shadow: 0 0 2px rgb(54 91 125 / 0.75);
-}
-
 :root {
   --mobile-tab: 65px;
   --global-bar-h: 65px;
   --post-max-w: 1000px;
   --post-bg: var(--color-panel1);
+  --winter-garland-height: 18px;
   background: var(--color-bg);
 }
 
@@ -176,6 +166,86 @@
   background-color: var(--color-chip);
   mask: url('./appearances/forum-background.svg') repeat;
   opacity: 0.25;
+}
+
+:root:has([data-snowfall])::after {
+  content: '';
+  position: fixed;
+  right: 0;
+  bottom: -1rem;
+  z-index: -1;
+  width: min(52vw, 34rem);
+  height: min(80svh, 51rem);
+  pointer-events: none;
+  background: url('./appearances/winter-tree-decorated.webp') right bottom / contain no-repeat;
+  opacity: 0.46;
+}
+
+:root[data-theme='light']:has([data-snowfall])::after {
+  opacity: 0.28;
+}
+
+.winter-garland {
+  display: none;
+  position: absolute;
+  inset-inline: 8px;
+  z-index: 1;
+  height: var(--winter-garland-height);
+  pointer-events: none;
+  background: radial-gradient(ellipse 48px 8px at 50% 0, transparent 77%, #72836b 88% 96%, transparent 100%)
+    center top / 96px 18px repeat-x;
+  mask-image: linear-gradient(90deg, transparent, black 8px, black calc(100% - 8px), transparent);
+}
+
+:root:has([data-snowfall]) .winter-garland {
+  display: block;
+}
+
+.winter-garland--below {
+  inset-inline: 12px;
+  bottom: -8px;
+}
+
+.winter-garland--above {
+  bottom: 100%;
+  transform: scaleY(-1);
+}
+
+.winter-garland::before,
+.winter-garland::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-position: center top;
+  background-size: 96px 18px;
+  background-repeat: repeat-x;
+  animation: winter-garland-blink 2s steps(1, end) infinite;
+}
+
+.winter-garland::before {
+  background-image:
+    radial-gradient(ellipse 7px 8px at 12px 8px, #fff6cf 12%, #ffd270 34%, #ffad4955 52%, transparent 100%),
+    radial-gradient(ellipse 7px 8px at 60px 10px, #ffeded 12%, #ff727d 34%, #ff465e55 52%, transparent 100%);
+}
+
+.winter-garland::after {
+  background-image:
+    radial-gradient(ellipse 7px 8px at 36px 10px, #e3fff3 12%, #69e5b3 34%, #50e79955 52%, transparent 100%),
+    radial-gradient(ellipse 7px 8px at 84px 8px, #eef7ff 12%, #96c8ff 34%, #5fafff55 52%, transparent 100%);
+  animation-delay: -1s;
+}
+
+@keyframes winter-garland-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-garland::before,
+  .winter-garland::after {
+    animation: none;
+    opacity: 0.85;
+  }
 }
 
 html:has(dialog[data-board-catalog][open]) {
@@ -371,6 +441,11 @@ main:has(> :is(.thread-viewport, .board-viewport)[data-parked]) {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+}
+
+:root:has([data-snowfall]) .thread-viewport [data-composer-content] {
+  margin-top: calc(-1 * var(--winter-garland-height));
+  padding-top: var(--winter-garland-height);
 }
 
 @keyframes spinner-spin {

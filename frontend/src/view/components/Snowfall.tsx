@@ -10,5 +10,5 @@ export function Snowfall() {
 function SnowfallLayer() {
   let layer!: HTMLDivElement
   onMount(() => observeSnowfall(layer))
-  return <div ref={layer} aria-hidden="true" class="pointer-events-none fixed inset-0 z-[1] [contain:strict]" />
+  return <div ref={layer} data-snowfall="" aria-hidden="true" class="pointer-events-none fixed inset-0 z-[6] [contain:strict]" />
 }

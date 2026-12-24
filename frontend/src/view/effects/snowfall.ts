@@ -1,239 +1,258 @@
 import { onCleanup } from 'solid-js'
+import { createSnowDrift, createSnowDriftCanvas, type SnowDrift } from './snowdrift'
+import { createSnowfallRenderer } from './snowfallRenderer'
 
 const postSelector = 'article[data-post]'
-const composerSelector = '[data-composer]'
-const baseWidth = 440
-const baseSpawnDelay = 380
-const minSpawnDelay = 100
-const maxFlakes = 100
-const swayOffsets = [0, 0.7, 1, 0.7, 0, -0.7, -1, -0.7, 0]
+const maxFlakes = 1000
+const margin = 8
 
-function createFlake() {
-  const element = document.createElement('span')
-  const size = 1.5 + Math.random() * 2.5
-  element.className = 'snowflake'
-  element.setAttribute('aria-hidden', 'true')
-  element.style.width = `${size}px`
-  element.style.height = `${size}px`
-  const effect = new KeyframeEffect(element, [], { iterations: Infinity, fill: 'both' })
+function spawnFlake(width: number, height = 0) {
+  const depth = Math.random() ** 1.8
   return {
-    element,
-    effect,
-    animation: new Animation(effect, document.timeline),
-    size,
-    opacity: 0.36 + Math.random() * 0.44,
-    speed: 80 + Math.random() * 55,
-    sway: (30 + Math.random() * 22) * (Math.random() < 0.5 ? -1 : 1),
-    position: Math.random(),
-    linger: 7000 + Math.random() * 6000,
-    landing: null as number | null,
+    x: Math.random() * width,
+    y: height ? Math.random() * height : -margin - Math.random() * 14,
+    size: 0.9 + depth * 3.2,
+    opacity: 0.28 + depth * 0.55,
+    speed: 15 + depth * 28 + Math.random() * 4,
+    sway: 3 + Math.random() * 10,
+    frequency: 0.45 + Math.random() * 1.1,
+    phase: Math.random() * Math.PI * 2,
+    settles: Math.random() < 0.2,
   }
 }
 
-type Flake = ReturnType<typeof createFlake>
-
-type Surface = {
-  element: HTMLElement
-  left: number
-  top: number
-  origin: number
-  minX: number
-  maxX: number
-}
-
-function playFlake(flake: Flake, x: number, from: number, to: number, sway: number, linger = 0) {
-  const distance = to - from
-  const fallDuration = distance / flake.speed * 1000
-  const duration = fallDuration + linger
-  const landingOffset = fallDuration / duration
-  const amplitude = sway * Math.min(1, distance / 250)
-  const frames: Keyframe[] = swayOffsets.map((offset, index) => {
-    const progress = index / (swayOffsets.length - 1)
-    return {
-      offset: progress * landingOffset,
-      transform: `translate(${x + amplitude * offset}px, ${from + distance * progress}px)`,
-      opacity: flake.opacity,
-    }
-  })
-  if (linger) {
-    const transform = frames[frames.length - 1]!.transform
-    frames.push(
-      { offset: landingOffset + (1 - landingOffset) * 0.55, transform, opacity: flake.opacity },
-      { offset: 1, transform, opacity: 0 },
-    )
-  }
-  const previous = flake.effect.getTiming().duration
-  const time = flake.animation.currentTime
-  flake.effect.setKeyframes(frames)
-  flake.effect.updateTiming({ duration })
-  flake.animation.currentTime = typeof previous === 'number' && previous > 0 && typeof time === 'number'
-    ? (time % previous) / previous * duration
-    : Math.random() * duration
-  flake.animation.play()
-}
-
-function parkFlake({ element, animation }: Flake) {
-  animation.cancel()
-  element.remove()
-}
+type Flake = ReturnType<typeof spawnFlake>
+type PostDrift = { left: number; top: number; snow: SnowDrift }
 
 export function observeSnowfall(layer: HTMLDivElement) {
+  const renderer = createSnowfallRenderer(maxFlakes)
+  if (!renderer) return
+  const { canvas, draw, dispose } = renderer
+  const particles = new Float32Array(maxFlakes * 4)
+  canvas.style.top = '0'
+  layer.append(canvas)
+
   const page = layer.parentElement!
+  const virtualized = page.classList.contains('thread-viewport')
+  const header = page.querySelector<HTMLElement>('[data-page-header]')
+  const composer = page.querySelector<HTMLElement>('[data-composer]')
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const flakes: Flake[] = []
-  let previousLeft = 0
-  let previousWidth = 0
-  let previousHeight = 0
+  const postSnow = new WeakMap<HTMLElement, SnowDrift>()
+  const postCanvases = new Map<HTMLElement, NonNullable<ReturnType<typeof createSnowDriftCanvas>>>()
+  let postDrifts: PostDrift[] = []
+  let width = 1
+  let floor = 1
+  let headerBottom = 0
+  let scale = 1
+  let scroller: HTMLElement | null = null
+  let layoutScroll = 0
+  let scrollTop = 0
   let timer: number | undefined
+  let layoutPending = false
+  let frame: number | undefined
+  let previous: number | undefined
+  let time = 0
+  let nextDriftPaint = 0
+
+  const drawDrifts = () => {
+    for (const [post, view] of postCanvases) view.draw(postSnow.get(post)!, scale)
+  }
+
+  const landedOnPost = (flake: Flake, previousBottom: number, bottom: number, shift: number) => {
+    for (const { left, top, snow } of postDrifts) {
+      const edge = top + shift
+      if (edge < headerBottom) continue
+      if (edge >= floor - 6 || bottom < edge - snow.depth) break
+      const x = flake.x - left
+      if (previousBottom > edge || x < 0 || x > snow.width) continue
+      const surface = edge - snow.heightAt(x)
+      if (previousBottom <= surface && bottom >= surface) {
+        snow.deposit(x, flake.size)
+        return true
+      }
+    }
+    return false
+  }
+
+  const render = (now: number) => {
+    if (layoutPending) {
+      arrange()
+      if (frame === undefined) return
+    }
+    const dt = previous === undefined ? 0 : Math.min(0.05, (now - previous) / 1000)
+    previous = now
+    time += dt
+    const wind = 4 * Math.sin(time * 0.29) + 2.5 * Math.sin(time * 0.67 + 1)
+    const scrollShift = layoutScroll - scrollTop
+    let offset = 0
+
+    for (let index = 0; index < flakes.length; index++) {
+      const flake = flakes[index]
+      const previousBottom = flake.y + flake.size / 2
+      flake.x += (wind + flake.sway * Math.sin(time * flake.frequency + flake.phase)) * dt
+      flake.y += flake.speed * dt
+      if (flake.x < -margin) flake.x += width + 2 * margin
+      else if (flake.x > width + margin) flake.x -= width + 2 * margin
+
+      const bottom = flake.y + flake.size / 2
+      if (bottom >= floor || flake.settles && landedOnPost(flake, previousBottom, bottom, scrollShift)) {
+        flakes[index] = spawnFlake(width)
+        continue
+      }
+      if (flake.y < -4) continue
+
+      particles[offset++] = flake.x
+      particles[offset++] = flake.y
+      particles[offset++] = flake.size
+      particles[offset++] = flake.opacity
+    }
+
+    draw(particles, offset / 4, width, floor)
+    if (now >= nextDriftPaint) {
+      drawDrifts()
+      nextDriftPaint = now + 125
+    }
+    frame = requestAnimationFrame(render)
+  }
+
+  const setSnowVisible = (visible: boolean) => {
+    canvas.hidden = !visible
+    for (const view of postCanvases.values()) view.canvas.hidden = !visible
+  }
+
+  const pause = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    frame = previous = undefined
+    layoutPending = false
+    setSnowVisible(false)
+  }
 
   const arrange = () => {
-    window.clearTimeout(timer)
     timer = undefined
-    if (motion.matches || document.hidden) return
-
+    layoutPending = false
     const area = layer.getBoundingClientRect()
     const bounds = page.getBoundingClientRect()
     const left = Math.max(area.left, bounds.left)
-    const right = Math.min(area.right, bounds.right)
-    const width = right - left
-    const height = area.height
-    const delay = Math.max(minSpawnDelay, baseSpawnDelay * baseWidth / Math.max(baseWidth, width))
-    const canSnow = width >= 24 && height >= 80
-    const settleCount = canSnow ? Math.min(Math.round(3000 / delay), Math.floor(maxFlakes / 4)) : 0
-    const fallCount = canSnow ? Math.min(maxFlakes - settleCount, Math.round(height * 8 / delay)) : 0
-    const resized = left - area.left !== previousLeft || width !== previousWidth || height !== previousHeight
+    const nextWidth = Math.round(Math.min(area.right, bounds.right) - left)
+    headerBottom = Math.max(0, (header?.getBoundingClientRect().bottom ?? area.top) - area.top)
+    const composerTop = (composer?.getBoundingClientRect().top ?? area.bottom) - area.top
+    floor = composerTop > headerBottom + 48 ? Math.min(area.height, composerTop) : area.height
+    if (nextWidth < 24 || floor < 48) {
+      pause()
+      return
+    }
 
-    const posts = new Map<HTMLElement, { x: number; width: number; top: number; inset: number }>()
-    if (settleCount) {
-      for (const post of page.querySelectorAll<HTMLElement>(postSelector)) {
-        const rect = post.getBoundingClientRect()
-        const start = Math.max(left, rect.left + 8)
-        const end = Math.min(right, rect.right - 8)
-        if (start >= end || rect.top < area.top + 16 || rect.top >= area.bottom - 16
-          || document.elementFromPoint((start + end) / 2, rect.top + 4)?.closest(postSelector) !== post) continue
-        posts.set(post, {
-          x: start - rect.left - post.clientLeft,
-          width: end - start,
-          top: rect.top - area.top,
-          inset: post.clientTop,
-        })
+    if (width !== nextWidth) {
+      for (const flake of flakes) flake.x *= nextWidth / width
+      width = nextWidth
+    }
+    scale = Math.min(window.devicePixelRatio || 1, 1.5)
+    const count = Math.min(maxFlakes, Math.round(width * floor / 1250))
+    flakes.length = count
+    for (let index = 0; index < count; index++) flakes[index] ??= spawnFlake(width, floor)
+
+    scroller = page.querySelector<HTMLElement>('[data-thread-scroll], [data-board-scroll]')
+    layoutScroll = scrollTop = scroller?.scrollTop ?? 0
+    const postHost = virtualized ? page.querySelector('[data-thread-posts]') : scroller ?? page
+    const decorated = new Set<HTMLElement>()
+    postDrifts = []
+    for (const post of postHost?.querySelectorAll<HTMLElement>(postSelector) ?? []) {
+      const rect = post.getBoundingClientRect()
+      const top = rect.top - area.top
+      const driftWidth = Math.floor(rect.width) - margin * 2
+      const x = rect.left - left + margin
+      const visible = top >= headerBottom && top < floor - 6 && x + driftWidth > 0 && x < width
+      if (driftWidth < 20 || !virtualized && !visible) continue
+
+      let view = postCanvases.get(post)
+      if (!view) {
+        view = createSnowDriftCanvas() ?? undefined
+        if (!view) continue
+        view.canvas.style.zIndex = '2'
+        post.append(view.canvas)
+        postCanvases.set(post, view)
+        resizeObserver.observe(post)
       }
-    }
-
-    previousLeft = left - area.left
-    previousWidth = width
-    previousHeight = height
-
-    const composer = fallCount ? page.querySelector<HTMLElement>(composerSelector) : null
-    const input = composer?.querySelector<HTMLTextAreaElement>('[data-composer-content] textarea')
-    let surface: Surface | null = null
-    if (composer && input) {
-      const rect = input.getBoundingClientRect()
-      const radius = Number.parseFloat(getComputedStyle(input).borderTopLeftRadius) || 0
-      const start = Math.max(left, rect.left + radius)
-      const end = Math.min(right, rect.right - radius)
-      if (start < end && rect.top > area.top + 16 && rect.top < area.bottom - 16) {
-        const box = composer.getBoundingClientRect()
-        surface = {
-          element: composer,
-          left: box.left + composer.clientLeft,
-          top: rect.top - area.top,
-          origin: box.top + composer.clientTop - area.top,
-          minX: start,
-          maxX: end,
-        }
+      let snow = postSnow.get(post)
+      if (snow?.width !== driftWidth) {
+        snow = createSnowDrift(driftWidth)
+        postSnow.set(post, snow)
       }
+      view.canvas.style.left = `${margin - post.clientLeft}px`
+      view.canvas.style.top = `${-snow.depth - post.clientTop}px`
+      if (visible) postDrifts.push({ left: x, top, snow })
+      decorated.add(post)
     }
+    for (const [post, view] of postCanvases) {
+      if (decorated.has(post)) continue
+      resizeObserver.unobserve(post)
+      view.canvas.remove()
+      postCanvases.delete(post)
+    }
+    postDrifts.sort((a, b) => a.top - b.top)
 
-    for (let index = 0; index < fallCount; index++) {
-      const flake = flakes[index] ??= createFlake()
-      const x = 10 + flake.position * (width - 20)
-      const sway = Math.sign(flake.sway) * Math.min(Math.abs(flake.sway), x, width - x)
-      const landable = surface && left + x >= surface.minX && left + x <= surface.maxX ? surface : null
-      const landing = landable ? landable.top - landable.origin - flake.size / 2 : null
-      const parent = landable?.element ?? layer
-      const changed = flake.element.parentElement !== parent || flake.landing !== landing
-      if (!changed && !resized) continue
-      if (flake.element.parentElement !== parent) parent.append(flake.element)
-      flake.landing = landing
-      if (landable && landing !== null) {
-        playFlake(flake, left + x - landable.left, -6 - landable.origin, landing, sway, flake.linger)
-      } else {
-        playFlake(flake, previousLeft + x, -6, height + 6, sway)
-      }
-    }
-
-    const targets = [...posts.keys()]
-    const activeCount = fallCount + (targets.length ? settleCount : 0)
-    for (let index = fallCount; index < activeCount; index++) {
-      const flake = flakes[index] ??= createFlake()
-      const current = flake.element.parentElement
-      const post = current && posts.has(current)
-        ? current
-        : targets[Math.floor(Math.random() * targets.length)]!
-      if (post === current && !resized) continue
-      const target = posts.get(post)!
-      if (post !== current) post.append(flake.element)
-      const top = -flake.size / 2 - target.inset
-      playFlake(flake, target.x + flake.position * target.width, top - target.top - 6, top, flake.sway, flake.linger)
-    }
-    for (let index = activeCount; index < flakes.length; index++) {
-      const flake = flakes[index]!
-      if (flake.element.parentElement) parkFlake(flake)
-    }
+    canvas.style.left = `${left - area.left}px`
+    canvas.style.width = `${width}px`
+    canvas.style.height = `${floor}px`
+    const pixelWidth = Math.round(width * scale)
+    const pixelHeight = Math.round(floor * scale)
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight
+    drawDrifts()
+    setSnowVisible(true)
+    if (frame === undefined) frame = requestAnimationFrame(render)
   }
 
   const schedule = () => {
-    if (motion.matches || document.hidden) return
-    window.clearTimeout(timer)
-    timer = window.setTimeout(arrange, 160)
+    if (!layoutPending && timer === undefined && !motion.matches && !document.hidden) timer = window.setTimeout(arrange, 100)
   }
 
   const onScroll = (event: Event) => {
+    if (event.target === scroller) scrollTop = scroller?.scrollTop ?? 0
     if (event.target === document || event.target instanceof Node && page.contains(event.target)) schedule()
   }
 
-  const resizeObserver = new ResizeObserver(schedule)
-  const postObserver = new MutationObserver((records) => {
-    if (records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some(
-      node => node instanceof Element && (node.matches(postSelector) || node.querySelector(postSelector)),
-    ))) schedule()
-  })
-
   const update = () => {
-    if (motion.matches || document.hidden) {
-      window.clearTimeout(timer)
-      timer = undefined
-      for (const flake of flakes) {
-        if (motion.matches) parkFlake(flake)
-        else if (flake.animation.playState === 'running') flake.animation.pause()
-      }
-      return
-    }
-    arrange()
-    for (const { animation } of flakes) {
-      if (animation.playState === 'paused') animation.play()
-    }
+    window.clearTimeout(timer)
+    timer = undefined
+    if (motion.matches || document.hidden) pause()
+    else arrange()
   }
 
+  const resizeObserver = new ResizeObserver(schedule)
   resizeObserver.observe(layer)
   resizeObserver.observe(page)
-  const composer = page.querySelector<HTMLElement>(composerSelector)
+  if (header) resizeObserver.observe(header)
   if (composer) resizeObserver.observe(composer)
-  const composerInput = composer?.querySelector('[data-composer-content] textarea')
-  if (composerInput) resizeObserver.observe(composerInput)
+  const postObserver = new MutationObserver(records => {
+    const changed = records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some(
+      node => node instanceof Element && (node.matches(postSelector) || node.querySelector(postSelector)),
+    ))
+    if (!changed) return
+    if (virtualized && frame !== undefined) {
+      window.clearTimeout(timer)
+      timer = undefined
+      layoutPending = true
+    } else {
+      schedule()
+    }
+  })
   postObserver.observe(page.querySelector('[data-thread-posts]') ?? page, { childList: true, subtree: true })
   document.addEventListener('scroll', onScroll, { capture: true, passive: true })
   document.addEventListener('visibilitychange', update)
   motion.addEventListener('change', update)
   update()
+
   onCleanup(() => {
+    window.clearTimeout(timer)
+    pause()
     resizeObserver.disconnect()
     postObserver.disconnect()
     document.removeEventListener('scroll', onScroll, true)
     document.removeEventListener('visibilitychange', update)
     motion.removeEventListener('change', update)
-    window.clearTimeout(timer)
-    for (const flake of flakes) parkFlake(flake)
+    for (const view of postCanvases.values()) view.canvas.remove()
+    dispose?.()
   })
 }
