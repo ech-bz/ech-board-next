@@ -109,7 +109,7 @@ export function ReactionPicker(props: {
               const header = document.querySelector('[data-page-header]')
               const limit = header ? header.getBoundingClientRect().bottom : 0
               const height = el.offsetHeight
-              const width = Math.min(el.offsetWidth || 228, 228)
+              const width = el.offsetWidth
               const above = rect.top - height >= limit
               const top = Math.max(8, Math.min(above ? rect.top - height : rect.bottom, Math.max(8, window.innerHeight - height - 8)))
               const origin = mount?.getBoundingClientRect()
@@ -126,7 +126,7 @@ export function ReactionPicker(props: {
                   class={'pointer-events-auto absolute w-fit max-w-picker overflow-hidden rounded-adj-lg glass bg-glass2'}
                   style={pos() ? { top: `${pos()!.top}px`, left: `${pos()!.left}px`, 'z-index': 1100 } : { visibility: 'hidden' }}
                 >
-                  <div class="grid max-h-picker grid-cols-5 overflow-y-auto p-2" role="menu">
+                  <div class="grid max-h-picker grid-cols-8 overflow-y-auto p-2" role="menu">
                     <For each={props.reactions}>
                       {(hash) => {
                         const hex = toHex(hash)
