@@ -208,6 +208,19 @@ impl Forum {
         self.append_at(submissions, now()).await
     }
 
+    pub(crate) fn verified_sid(&self, user: &UserPart) -> Result<[u8; 32], DomainError> {
+        let Author::User { esid, .. } = &user.author else {
+            return Err(DomainError::BadRequest("missing user author".into()));
+        };
+        let request = self.request(user.clone(), vec![esid.clone()], None, None, None, now())?;
+        request.verify(&self.root()).map_err(DbError::Reject)?;
+        request
+            .decryptions
+            .get(esid)
+            .map(|decryption| decryption.sid)
+            .ok_or_else(|| DomainError::Internal("missing author SID".into()))
+    }
+
     pub async fn append_at(
         &self,
         submissions: Vec<Submission>,

@@ -28,6 +28,7 @@ pub struct Config {
     pub geo: GeoConfig,
     pub tripcode: TripcodeConfig,
     pub generation: Option<GenerationConfig>,
+    pub submit_gate: bool,
 }
 
 #[derive(Clone, Deserialize)]

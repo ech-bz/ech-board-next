@@ -7,7 +7,7 @@ use actix_multipart::form::tempfile::TempFile;
 use actix_multipart::form::text::Text;
 use actix_multipart::form::{MultipartForm, MultipartFormConfig};
 use actix_web::http::header;
-use actix_web::{web, HttpRequest, HttpResponse};
+use actix_web::{guard, middleware, web, HttpRequest, HttpResponse};
 use bcs::{from_bytes, to_bytes};
 use futures_util::future::try_join_all;
 use futures_util::stream::{self, StreamExt as _, TryStreamExt as _};
@@ -35,6 +35,7 @@ use crate::generation::Generate;
 use crate::postpart;
 use crate::realtime::App;
 use crate::resources::PageResources;
+use crate::submit_gate::{self, SubmitGate};
 use crate::timing::{self, Timer};
 
 const CONTENT_TYPE: &str = "application/octet-stream";
@@ -52,7 +53,12 @@ pub fn routes(config: &mut web::ServiceConfig) {
         .route("/sse/forum/{id}", web::get().to(sse_forum))
         .route("/sse/thread/{id}", web::get().to(sse_thread))
         .route("/sse/board/{id}", web::get().to(sse_board))
-        .route("/api/submit", web::post().to(submit_user))
+        .service(
+            web::resource("/api/submit")
+                .guard(guard::Post())
+                .wrap(middleware::from_fn(submit_gate::admit))
+                .route(web::post().to(submit_user)),
+        )
         .service(
             web::resource("/api/query")
                 .wrap(actix_web::middleware::from_fn(timing::middleware))
@@ -284,6 +290,25 @@ async fn submit_user(
     let signed = decode_signed(&form.signed)?;
     for entry in &signed {
         require_user(entry)?;
+    }
+    if let Some(gate) = &app.submit_gate {
+        let Some(verification) = SubmitGate::verification(&req) else {
+            return Ok(SubmitGate::required());
+        };
+        let (first, rest) = signed
+            .split_first()
+            .ok_or_else(|| DomainError::BadRequest("empty batch".into()))?;
+        let sid = app.forum.verified_sid(&first.user)?;
+        for entry in rest {
+            if app.forum.verified_sid(&entry.user)? != sid {
+                return Err(DomainError::BadRequest(
+                    "mixed authors in submit batch".into(),
+                ));
+            }
+        }
+        if !gate.bind(verification, sid)? {
+            return Ok(SubmitGate::required());
+        }
     }
     submit_core(app, req, form, signed).await
 }
