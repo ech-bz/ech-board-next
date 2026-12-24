@@ -526,10 +526,14 @@ export function createModActions(getEnv: () => ModEnv, model: ForumState, commit
       if (!signable(role)) throw new Error('no role for board settings')
       const hashes = values.map(toHex)
       const api = await gateway.connect(env.relayUrl)
+      const board = model.scopes[forumKey(env.forumId)]?.entities.boards[env.boardId]
+      const existing = new Set(board?.reactions.map(toHex))
       const keys = hashes.map((hash) => resourceKey(env.relayUrl, hash))
       const uploads = keys.flatMap((key, index) => {
+        const hash = hashes[index]
+        if (existing.has(hash)) return []
         const bytes = model.resources.reactions[key]?.bytes
-        return bytes ? [{ hash: hashes[index], bytes }] : []
+        return bytes ? [{ hash, bytes }] : []
       })
       await api.append(Calls.board.set_reactions(env.boardId, hashes), uploads, roleTweak(role))
       commit({ type: 'reactionUpload.release', value: keys })

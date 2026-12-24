@@ -129,12 +129,6 @@ export function BoardSettingsModal(props: {
     setReactions([...reactions(), hash])
   }
 
-  const saveReactions = async () => {
-    await props.mod.runBoardSetReactions(reactions())
-
-    setReactions(reactions().map(hash => new Uint8Array(hash)))
-  }
-
   const copyReactions = async () => {
     if (reactions().length === 0) return
     try {
@@ -230,18 +224,18 @@ export function BoardSettingsModal(props: {
               <Button disabled={props.mod.busy} onClick={() => void pasteReactions()}>
                 {t('settings.board.pasteReactions')}
               </Button>
-              <Button disabled={props.mod.busy} onClick={() => void saveReactions()}>
+              <Button disabled={props.mod.busy} onClick={() => void props.mod.runBoardSetReactions(reactions())}>
                 {t('mod.save')}
               </Button>
             </div>
           </Show>
           <div class={chipRowVariants()}>
-            <For each={props.canSoft ? reactions() : props.board.reactions}>
-              {(reaction, index) => (
+            <For each={(props.canSoft ? reactions() : props.board.reactions).map(toHex)}>
+              {(hash, index) => (
                 <div class={chipVariants()}>
                     <RetryImage
                       class={chipImgVariants()}
-                      src={(relay) => model.resources.reactions[resourceKey(props.relayUrl, toHex(reaction))]?.preview ?? reactionUrl(relay, toHex(reaction), props.board.id)}
+                      src={(relay) => model.resources.reactions[resourceKey(props.relayUrl, hash)]?.preview ?? reactionUrl(relay, hash, props.board.id)}
                       relay={model.relays[props.relayUrl]?.endpoint}
                       alt=""
                     />
