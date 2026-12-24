@@ -33,7 +33,7 @@ export function createThreadScroll(
   let lastEdge: number | null = null
   let attemptedFrom: number | null = null
   let previousHash = ''
-  let recordScroll: ReturnType<typeof observeThreadViewport>
+  let viewportObserver: ReturnType<typeof observeThreadViewport>
 
   const canAnchor = () => active() && !intent && document.visibilityState === 'visible'
 
@@ -68,7 +68,7 @@ export function createThreadScroll(
     if (!active() || !node) return
     const y = node.scrollTop
     const height = node.clientHeight
-    recordScroll?.(y, height)
+    viewportObserver?.recordScroll(y, height)
     const edge = Math.max(0, node.scrollHeight - height)
     const visible = document.visibilityState === 'visible'
     const grew = lastEdge !== null && edge > lastEdge
@@ -131,7 +131,7 @@ export function createThreadScroll(
   createEffect(() => {
     const node = scroller()
     const column = content()
-    recordScroll = node && observeThreadViewport(node, column, active, canAnchor, schedule)
+    viewportObserver = node && observeThreadViewport(node, column, active, canAnchor, schedule)
   })
   window.addEventListener('wheel', yieldScroll, { passive: true })
   window.addEventListener('touchstart', yieldScroll, { passive: true })
@@ -195,6 +195,7 @@ export function createThreadScroll(
   })
   return {
     viewport,
+    postBounds: () => viewportObserver?.postBounds(viewport().y),
     canAnchor,
     post,
     atTop: () => viewport().y <= 1,

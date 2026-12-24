@@ -1,4 +1,11 @@
 import { createEffect, on, onCleanup } from 'solid-js'
+import { threadVisibleBounds } from './scroll'
+
+export interface ThreadPostBounds {
+  top: number
+  bottom: number
+  postMargin: number
+}
 
 export function usesNativeKeyboardViewport(): boolean {
   return document.querySelector('meta[name="viewport"][content*="interactive-widget=resizes-visual"]') !== null
@@ -27,6 +34,7 @@ export function observeThreadViewport(
   let composerHeight = 0
   let edge = 0
   let lastScrollTop = scroller.scrollTop
+  let postBoundsAtStart: ThreadPostBounds | undefined
 
   const clearViewportLimit = () => {
     screen.style.removeProperty('height')
@@ -48,6 +56,18 @@ export function observeThreadViewport(
     screen.style.height = `${bottom}px`
     screen.setAttribute('data-visual-viewport', '')
   }
+  const measurePostBounds = () => {
+    const post = column?.querySelector('article[data-post]')
+    if (!column || !post) return
+    const { top, bottom } = threadVisibleBounds(scroller)
+    const origin = scroller.scrollTop + column.getBoundingClientRect().top
+      + (parseFloat(getComputedStyle(column).paddingTop) || 0)
+    postBoundsAtStart = {
+      top: top - origin,
+      bottom: bottom - origin,
+      postMargin: parseFloat(getComputedStyle(post).marginBottom) || 0,
+    }
+  }
   const resize = () => {
     const nextHeight = scroller.clientHeight
     const nextHeaderHeight = header.getBoundingClientRect().height
@@ -67,6 +87,7 @@ export function observeThreadViewport(
     composerHeight = nextComposerHeight
     edge = nextEdge
     lastScrollTop = scroller.scrollTop
+    measurePostBounds()
     onChange()
   }
   const onComposerBlur = (event: FocusEvent) => {
@@ -80,6 +101,7 @@ export function observeThreadViewport(
     if (entries.some(({ target }) => target !== column)) resize()
     else {
       edge = scroller.scrollHeight - height
+      measurePostBounds()
       onChange()
     }
   })
@@ -103,7 +125,14 @@ export function observeThreadViewport(
     screen.style.removeProperty('--thread-header-height')
     screen.style.removeProperty('--thread-composer-height')
   })
-  return (y: number, currentHeight: number) => {
-    if (currentHeight === height) lastScrollTop = y
+  return {
+    recordScroll(y: number, currentHeight: number) {
+      if (currentHeight === height) lastScrollTop = y
+    },
+    postBounds(y: number): ThreadPostBounds | undefined {
+      if (!postBoundsAtStart) return
+      const { top, bottom, postMargin } = postBoundsAtStart
+      return { top: y + top, bottom: y + bottom, postMargin }
+    },
   }
 }

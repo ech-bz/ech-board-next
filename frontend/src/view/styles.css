@@ -154,18 +154,12 @@
   --post-max-w: 1000px;
   --post-bg: var(--color-panel1);
   --winter-garland-height: 18px;
-  background: var(--color-bg);
-}
-
-:root::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-color: var(--color-chip);
-  mask: url('./appearances/forum-background.svg') repeat;
-  opacity: 0.25;
+  --forum-background: url('./appearances/forum-background.svg');
+  --forum-background-light: url('./appearances/forum-background.svg#light');
+  --forum-background-light-strong: url('./appearances/forum-background.svg#light-strong');
+  --forum-background-dark-muted: url('./appearances/forum-background.svg#dark-muted');
+  --forum-background-oled: url('./appearances/forum-background.svg#oled');
+  background: var(--color-bg) var(--forum-background) repeat;
 }
 
 :root:has([data-new-year])::after {
@@ -417,6 +411,8 @@ main:has(> :is(.thread-viewport, .board-viewport)[data-parked]) {
 
 .thread-vlist-viewport {
   overflow: auto;
+  will-change: scroll-position;
+  scrollbar-width: thin;
   scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   overflow-anchor: none;

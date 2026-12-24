@@ -21,6 +21,7 @@
   --color-glass1: rgba(238, 238, 238, 0.9);
   --color-glass2: rgba(210, 210, 210, 0.4);
   --color-chip: rgba(0, 0, 0, 0.05);
+  --forum-background: var(--forum-background-light);
   --color-shade: rgba(0, 0, 0, 0.5);
   --color-scrim: rgba(0, 0, 0, 0.72);
   --color-scrim-fg: #fff;

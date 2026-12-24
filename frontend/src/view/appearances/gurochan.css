@@ -20,6 +20,7 @@
   --color-glass1: rgba(255, 217, 201, 0.85);
   --color-glass2: rgba(202, 146, 123, 0.2);
   --color-chip: rgba(0, 0, 0, 0.06);
+  --forum-background: var(--forum-background-light-strong);
   --color-shade: rgba(0, 0, 0, 0.5);
   --color-track: rgba(0, 0, 0, 0.15);
   --color-separator: #ca927b;

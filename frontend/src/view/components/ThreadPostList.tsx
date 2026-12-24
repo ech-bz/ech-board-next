@@ -56,6 +56,19 @@ export function ThreadPostList(props: {
         column.querySelector('[data-thread-posts]')!.append(dom.content)
       },
       hooks: {
+        onCalculate(state) {
+          const batchSize = 8
+          const { startIndex, visibleCount, totalItems } = state
+          const endIndex = startIndex + visibleCount
+          const start = Math.ceil(startIndex / batchSize) * batchSize
+          const end = endIndex === totalItems ? endIndex : Math.floor(endIndex / batchSize) * batchSize
+          if (end <= start) return
+          state.visibleIndices.copyWithin(0, start - startIndex, end - startIndex)
+          state.visibleOffsets.copyWithin(0, start - startIndex, end - startIndex)
+          state.visibleSizes.copyWithin(0, start - startIndex, end - startIndex)
+          state.startIndex = start
+          state.visibleCount = end - start
+        },
         onCommit() {
           if (!props.active) return
           for (const [id, card] of mounted) {

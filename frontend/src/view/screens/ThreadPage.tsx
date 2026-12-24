@@ -108,7 +108,8 @@ function ThreadBody(props: ThreadPageProps & {
       if (search) scrollToThreadMatch(scroller(), number, postWindow.measureRow)
     },
   )
-  const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport, (readCount) => postWindow.lastReadPost(readCount), connected)
+  const unread = createThreadUnread(() => posts().length, read.resyncSeq, scroll.viewport,
+    (readCount) => postWindow.lastReadPost(readCount, scroll.postBounds()), connected)
   const mediaSizes = new WeakMap<PostModel, StripSize>()
   const postWindow = createThreadWindow(
     posts,

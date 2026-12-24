@@ -20,6 +20,7 @@
   --color-glass1: rgba(16, 16, 16, 0.8);
   --color-glass2: rgba(48, 48, 48, 0.6);
   --color-chip: rgba(255, 255, 255, 0.07);
+  --forum-background: var(--forum-background-oled);
   --color-shade: rgba(0, 0, 0, 0.75);
   --color-track: rgba(255, 255, 255, 0.3);
   --color-separator: rgba(255, 255, 255, 0.14);

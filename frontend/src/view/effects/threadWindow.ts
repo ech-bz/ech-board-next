@@ -1,6 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from 'solid-js'
-import { threadVisibleBounds } from './scroll'
 import type { ThreadPostListHandle } from '../components/ThreadPostList'
+import type { ThreadPostBounds } from './threadViewport'
 
 function markerHeight(index: number) {
   return index === 0 ? 26 : 18
@@ -127,22 +127,18 @@ export function createThreadWindow(
     count,
     layout,
     invalidate,
-    lastReadPost(readCount: number) {
-      const node = scroller()
-      if (!node) return null
-      const { top, bottom } = threadVisibleBounds(node)
-      const content = column()
-      if (!content) return null
-      const y = bottom - content.getBoundingClientRect().top
-        - (parseFloat(getComputedStyle(content).paddingTop) || 0)
-      const current = view()!
-      const last = current.sizes.cache.indexAtOffset(y)
+    lastReadPost(readCount: number, bounds: ThreadPostBounds | undefined) {
+      const current = view()
+      if (!current || !bounds) return null
+      const { top, bottom, postMargin } = bounds
+      const { cache } = current.sizes
+      const last = cache.indexAtOffset(bottom)
       for (let i = last; i >= readCount; i--) {
         const card = current.dom.renderedElement(i)?.firstElementChild?.lastElementChild
         if (!card || !card.isConnected) break
-        const rect = card.getBoundingClientRect()
-        if (rect.bottom <= top) break
-        if (card.tagName === 'ARTICLE' && rect.bottom <= bottom + 1) return current.list.getItemAt(i)?.id ?? null
+        const cardBottom = cache.getOffset(i) + cache.getSize(i) - postMargin
+        if (cardBottom <= top) break
+        if (card.tagName === 'ARTICLE' && cardBottom <= bottom + 1) return current.list.getItemAt(i)?.id ?? null
       }
       return null
     },
