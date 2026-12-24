@@ -1,6 +1,6 @@
 import type { RelayEndpoint } from '../../../model/content/url'
 import { RequestError } from '../../../model/errors'
-import { RelayAccessError, withRelayAccess } from './access'
+import { RelayAccessError, withRelayAccess, type RelayAccess } from './access'
 
 const TRANSFER_TIMEOUT = 5_000
 const RETRY_MIN_DELAY = 250
@@ -149,13 +149,13 @@ export function uploadRelay(
   signal?: AbortSignal | null,
   onProgress?: (loaded: number, total: number) => void,
   responseTimeout = TRANSFER_TIMEOUT,
-  identity?: string,
+  access?: RelayAccess,
 ): Promise<RelayResponse> {
   return withEndpointRetry(relay, () => `${relay.endpointOf()}${path}`, (target) => {
-    if (!identity) return uploadRequest(target, body, signal, onProgress, responseTimeout)
+    if (!access) return uploadRequest(target, body, signal, onProgress, responseTimeout)
     return withRelayAccess(
       relay,
-      identity,
+      access,
       target,
       (authorization) => uploadRequest(target, body, signal, onProgress, responseTimeout, authorization),
       signal,

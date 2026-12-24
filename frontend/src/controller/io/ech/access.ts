@@ -1,8 +1,8 @@
 import { createSignal } from 'solid-js'
 import type { RelayEndpoint } from '../../../model/content/url'
 
-const SESSION_PATH = '/_ech_gate/session'
-const SESSION_TIMEOUT = 10_000
+const REDEEM_PATH = '/_ech_gate/session'
+const REDEEM_TIMEOUT = 10_000
 const BACKGROUND_CHALLENGE_TIMEOUT = 20_000
 const CHALLENGE_TIMEOUT = 5 * 60_000
 
@@ -17,13 +17,13 @@ interface Prompt {
 
 interface Pending {
   prompt: Prompt
-  result: Promise<void>
+  result: Promise<string>
   waiting: number
 }
 
-interface Access {
-  token: string
-  expires: number
+export interface RelayAccess {
+  binding: string
+  token?: string
 }
 
 export class RelayAccessError extends Error { }
@@ -33,7 +33,7 @@ const [currentPrompt, setPrompt] = createSignal<Prompt>()
 
 export const relayAccessPrompt = currentPrompt
 
-function requestAccess(relay: RelayEndpoint, key: string, origin: string): Pending {
+function requestAccess(relay: RelayEndpoint, key: string, origin: string, binding: string): Pending {
   if (!window.isSecureContext) {
     throw new RelayAccessError('Relay access requires a secure page.')
   }
@@ -41,14 +41,15 @@ function requestAccess(relay: RelayEndpoint, key: string, origin: string): Pendi
   const challenge = new URL('/_ech_gate/client', origin)
   challenge.searchParams.set('frontend', window.location.origin)
   challenge.searchParams.set('channel', id)
+  challenge.searchParams.set('binding', binding)
   const [interactive, setInteractive] = createSignal(false)
   const [connecting, setConnecting] = createSignal(false)
   let frame: HTMLIFrameElement | undefined
   let backgroundTimer: number | undefined
   let timer: number | undefined
-  let resolve!: () => void
+  let resolve!: (token: string) => void
   let reject!: (reason: unknown) => void
-  const result = new Promise<void>((done, fail) => { resolve = done; reject = fail })
+  const result = new Promise<string>((done, fail) => { resolve = done; reject = fail })
 
   const stopListening = () => {
     window.removeEventListener('message', receive)
@@ -90,9 +91,8 @@ function requestAccess(relay: RelayEndpoint, key: string, origin: string): Pendi
     setConnecting(true)
     stopListening()
     void redeemAccess(origin, data.code)
-      .then((access) => localStorage.setItem(key, JSON.stringify(access)))
       .then(resolve, (error) => reject(error instanceof RelayAccessError ? error
-        : new RelayAccessError('Could not establish a relay access session.', { cause: error })))
+        : new RelayAccessError('Could not obtain an access token.', { cause: error })))
       .finally(finish)
   }
   window.addEventListener('message', receive)
@@ -111,11 +111,17 @@ function requestAccess(relay: RelayEndpoint, key: string, origin: string): Pendi
   return request
 }
 
-function waitForAccess(relay: RelayEndpoint, key: string, origin: string, signal?: AbortSignal | null): Promise<void> {
+function waitForAccess(
+  relay: RelayEndpoint,
+  origin: string,
+  binding: string,
+  signal?: AbortSignal | null,
+): Promise<string> {
   signal?.throwIfAborted()
-  const request = pending.get(key) ?? requestAccess(relay, key, origin)
+  const key = `${relay.url}:${binding}`
+  const request = pending.get(key) ?? requestAccess(relay, key, origin, binding)
   request.waiting++
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     let active = true
     const finish = () => {
       if (!active) return false
@@ -130,58 +136,43 @@ function waitForAccess(relay: RelayEndpoint, key: string, origin: string, signal
       if (!request.waiting && pending.get(key) === request) request.prompt.cancel()
     }
     signal?.addEventListener('abort', abort, { once: true })
-    void request.result.then(() => {
-      if (finish()) resolve()
+    void request.result.then((token) => {
+      if (finish()) resolve(token)
     }, (error) => {
       if (finish()) reject(error)
     })
   })
 }
 
-async function redeemAccess(origin: string, code: string): Promise<Access> {
-  const response = await fetch(new URL(SESSION_PATH, origin), {
+async function redeemAccess(origin: string, code: string): Promise<string> {
+  const response = await fetch(new URL(REDEEM_PATH, origin), {
     method: 'POST',
     body: new URLSearchParams({ code }),
     redirect: 'error',
-    signal: AbortSignal.timeout(SESSION_TIMEOUT),
+    signal: AbortSignal.timeout(REDEEM_TIMEOUT),
   })
-  if (!response.ok) throw new RelayAccessError('Could not establish a relay access session.')
-  const access = await response.json() as Access
-  if (typeof access.token !== 'string' || !(access.expires > Date.now() / 1000)) {
+  if (!response.ok) throw new RelayAccessError('Could not obtain an access token.')
+  const { token } = await response.json() as { token?: unknown }
+  if (typeof token !== 'string' || !token) {
     throw new RelayAccessError('Invalid relay access token.')
   }
-  return access
-}
-
-function readAccess(key: string): Access | undefined {
-  try {
-    const access = JSON.parse(localStorage.getItem(key) ?? 'null') as Access | null
-    if (access && typeof access.token === 'string' && access.expires > Date.now() / 1000) return access
-  } catch { }
+  return token
 }
 
 export async function withRelayAccess<T extends { accessRequired?: boolean }>(
   relay: RelayEndpoint,
-  identity: string,
+  access: RelayAccess,
   target: string,
   perform: (authorization?: string) => Promise<T>,
   signal?: AbortSignal | null,
 ): Promise<T> {
-  const key = `ech.gate.submit:${relay.url}:${identity}`
-  const previous = readAccess(key)
   signal?.throwIfAborted()
-  const response = await perform(previous && `EchGate ${previous.token}`)
+  const response = await perform(access.token && `EchGate ${access.token}`)
   if (!response.accessRequired) return response
 
-  let access = readAccess(key)
-  if (!access || access.token === previous?.token) {
-    if (access) localStorage.removeItem(key)
-    await waitForAccess(relay, key, new URL(target).origin, signal)
-    access = readAccess(key)
-  }
-  if (!access) throw new RelayAccessError('Could not establish a relay access session.')
+  access.token = await waitForAccess(relay, new URL(target).origin, access.binding, signal)
   signal?.throwIfAborted()
   const retry = await perform(`EchGate ${access.token}`)
-  if (retry.accessRequired) throw new RelayAccessError('The relay did not accept the access session. Try again.')
+  if (retry.accessRequired) throw new RelayAccessError('The relay did not accept the verification. Try again.')
   return retry
 }

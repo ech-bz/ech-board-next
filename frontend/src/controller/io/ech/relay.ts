@@ -141,6 +141,8 @@ export async function submit(
     const payload = SignedSchema.serialize({ user, decryptions: entry.access.decrypt ?? [] }).toBytes()
     form.append('signed', new Blob([payload.slice().buffer as ArrayBuffer], { type: CONTENT_TYPE }))
   }
+  const batch = bcs.vector(bcs.bytes(32)).serialize(txids.map(unhex)).toBytes()
+  const binding = hex(blake2b(batch, { dkLen: 32 }))
   if (entries.some((entry) => entry.trip !== null)) {
     for (const entry of entries) form.append('trip', entry.trip ?? '')
   }
@@ -156,8 +158,7 @@ export async function submit(
   } else if (entries.some(({ requests, hasAttachments }) => hasAttachments || requests.generation !== null)) {
     responseTimeout = EXTENDED_RESPONSE_TIMEOUT
   }
-  const identityKey = hex(blake2b(identity.master, { dkLen: 32 }))
-  const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout, identityKey)
+  const response = await uploadRelay(relay.endpoint, '/api/submit', form, signal, onProgress, responseTimeout, { binding })
   if (!response.ok) throw responseError(response)
   const results = bcs.vector(bcs.byteVector()).parse(response.bytes)
   return txids.map((txid, index) => ({ txid, result: results[index] }))
