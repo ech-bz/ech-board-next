@@ -6,9 +6,9 @@ use ech_board_program::context::{
     GenerationRequest, ServerContext, ServerContextV3, Tripcode, UserRequests,
 };
 use ech_board_program::debug::Changes;
-use ech_board_program::entity::{BoardCounters, Forum as ForumEntity, Page, ThreadMeta};
+use ech_board_program::entity::{BoardCounters, Forum as ForumEntity, Page, ThreadMeta, User};
 use ech_board_program::error::ForumError;
-use ech_board_program::types::Hash;
+use ech_board_program::types::{Hash, Sid};
 use ech_db_protocol::error::Reject;
 use ech_db_protocol::hash::Blake2b256;
 use ech_db_protocol::id::{Root, Txid};
@@ -219,6 +219,15 @@ impl Forum {
             .get(esid)
             .map(|decryption| decryption.sid)
             .ok_or_else(|| DomainError::Internal("missing author SID".into()))
+    }
+
+    pub(crate) async fn board_counters(
+        &self,
+        sid: Sid,
+    ) -> Result<BTreeMap<String, BoardCounters>, DomainError> {
+        let result = self.call("user.get_by", bcs::to_bytes(&sid)?).await?;
+        let user: Option<Entity<User>> = bcs::from_bytes(&result)?;
+        Ok(user.map_or_else(BTreeMap::new, |user| user.board_counters.clone()))
     }
 
     pub async fn append_at(

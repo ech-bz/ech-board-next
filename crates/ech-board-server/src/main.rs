@@ -16,7 +16,6 @@ use ech_board_server::generation::Generator;
 use ech_board_server::geo::Geo;
 use ech_board_server::http;
 use ech_board_server::realtime::{App, Hub};
-use ech_board_server::submit_gate::SubmitGate;
 use ech_board_server::tripcode::Trips;
 use ech_db_sdk::Domain;
 
@@ -59,7 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         geo,
         trips,
         generator,
-        submit_gate: config.submit_gate.then(SubmitGate::new),
+        submit_gate: config.submit_gate,
     });
     tracing::info!(
         root = %app.forum.root(),

@@ -1,104 +1,139 @@
-use std::collections::HashMap;
-use std::sync::Mutex;
+use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use actix_web::body::MessageBody;
 use actix_web::dev::{ServiceRequest, ServiceResponse};
 use actix_web::error::{ErrorInternalServerError, ResponseError};
-use actix_web::http::{header, StatusCode};
+use actix_web::http::{StatusCode, header};
 use actix_web::middleware::Next;
-use actix_web::{web, HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
+use ech_board_entity::Stored;
+use ech_board_program::entity::{Board, BoardKey, Post, Thread};
+use ech_board_program::types::{Hash, Sid};
+use ech_db_protocol::value::Call;
 
+use crate::content;
 use crate::error::DomainError;
+use crate::forum::Forum;
+use crate::http::Signed;
+use crate::postpart;
 use crate::realtime::App;
+use crate::resources::entity;
 
 const VERIFICATION: &str = "x-ech-gate-verification";
 const DENIED: &str = "x-ech-gate-denied";
+const MIN_POSTS_WITHOUT_CAPTCHA: u64 = 25;
 
-pub struct SubmitGate {
-    bindings: Mutex<HashMap<String, Binding>>,
-}
-
-struct Binding {
-    sid: [u8; 32],
-    expires: u64,
-}
-
-pub(crate) struct Verification<'a> {
-    id: &'a str,
-    expires: u64,
-}
-
-impl SubmitGate {
-    pub fn new() -> Self {
-        Self {
-            bindings: Mutex::new(HashMap::new()),
-        }
+pub(crate) async fn allows(
+    req: &HttpRequest,
+    forum: &Forum,
+    signed: &[Signed],
+    sid: Sid,
+) -> Result<bool, DomainError> {
+    let verified = matches_verification(req, forum, signed)?;
+    if verified && signed.len() == 1 {
+        return Ok(true);
     }
-
-    pub(crate) fn verification(req: &HttpRequest) -> Option<Verification<'_>> {
-        let value = req.headers().get(VERIFICATION)?.to_str().ok()?;
-        let mut fields = value.splitn(3, ':');
-        let id = fields.next()?;
-        let expires = fields.next()?.parse().ok()?;
-        if expires <= now()
-            || id.len() != 32
-            || !id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    let counters = forum.board_counters(sid).await?;
+    let forum_exempt = counters
+        .values()
+        .fold(0u64, |total, counter| total.saturating_add(counter.posts))
+        >= MIN_POSTS_WITHOUT_CAPTCHA;
+    let established_boards: HashSet<_> = counters
+        .into_iter()
+        .filter(|(_, counter)| counter.posts >= MIN_POSTS_WITHOUT_CAPTCHA)
+        .map(|(slug, _)| Board::id(&BoardKey { slug }))
+        .collect();
+    let mut needs_verification = false;
+    let mut has_post_requiring_verification = false;
+    for entry in signed {
+        let call = &entry.user.call;
+        if forum_exempt
+            && board_id(forum, call)
+                .await?
+                .is_none_or(|board| established_boards.contains(&board))
         {
-            return None;
+            continue;
         }
-        Some(Verification { id, expires })
+        needs_verification = true;
+        if postpart::creates_post(&call.function) {
+            if has_post_requiring_verification {
+                return Err(DomainError::BadRequest(
+                    "submit posts requiring a fresh verification separately".into(),
+                ));
+            }
+            has_post_requiring_verification = true;
+        }
     }
+    Ok(!needs_verification || verified)
+}
 
-    pub(crate) fn bind(
-        &self,
-        verification: Verification<'_>,
-        sid: [u8; 32],
-    ) -> Result<bool, DomainError> {
-        let mut bindings = self
-            .bindings
-            .lock()
-            .map_err(|_| DomainError::Internal("submit verification state unavailable".into()))?;
-        let now = now();
-        if verification.expires <= now {
-            return Ok(false);
-        }
-        if let Some(binding) = bindings
-            .get(verification.id)
-            .filter(|binding| binding.expires > now)
-        {
-            return Ok(binding.sid == sid);
-        }
-        bindings.retain(|_, binding| binding.expires > now);
-        bindings.insert(
-            verification.id.to_owned(),
-            Binding {
-                sid,
-                expires: verification.expires,
-            },
-        );
-        Ok(true)
+async fn board_id(forum: &Forum, call: &Call) -> Result<Option<Hash>, DomainError> {
+    let function = call.function.as_str();
+    let namespace = match function {
+        "board.create" | "post.my_votes" => return Ok(None),
+        function if postpart::creates_post(function) => "board",
+        function => function
+            .split_once('.')
+            .map_or("", |(namespace, _)| namespace),
+    };
+    if !matches!(namespace, "board" | "post" | "thread") {
+        return Ok(None);
     }
+    let id: Hash = call
+        .args
+        .get(..32)
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| DomainError::BadRequest("missing submit target".into()))?;
+    let slug = match namespace {
+        "post" => entity::<Post>(forum, id).await?.key.board,
+        "thread" => entity::<Thread>(forum, id).await?.key.board,
+        _ => return Ok(Some(id)),
+    };
+    Ok(Some(Board::id(&BoardKey { slug })))
+}
 
-    pub(crate) fn required() -> HttpResponse {
-        let mut response = DomainError::Http {
-            status: StatusCode::FORBIDDEN.as_u16(),
-            message: "Verify access before submitting.".into(),
-        }
-        .error_response();
-        let headers = response.headers_mut();
-        headers.insert(
-            header::HeaderName::from_static("x-ech-gate"),
-            header::HeaderValue::from_static("required"),
-        );
-        headers.insert(
-            header::CACHE_CONTROL,
-            header::HeaderValue::from_static("no-store"),
-        );
-        response
+fn matches_verification(
+    req: &HttpRequest,
+    forum: &Forum,
+    signed: &[Signed],
+) -> Result<bool, DomainError> {
+    let Some(binding) = verification_binding(req) else {
+        return Ok(false);
+    };
+    let txids: Vec<Hash> = signed
+        .iter()
+        .map(|entry| forum.txid(&entry.user).map(|id| *id.as_array()))
+        .collect::<Result<_, _>>()?;
+    Ok(binding == hex::encode(content::hash(&bcs::to_bytes(&txids)?)))
+}
+
+fn verification_binding(req: &HttpRequest) -> Option<&str> {
+    if req.headers().contains_key(DENIED) {
+        return None;
     }
+    let value = req.headers().get(VERIFICATION)?.to_str().ok()?;
+    let (_, proof) = value.split_once(':')?;
+    let (expires, binding) = proof.split_once(':')?;
+    (expires.parse::<u64>().ok()? > now()).then_some(binding)
+}
+
+pub(crate) fn required() -> HttpResponse {
+    let mut response = DomainError::Http {
+        status: StatusCode::FORBIDDEN.as_u16(),
+        message: "Verify access before submitting.".into(),
+    }
+    .error_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::HeaderName::from_static("x-ech-gate"),
+        header::HeaderValue::from_static("required"),
+    );
+    headers.insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    response
 }
 
 pub(crate) async fn admit(
@@ -108,15 +143,8 @@ pub(crate) async fn admit(
     let app = request
         .app_data::<web::Data<App>>()
         .ok_or_else(|| ErrorInternalServerError("missing board app"))?;
-    let denied = request.headers().contains_key(DENIED);
-    let rejection = match app.submit_gate {
-        Some(_) if denied || SubmitGate::verification(request.request()).is_none() => {
-            Some(SubmitGate::required())
-        }
-        None if denied => Some(HttpResponse::Forbidden().finish()),
-        _ => None,
-    };
-    if let Some(response) = rejection {
+    if !app.submit_gate && request.headers().contains_key(DENIED) {
+        let response = HttpResponse::Forbidden().finish();
         return Ok(request.into_response(response).map_into_right_body());
     }
     Ok(next.call(request).await?.map_into_left_body())

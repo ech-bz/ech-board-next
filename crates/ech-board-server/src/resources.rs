@@ -498,7 +498,7 @@ impl PageResources for Entity<Post> {
     }
 }
 
-async fn entity<T: Stored>(forum: &ForumApi, id: Hash) -> Result<Entity<T>, DomainError> {
+pub(crate) async fn entity<T: Stored>(forum: &ForumApi, id: Hash) -> Result<Entity<T>, DomainError> {
     let bytes = forum
         .call("debug.entity", bcs::to_bytes(&(T::NAMESPACE, id))?)
         .await

@@ -18,7 +18,6 @@ use crate::forum::Forum as ForumApi;
 use crate::generation::Generator;
 use crate::geo::Geo;
 use crate::resources::{BlobPayload, Resources, ResourcesPayload};
-use crate::submit_gate::SubmitGate;
 use crate::tripcode::Trips;
 
 const RESOURCES_ATTEMPTS: usize = 3;
@@ -30,7 +29,7 @@ pub struct App {
     pub geo: Arc<Geo>,
     pub trips: Arc<Trips>,
     pub generator: Option<Generator>,
-    pub submit_gate: Option<SubmitGate>,
+    pub submit_gate: bool,
 }
 
 #[derive(Clone, Serialize)]

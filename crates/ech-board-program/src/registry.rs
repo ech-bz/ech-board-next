@@ -70,6 +70,7 @@ pub fn registry() -> Functions<ForumError> {
     functions.add("post.set_mod_note", Post::set_mod_note);
 
     functions.add("user.get", User::get);
+    functions.add("user.get_by", User::get_by);
     functions.add(
         "user.backfill_board_counters",
         User::backfill_board_counters,

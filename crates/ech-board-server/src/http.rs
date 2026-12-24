@@ -35,7 +35,7 @@ use crate::generation::Generate;
 use crate::postpart;
 use crate::realtime::App;
 use crate::resources::PageResources;
-use crate::submit_gate::{self, SubmitGate};
+use crate::submit_gate;
 use crate::timing::{self, Timer};
 
 const CONTENT_TYPE: &str = "application/octet-stream";
@@ -291,10 +291,7 @@ async fn submit_user(
     for entry in &signed {
         require_user(entry)?;
     }
-    if let Some(gate) = &app.submit_gate {
-        let Some(verification) = SubmitGate::verification(&req) else {
-            return Ok(SubmitGate::required());
-        };
+    if app.submit_gate {
         let (first, rest) = signed
             .split_first()
             .ok_or_else(|| DomainError::BadRequest("empty batch".into()))?;
@@ -306,8 +303,8 @@ async fn submit_user(
                 ));
             }
         }
-        if !gate.bind(verification, sid)? {
-            return Ok(SubmitGate::required());
+        if !submit_gate::allows(&req, &app.forum, &signed, sid).await? {
+            return Ok(submit_gate::required());
         }
     }
     submit_core(app, req, form, signed).await

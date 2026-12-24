@@ -77,7 +77,7 @@ impl User {
         Self::get_by(Context::author_sid()?)
     }
 
-    pub(super) fn get_by(sid: Sid) -> Result<Option<Entity<Self>>> {
+    pub(crate) fn get_by(sid: Sid) -> Result<Option<Entity<Self>>> {
         match Entity::<Self>::load(&sid) {
             Ok(user) => Ok(Some(user)),
             Err(EntityError::NotFound) => Ok(None),
