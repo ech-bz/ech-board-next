@@ -44,10 +44,10 @@ export const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-a
   variants: {
     threadRow: { true: 'isolate', false: 'will-change-transform' },
     variant: {
-      default: 'bg-panel1 [--post-bg:var(--color-panel1)]',
-      op: 'bg-panel1 w-auto [--post-bg:var(--color-panel1)]',
-      mine: 'bg-mine [--post-bg:var(--color-mine)]',
-      repliedMine: 'bg-replied-mine [--post-bg:var(--color-replied-mine)]',
+      default: 'bg-panel1/95 [--post-bg:var(--color-panel1)]',
+      op: 'bg-panel1/95 w-auto [--post-bg:var(--color-panel1)]',
+      mine: 'bg-mine/95 [--post-bg:var(--color-mine)]',
+      repliedMine: 'bg-replied-mine/95 [--post-bg:var(--color-replied-mine)]',
     },
     selected: {
       true: 'outline outline-accent -outline-offset-[1.5px] outline-[1.5px]',
