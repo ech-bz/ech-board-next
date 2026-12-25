@@ -8,7 +8,6 @@ import type { ForumState } from '../../model/state/forum'
 import { finalizeParts, parseBbCode } from '../content/bbcode'
 import { makePostResolver } from '../content/postResolver'
 import type { ForumGateway } from '../forumGateway'
-import { forumChanges } from '../ingestion/pages'
 import { stripExif } from '../io/browser/exif'
 import { Calls, type Call, type ForumApi } from '../io/ech/forumApi'
 import { EntityId } from '../io/ech/protocol/entityId'
@@ -96,13 +95,6 @@ function splitName(value: string): { name: string; trip: string | null } {
   return { name: value.slice(0, index), trip: value.slice(index) }
 }
 
-function powBits(ctx: PostSubmitCtx): number {
-  const scope = ctx.model.scopes[ctx.forumId]
-  const board = scope?.entities.boards[ctx.boardId]?.powBits ?? 0
-  const forum = scope?.entities.forums[EntityId.forum()]?.powBits ?? 0
-  return Math.max(board, forum)
-}
-
 async function append(
   ctx: PostSubmitCtx,
   api: ForumApi,
@@ -116,8 +108,8 @@ async function append(
   onProgress?: Progress,
   signal?: AbortSignal,
 ): Promise<{ txid: string; result: Uint8Array }> {
-  let bits = 0
-  let refreshed = false
+  const readBits = () => api.postPowBits(ctx.boardId, entry.call.function === 'thread.create_v2', signal)
+  let bits = await readBits()
   for (let attempt = 0; ; attempt++) {
     signal?.throwIfAborted()
     try {
@@ -125,24 +117,9 @@ async function append(
     } catch (error) {
       const failure = describeError(error)
       if (typeof failure === 'string' || failure.code !== 'PowRequired' || attempt >= 5) throw error
-      const required = failure.params.bits
-      if (typeof required === 'number') {
-        if (required <= bits) throw error
-        bits = required
-      } else {
-        const cached = powBits(ctx)
-        if (attempt === 0 && cached > 0) {
-          bits = cached
-        } else {
-          if (refreshed) throw error
-          refreshed = true
-          signal?.throwIfAborted()
-          ctx.receive(forumChanges(await ctx.gateway.readForum(ctx.relayUrl)))
-          const current = powBits(ctx)
-          if (current === bits) throw error
-          bits = current
-        }
-      }
+      const required = typeof failure.params.bits === 'number' ? failure.params.bits : await readBits()
+      if (required <= bits) throw error
+      bits = required
     }
   }
 }

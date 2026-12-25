@@ -470,4 +470,8 @@ export class ForumApi {
     return relay.readUser(this.relay, this.identity, this.access())
   }
 
+  postPowBits(boardId: string, isThread: boolean, signal?: AbortSignal): Promise<number> {
+    return relay.readPostPowBits(this.relay, this.identity, boardId, this.access(), isThread, signal)
+  }
+
 }

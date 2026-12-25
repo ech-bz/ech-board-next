@@ -1,5 +1,6 @@
 import { responseError } from './errors'
 import { contentUrl, type ContentPath } from '../../../model/content/content'
+import { RequestError } from '../../../model/errors'
 import type { RelayEndpoint } from '../../../model/content/url'
 import { IcannRelayEndpoint } from './icann'
 import { isUnsHost, UnsRelayEndpoint } from './uns'
@@ -18,13 +19,16 @@ import {
   BoardPageSchema,
   ForumEntitySchema,
   ForumPageSchema,
+  NewcomerPowEntitySchema,
   PostPageSchema,
   ThreadMetaSchema,
   ThreadPageSchema,
   TransactionWithResultSchema,
   UserEntitySchema,
   encodeUserRequests,
+  type BoardEntity,
   type BoardPageEntity,
+  type ForumEntity,
   type ForumPageEntity,
   type PostPageEntity,
   type ThreadPageEntity,
@@ -49,6 +53,10 @@ const CONTENT_TYPE = 'application/octet-stream'
 const CONNECT_ATTEMPTS = 3
 const EXTENDED_RESPONSE_TIMEOUT = 30_000
 const AGI_RESPONSE_TIMEOUT = 150_000
+const NEWCOMER_POST_LIMIT = 25n
+const NEWCOMER_WINDOW_MS = 30_000
+const QUIET_WINDOWS_PER_STEP = 6n
+const BASELINE_SCALE = 8
 export const NO_REQUESTS: UserRequests = { geo: false, trip: false, postcount: false, generation: null }
 const BASE = SERVER_URL
 
@@ -335,6 +343,50 @@ export function readUser(
     access,
     bcs.option(UserEntitySchema),
   )
+}
+
+export async function readPostPowBits(
+  relay: Relay,
+  identity: Identity,
+  boardId: string,
+  access: Access,
+  isThread: boolean,
+  signal?: AbortSignal,
+): Promise<number> {
+  const [forumBytes, boardBytes, userBytes] = await query(relay, identity, [
+    { request: call(relay, 'forum.meta', unhex(EntityId.forum())), access: {} },
+    { request: call(relay, 'board.meta', unhex(boardId)), access: {} },
+    { request: call(relay, 'user.get', new Uint8Array()), access },
+  ], signal)
+  const forum = parseResources<ForumEntity>(forumBytes, ForumEntitySchema).view
+  const board = parseResources<BoardEntity>(boardBytes, BoardEntitySchema).view
+  const user = bcs.option(UserEntitySchema).parse(userBytes)
+  const posts = user?.value.$kind === 'V2'
+    ? BigInt(user.value.V2.board_counters.get(board.key.slug)?.posts ?? 0)
+    : 0n
+  const minimum = Math.max(forum.value.V1.pow_bits, board.value.V1.pow_bits)
+  if (posts >= NEWCOMER_POST_LIMIT) return isThread ? minimum : 0
+
+  const namespace = 'newcomerpow'
+  const id = EntityId.entity(namespace)
+  const response = await fetchRelay(relay.endpoint, `/api/debug/entity/${namespace}/${id}`, { signal, cache: 'no-store' })
+  if (!response.ok) {
+    const error = responseError(response)
+    if (error instanceof RequestError && (error.detail.code === 'NotFound' || error.detail.code === 'Server.NotFound')) {
+      return minimum
+    }
+    throw error
+  }
+  const state = NewcomerPowEntitySchema.parse(response.bytes).value.V1
+  const elapsed = BigInt(Math.floor(Date.now() / NEWCOMER_WINDOW_MS)) - BigInt(state.window)
+  let bonus = state.bonus_bits
+  if (elapsed > 0n && bonus > 0) {
+    const quietThreshold = Math.max(Math.ceil(state.baseline_scaled / BASELINE_SCALE), 2)
+    const consecutive = state.posts <= quietThreshold ? BigInt(state.quiet_windows) + 1n : 0n
+    const steps = (consecutive + elapsed - 1n) / QUIET_WINDOWS_PER_STEP
+    bonus = steps >= BigInt(bonus) ? 0 : bonus - Number(steps)
+  }
+  return Math.min(255, minimum + bonus)
 }
 
 function boardPageArgs(id: string, before: BoardCursor | null): Uint8Array {

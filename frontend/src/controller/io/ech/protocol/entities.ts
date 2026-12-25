@@ -213,6 +213,15 @@ export const ThreadEntitySchema = entity(ThreadKeySchema, enumeration('Thread', 
 }))
 export const BoardEntitySchema = entity(BoardKeySchema, enumeration('Board', { V1: BoardV1Schema }))
 export const ForumEntitySchema = entity(ForumKeySchema, enumeration('Forum', { V1: ForumV1Schema }))
+export const NewcomerPowEntitySchema = entity(ForumKeySchema, enumeration('NewcomerPow', {
+  V1: struct('NewcomerPowV1', {
+    window: bcs.u64(),
+    posts: bcs.u32(),
+    baseline_scaled: bcs.u32(),
+    bonus_bits: bcs.u8(),
+    quiet_windows: bcs.u8(),
+  }),
+}))
 
 const UserV1Schema = struct('UserV1', {
   post_count: bcs.u64(),
