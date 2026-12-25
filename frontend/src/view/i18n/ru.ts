@@ -1,7 +1,5 @@
 export const ru = {
   'relay.accessTitle': 'Проверка доступа',
-  'relay.accessPrompt': 'Пройдите проверку, чтобы подтвердить отправку на',
-  'relay.accessConnecting': 'Проверяем доступ к {host}…',
   'forum.title': 'Название форума',
   'forum.powBits': 'Минимальный PoW на форуме (бит)',
   'forum.untitled': 'Форум без названия',

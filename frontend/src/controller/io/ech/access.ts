@@ -7,7 +7,6 @@ const BACKGROUND_CHALLENGE_TIMEOUT = 20_000
 const CHALLENGE_TIMEOUT = 5 * 60_000
 
 interface Prompt {
-  relay: string
   href: string
   interactive: () => boolean
   connecting: () => boolean
@@ -33,7 +32,7 @@ const [currentPrompt, setPrompt] = createSignal<Prompt>()
 
 export const relayAccessPrompt = currentPrompt
 
-function requestAccess(relay: RelayEndpoint, key: string, origin: string, binding: string): Pending {
+function requestAccess(key: string, origin: string, binding: string): Pending {
   if (!window.isSecureContext) {
     throw new RelayAccessError('Relay access requires a secure page.')
   }
@@ -73,15 +72,17 @@ function requestAccess(relay: RelayEndpoint, key: string, origin: string, bindin
     if (!frame?.contentWindow || event.source !== frame.contentWindow) return
     const data = event.data as { channel?: unknown; code?: unknown; status?: unknown } | null
     if (data?.channel !== id) return
-    if (data.status === 'interactive' || data.status === 'connecting' || data.status === 'error') {
+    if (data.status === 'interactive' || data.status === 'connecting' || data.status === 'loading' || data.status === 'error') {
       if (!event.origin.startsWith('https://')) return
       if (data.status === 'error') {
         fail('Could not load relay access verification.')
       } else if (data.status === 'interactive') {
         window.clearTimeout(backgroundTimer)
+        setConnecting(false)
         setInteractive(true)
       } else {
-        setConnecting(true)
+        if (data.status === 'loading') setInteractive(false)
+        setConnecting(data.status === 'connecting')
         window.clearTimeout(backgroundTimer)
         backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
       }
@@ -104,7 +105,7 @@ function requestAccess(relay: RelayEndpoint, key: string, origin: string, bindin
     backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
     timer = window.setTimeout(timeout, CHALLENGE_TIMEOUT)
   }
-  const prompt = { relay: relay.url, href: challenge.href, interactive, connecting, attach, cancel }
+  const prompt = { href: challenge.href, interactive, connecting, attach, cancel }
   const request = { result, waiting: 0, prompt }
   pending.set(key, request)
   setPrompt(pending.values().next().value?.prompt)
@@ -119,7 +120,7 @@ function waitForAccess(
 ): Promise<string> {
   signal?.throwIfAborted()
   const key = `${relay.url}:${binding}`
-  const request = pending.get(key) ?? requestAccess(relay, key, origin, binding)
+  const request = pending.get(key) ?? requestAccess(key, origin, binding)
   request.waiting++
   return new Promise<string>((resolve, reject) => {
     let active = true

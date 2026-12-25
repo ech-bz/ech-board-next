@@ -9,7 +9,7 @@ import { GalleryProvider } from './components/Gallery/GalleryProvider'
 import { useIsMobile } from './components/Gallery/useIsMobile'
 import { NavPanel, type Section } from './components/NavPanel'
 import { PostTooltipProvider } from './components/preview/PostTooltipProvider'
-import { RelayAccessModal } from './components/RelayAccessModal'
+import { RelayAccessOverlay } from './components/RelayAccessOverlay'
 import { StateScreen } from './components/StateScreen'
 import { StatusPill } from './components/StatusPill'
 import { AudioPlayerProvider } from './components/ThreadAudioPlayer'
@@ -262,7 +262,7 @@ export default function App(props: { runtime: ForumRuntime }) {
             <I18nProvider>
               <AudioPlayerProvider>
                 <Shell />
-                <RelayAccessModal />
+                <RelayAccessOverlay />
               </AudioPlayerProvider>
             </I18nProvider>
           </NavProvider>
