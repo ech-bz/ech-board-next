@@ -86,8 +86,12 @@
 
 @utility h-linkcard { height: 50px; }
 @utility w-linkcard { width: 200px; }
-@utility max-w-picker { max-width: min(260px, calc(100vw - 16px)); }
+@utility max-w-picker { max-width: min(calc(260px + 8 * var(--reaction-size-offset, 0px)), calc(100vw - 16px)); }
 @utility max-h-picker { max-height: 176px; }
+@utility size-reaction {
+  width: calc(5 * var(--spacing) + var(--reaction-size-offset, 0px));
+  height: calc(5 * var(--spacing) + var(--reaction-size-offset, 0px));
+}
 
 @utility h-logo { height: 28px; }
 @utility h-logo-mobile { height: 22px; }

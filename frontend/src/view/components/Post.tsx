@@ -386,12 +386,12 @@ function PostCard(props: PostBodyProps) {
                   onClick={() => void react(item.hex)}
                   class={reactionVariants({ active: item.hex === props.post.myReaction })}
                 >
-                  <Show when={!measuring} fallback={<span class="size-5" />}>
+                  <Show when={!measuring} fallback={<span class="size-reaction" />}>
                     <RetryImage
                       src={(relay) => reactionUrl(relay, item.hex, props.ctx.boardId)}
                       relay={model.relays[props.ctx.relayUrl]?.endpoint}
                       alt=""
-                      class={'size-5'}
+                      class="size-reaction"
                     />
                   </Show>
                   {renderText(text().reactions[index()])}

@@ -146,7 +146,7 @@ export function ReactionPicker(props: {
                               src={(relay) => reactionUrl(relay, hex, props.boardId)}
                               relay={model.relays[props.relayUrl]?.endpoint}
                               alt=""
-                              class="size-5"
+                              class="size-reaction"
                             />
                           </button>
                         )

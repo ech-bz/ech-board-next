@@ -84,6 +84,10 @@ export function I18nProvider(props: { children: JSX.Element }) {
   })
 
   createEffect(() => {
+    document.documentElement.style.setProperty('--reaction-size-offset', `${model.preferences.reactionSizeOffset}px`)
+  })
+
+  createEffect(() => {
     document.documentElement.toggleAttribute('data-post-outline', model.preferences.postOutline)
   })
 

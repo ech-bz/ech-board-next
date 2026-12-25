@@ -167,7 +167,7 @@ function ThreadBody(props: ThreadPageProps & {
   }))
   const invalidateLayout = () => postWindow.invalidate()
   createEffect(on(() => [model.preferences.lang, model.preferences.expandFolds, model.preferences.postOutline,
-    model.preferences.appearance, selection?.canSelect()], invalidateLayout, { defer: true }))
+    model.preferences.appearance, model.preferences.reactionSizeOffset, selection?.canSelect()], invalidateLayout, { defer: true }))
   document.fonts.addEventListener('loadingdone', invalidateLayout)
   const mediaBreakpoint = window.matchMedia('(min-width: 900px)')
   mediaBreakpoint.addEventListener('change', invalidateLayout)

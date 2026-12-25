@@ -1,12 +1,13 @@
 import { postHideRuleInput, preparePostHideRule, type PostHideRule, type PostHideRuleInput } from '../../../model/rules/postHiding'
 import { cleanHex } from '../../../model/content/hex'
-import { APPEARANCES, initialPreferences, PREVIEW_REPLY_COUNTS, type Preferences } from '../../../model/state/preferences'
+import { APPEARANCES, initialPreferences, MAX_REACTION_SIZE_OFFSET, PREVIEW_REPLY_COUNTS, type Preferences } from '../../../model/state/preferences'
 
 const keys: Record<keyof Preferences, string> = {
   lang: 'ech-board-lang', theme: 'ech-board-theme', appearance: 'ech-board-appearance',
   radius: 'ech-board-radius',
   showDeleted: 'ech-board-show-deleted', hideThreadsCompletely: 'ech-board-hide-threads', expandFolds: 'ech-board-expand-folds',
   previewReplies: 'ech-board-preview-replies',
+  reactionSizeOffset: 'ech-board-reaction-size-offset',
   showSnow: 'ech-board-show-snow', showNewYear: 'ech-board-show-new-year',
   postOutline: 'ech-board-post-outline',
   muted: 'ech-board-video-muted', volume: 'ech-board-video-volume', hiddenThreads: 'ech-board-hidden-threads',
@@ -57,6 +58,10 @@ export function loadPreferences(): Preferences {
   const savedPreviewReplies = read('previewReplies')
   const previewReplies = PREVIEW_REPLY_COUNTS.find((count) => String(count) === savedPreviewReplies)
   if (previewReplies !== undefined) preferences.previewReplies = previewReplies
+  const reactionSizeOffset = Number(read('reactionSizeOffset'))
+  if (Number.isInteger(reactionSizeOffset) && reactionSizeOffset >= 0 && reactionSizeOffset <= MAX_REACTION_SIZE_OFFSET) {
+    preferences.reactionSizeOffset = reactionSizeOffset
+  }
   try {
     const hidden: unknown = JSON.parse(read('hiddenThreads') ?? '[]')
     if (Array.isArray(hidden)) preferences.hiddenThreads = hidden.filter((value): value is string => typeof value === 'string').map(cleanHex)

@@ -1,6 +1,6 @@
 import { cva } from 'class-variance-authority'
 import { For } from 'solid-js'
-import { PREVIEW_REPLY_COUNTS } from '../../model/state/preferences'
+import { MAX_REACTION_SIZE_OFFSET, PREVIEW_REPLY_COUNTS } from '../../model/state/preferences'
 import { useForumController, useForumModel } from '../bindings/forum'
 import { haptic } from '../effects/haptic'
 import { useI18n, type Lang } from '../i18n'
@@ -72,6 +72,18 @@ export function AppearanceView() {
         >
           <For each={PREVIEW_REPLY_COUNTS}>{(count) => <option value={count}>{count}</option>}</For>
         </Field>
+      </label>
+      <label class={settingRowVariants()}>
+        <span>{t('settings.reactionSize')}</span>
+        <input
+          type="range"
+          min="0"
+          max={MAX_REACTION_SIZE_OFFSET}
+          step="1"
+          value={model.preferences.reactionSizeOffset}
+          class="settings-slider"
+          onInput={(e) => controller.updatePreferences({ reactionSizeOffset: e.currentTarget.valueAsNumber })}
+        />
       </label>
       <label class={settingRowVariants()}>
         <span>{t('settings.expandFolds')}</span>

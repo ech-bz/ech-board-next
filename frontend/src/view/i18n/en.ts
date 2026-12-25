@@ -212,6 +212,7 @@ export const en: Dict = {
   'settings.showNewYear': 'New Year',
   'settings.showSnow': 'Falling snow',
   'settings.postOutline': 'Post outline',
+  'settings.reactionSize': 'Reaction size',
   'settings.radius': 'Rounding',
   'settings.theme': 'Theme',
   'settings.language': 'Language',

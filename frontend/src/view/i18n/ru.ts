@@ -210,6 +210,7 @@ export const ru = {
   'settings.showNewYear': 'Новый год',
   'settings.showSnow': 'Падающий снег',
   'settings.postOutline': 'Обводка постов',
+  'settings.reactionSize': 'Размер реакций',
   'settings.radius': 'Скругления',
   'settings.theme': 'Тема',
   'settings.language': 'Язык',
