@@ -22,7 +22,7 @@ use crate::resources::entity;
 
 const VERIFICATION: &str = "x-ech-gate-verification";
 const DENIED: &str = "x-ech-gate-denied";
-const MIN_POSTS_WITHOUT_CAPTCHA: u64 = 25;
+const MIN_POSTS_WITHOUT_CAPTCHA: u64 = 5;
 
 pub(crate) async fn allows(
     req: &HttpRequest,
