@@ -32,6 +32,7 @@ export function observeThreadViewport(
   let height = 0
   let headerHeight = 0
   let composerHeight = 0
+  let scrollbarWidth = 0
   let edge = 0
   let lastScrollTop = scroller.scrollTop
   let postBoundsAtStart: ThreadPostBounds | undefined
@@ -69,6 +70,11 @@ export function observeThreadViewport(
     }
   }
   const resize = () => {
+    const nextScrollbarWidth = scroller.offsetWidth - scroller.clientWidth
+    if (nextScrollbarWidth !== scrollbarWidth) {
+      scrollbarWidth = nextScrollbarWidth
+      screen.style.setProperty('--thread-scrollbar-width', scrollbarWidth ? `${scrollbarWidth}px` : '')
+    }
     const nextHeight = scroller.clientHeight
     const nextHeaderHeight = header.getBoundingClientRect().height
     const nextComposerHeight = composer.getBoundingClientRect().height
@@ -124,6 +130,7 @@ export function observeThreadViewport(
     clearViewportLimit()
     screen.style.removeProperty('--thread-header-height')
     screen.style.removeProperty('--thread-composer-height')
+    screen.style.removeProperty('--thread-scrollbar-width')
   })
   return {
     recordScroll(y: number, currentHeight: number) {

@@ -368,6 +368,10 @@ main:has(> :is(.thread-viewport, .board-viewport)[data-parked]) {
   overflow: clip;
 }
 
+.thread-viewport > :is([data-page-header], [data-composer]) {
+  margin-inline-end: var(--thread-scrollbar-width, 0px);
+}
+
 .thread-viewport > [data-page-header] {
   position: relative;
   grid-column: 1;
@@ -409,11 +413,14 @@ main:has(> :is(.thread-viewport, .board-viewport)[data-parked]) {
   width: 100%;
 }
 
+.thread-vlist-viewport, [data-board-scroll] {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
 .thread-vlist-viewport {
   overflow: auto;
   will-change: scroll-position;
-  scrollbar-width: thin;
-  scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   overflow-anchor: none;
   scroll-padding-block: var(--thread-header-height, 0px) var(--thread-composer-height, 0px);

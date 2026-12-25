@@ -28,7 +28,7 @@ import { ProgressPill } from '../postSelection/ProgressPill'
 import { useRoutes, type Route } from '../route'
 
 const screenVariants = cva('board-viewport relative flex h-dvh min-w-0 flex-col')
-const scrollVariants = cva('min-h-0 flex-1 overflow-y-auto overscroll-y-none [scrollbar-gutter:stable]')
+const scrollVariants = cva('min-h-0 flex-1 overflow-y-auto overscroll-y-none')
 const headerIconBtnVariants = cva('px-1 py-2 hover:bg-hover')
 const boardMenuTriggerVariants = cva('px-1 py-2 hover:bg-hover')
 const listVariants = cva('post-list-gutters', {
@@ -117,6 +117,7 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
   const compose = () => nav.navigate({ page: 'compose', forumId: props.forumId, slug: props.slug })
   const openThread = (number: number) => nav.navigate({ page: 'thread', forumId: props.forumId, slug: props.slug, threadNum: number })
   const [scroller, setScroller] = createSignal<HTMLDivElement>()
+  const [scrollbarWidth, setScrollbarWidth] = createSignal(0)
   const [canScrollUp, setCanScrollUp] = createSignal(false)
   const [canScrollDown, setCanScrollDown] = createSignal(false)
   let content!: HTMLDivElement
@@ -132,11 +133,15 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
       setCanScrollUp(root.scrollTop > 1)
       setCanScrollDown(root.scrollHeight - root.clientHeight - root.scrollTop > 1)
     }
-    const observer = new ResizeObserver(update)
+    const resize = () => {
+      setScrollbarWidth(root.offsetWidth - root.clientWidth)
+      update()
+    }
+    const observer = new ResizeObserver(resize)
     observer.observe(root)
     observer.observe(content)
     root.addEventListener('scroll', update, { passive: true })
-    update()
+    resize()
     onCleanup(() => {
       root.removeEventListener('scroll', update)
       observer.disconnect()
@@ -254,7 +259,7 @@ export function BoardPage(props: { forumId: string; slug: string; active: boolea
         </div>
       </div>
       <Show when={props.active && canScrollDown()}>
-        <div class={downSlotVariants({ mobile: mobile() })}>
+        <div class={downSlotVariants({ mobile: mobile() })} style={{ 'inset-inline-end': `${scrollbarWidth()}px` }}>
           <ThreadNavDown unread={0} onClick={scrollDown} />
         </div>
       </Show>
