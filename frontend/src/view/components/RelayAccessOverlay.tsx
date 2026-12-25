@@ -7,7 +7,7 @@ export function RelayAccessOverlay() {
   return (
     <Show when={relayAccessPrompt()} keyed>
       {(prompt) => {
-        const visible = () => prompt.interactive() && !prompt.connecting()
+        const visible = () => prompt.stage() === 'interactive'
         const dismiss = (event: KeyboardEvent) => {
           if (event.key !== 'Escape' || !visible()) return
           event.preventDefault()
@@ -19,16 +19,13 @@ export function RelayAccessOverlay() {
 
         return (
           <div
-            class="fixed inset-0 z-modal grid place-items-center bg-scrim p-4"
+            class="pointer-events-none fixed inset-0 z-modal bg-scrim"
             classList={{ invisible: !visible() }}
             inert={!visible()}
-            onClick={(event) => {
-              if (event.target === event.currentTarget) prompt.cancel()
-            }}
           >
             <iframe
               ref={prompt.attach}
-              class="h-[min(32rem,calc(100dvh_-_2rem))] w-full max-w-modal border-0 bg-transparent"
+              class="pointer-events-auto block h-dvh w-full border-0 bg-transparent scheme-light-dark"
               src={prompt.href}
               title={t('relay.accessTitle')}
               sandbox="allow-forms allow-scripts allow-same-origin"

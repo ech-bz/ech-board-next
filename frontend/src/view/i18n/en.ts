@@ -1,7 +1,20 @@
 import type { Dict } from './ru'
 
 export const en: Dict = {
-  'relay.accessTitle': 'Verify relay access',
+  'relay.accessTitle': 'Verify access',
+  'relay.accessStage.opening': 'while opening the verification page',
+  'relay.accessStage.loading': 'while loading the CAPTCHA script',
+  'relay.accessStage.initializing': 'while starting the CAPTCHA widget',
+  'relay.accessStage.interactive': 'while waiting for you to complete the CAPTCHA',
+  'relay.accessStage.connecting': 'while checking the CAPTCHA response',
+  'relay.accessStage.redeeming': 'while getting the access token',
+  'relay.accessError.timeout': 'Verification timed out',
+  'relay.accessError.script': 'The CAPTCHA script failed to load',
+  'relay.accessError.failed': 'Verification failed',
+  'relay.accessError.atStage': '{reason} {stage}.',
+  'error.Relay.AccessSecureContext': 'Open this page over HTTPS to verify access.',
+  'error.Relay.AccessCancelled': 'Access verification was cancelled.',
+  'error.Relay.AccessRejected': 'Verification was rejected. Try again.',
   'forum.title': 'Forum title',
   'forum.powBits': 'Forum-wide minimum PoW (bits)',
   'forum.untitled': 'Untitled forum',

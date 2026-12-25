@@ -6,8 +6,8 @@ export interface ErrorDetail {
 export type Failure = string | ErrorDetail
 
 export class RequestError extends Error {
-  constructor(readonly detail: ErrorDetail) {
-    super(detail.code)
+  constructor(readonly detail: ErrorDetail, options?: ErrorOptions) {
+    super(detail.code, options)
     this.name = 'RequestError'
   }
 }

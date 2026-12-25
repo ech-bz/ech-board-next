@@ -1,15 +1,17 @@
 import { createSignal } from 'solid-js'
 import type { RelayEndpoint } from '../../../model/content/url'
+import { RequestError } from '../../../model/errors'
 
 const REDEEM_PATH = '/_ech_gate/session'
 const REDEEM_TIMEOUT = 10_000
 const BACKGROUND_CHALLENGE_TIMEOUT = 20_000
 const CHALLENGE_TIMEOUT = 5 * 60_000
 
+type RelayAccessStage = 'opening' | 'loading' | 'initializing' | 'interactive' | 'connecting' | 'redeeming'
+
 interface Prompt {
   href: string
-  interactive: () => boolean
-  connecting: () => boolean
+  stage: () => RelayAccessStage
   attach: (frame: HTMLIFrameElement) => void
   cancel: () => void
 }
@@ -25,7 +27,7 @@ export interface RelayAccess {
   token?: string
 }
 
-export class RelayAccessError extends Error { }
+export class RelayAccessError extends RequestError { }
 
 const pending = new Map<string, Pending>()
 const [currentPrompt, setPrompt] = createSignal<Prompt>()
@@ -34,15 +36,14 @@ export const relayAccessPrompt = currentPrompt
 
 function requestAccess(key: string, origin: string, binding: string): Pending {
   if (!window.isSecureContext) {
-    throw new RelayAccessError('Relay access requires a secure page.')
+    throw new RelayAccessError({ code: 'Relay.AccessSecureContext', params: {} })
   }
   const id = crypto.randomUUID()
   const challenge = new URL('/_ech_gate/client', origin)
   challenge.searchParams.set('frontend', window.location.origin)
   challenge.searchParams.set('channel', id)
   challenge.searchParams.set('binding', binding)
-  const [interactive, setInteractive] = createSignal(false)
-  const [connecting, setConnecting] = createSignal(false)
+  const [stage, setStage] = createSignal<RelayAccessStage>('opening')
   let frame: HTMLIFrameElement | undefined
   let backgroundTimer: number | undefined
   let timer: number | undefined
@@ -62,39 +63,53 @@ function requestAccess(key: string, origin: string, binding: string): Pending {
       setPrompt(pending.values().next().value?.prompt)
     }
   }
-  const fail = (message: string) => {
+  const fail = (error: RelayAccessError) => {
     finish()
-    reject(new RelayAccessError(message))
+    reject(error)
   }
-  const cancel = () => fail('Relay access verification was cancelled.')
-  const timeout = () => fail('Relay access verification timed out. Try again.')
+  const verificationFailed = (reason: 'timeout' | 'script' | 'failed', options?: ErrorOptions) => {
+    fail(new RelayAccessError({
+      code: 'Relay.Verification',
+      params: { stage: stage(), reason },
+    }, options))
+  }
+  const cancel = () => fail(new RelayAccessError({ code: 'Relay.AccessCancelled', params: {} }))
+  const timeout = () => verificationFailed('timeout')
   const receive = (event: MessageEvent) => {
     if (!frame?.contentWindow || event.source !== frame.contentWindow) return
-    const data = event.data as { channel?: unknown; code?: unknown; status?: unknown } | null
+    const data = event.data as { channel?: unknown; code?: unknown; status?: unknown; reason?: unknown } | null
     if (data?.channel !== id) return
-    if (data.status === 'interactive' || data.status === 'connecting' || data.status === 'loading' || data.status === 'error') {
+    const { status } = data
+    if (status === 'interactive' || status === 'connecting' || status === 'loading'
+      || status === 'initializing' || status === 'error' || status === 'dismiss') {
       if (!event.origin.startsWith('https://')) return
-      if (data.status === 'error') {
-        fail('Could not load relay access verification.')
-      } else if (data.status === 'interactive') {
+      if (status === 'dismiss') {
+        if (stage() === 'interactive') cancel()
+      } else if (status === 'error') {
+        verificationFailed(data.reason === 'script' ? 'script' : 'failed')
+      } else if (status === 'initializing') {
+        if (stage() === 'loading') setStage(status)
+      } else if (status === 'interactive') {
         window.clearTimeout(backgroundTimer)
-        setConnecting(false)
-        setInteractive(true)
+        setStage(status)
       } else {
-        if (data.status === 'loading') setInteractive(false)
-        setConnecting(data.status === 'connecting')
+        setStage(status)
         window.clearTimeout(backgroundTimer)
         backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
       }
       return
     }
     if (event.origin !== origin || typeof data.code !== 'string' || !/^[\w-]{32}$/.test(data.code)) return
-    setConnecting(true)
+    setStage('redeeming')
     stopListening()
     void redeemAccess(origin, data.code)
-      .then(resolve, (error) => reject(error instanceof RelayAccessError ? error
-        : new RelayAccessError('Could not obtain an access token.', { cause: error })))
-      .finally(finish)
+      .then((token) => {
+        finish()
+        resolve(token)
+      }, (error) => {
+        const reason = error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'failed'
+        verificationFailed(reason, { cause: error })
+      })
   }
   window.addEventListener('message', receive)
 
@@ -105,7 +120,7 @@ function requestAccess(key: string, origin: string, binding: string): Pending {
     backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
     timer = window.setTimeout(timeout, CHALLENGE_TIMEOUT)
   }
-  const prompt = { href: challenge.href, interactive, connecting, attach, cancel }
+  const prompt = { href: challenge.href, stage, attach, cancel }
   const request = { result, waiting: 0, prompt }
   pending.set(key, request)
   setPrompt(pending.values().next().value?.prompt)
@@ -152,10 +167,10 @@ async function redeemAccess(origin: string, code: string): Promise<string> {
     redirect: 'error',
     signal: AbortSignal.timeout(REDEEM_TIMEOUT),
   })
-  if (!response.ok) throw new RelayAccessError('Could not obtain an access token.')
+  if (!response.ok) throw new Error('Could not obtain an access token.')
   const { token } = await response.json() as { token?: unknown }
   if (typeof token !== 'string' || !token) {
-    throw new RelayAccessError('Invalid relay access token.')
+    throw new Error('Invalid relay access token.')
   }
   return token
 }
@@ -174,6 +189,6 @@ export async function withRelayAccess<T extends { accessRequired?: boolean }>(
   access.token = await waitForAccess(relay, new URL(target).origin, access.binding, signal)
   signal?.throwIfAborted()
   const retry = await perform(`EchGate ${access.token}`)
-  if (retry.accessRequired) throw new RelayAccessError('The relay did not accept the verification. Try again.')
+  if (retry.accessRequired) throw new RelayAccessError({ code: 'Relay.AccessRejected', params: {} })
   return retry
 }
