@@ -44,10 +44,10 @@ export const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-a
   variants: {
     threadRow: { true: 'isolate', false: 'will-change-transform' },
     variant: {
-      default: 'bg-panel1/95 [--post-bg:var(--color-panel1)]',
-      op: 'bg-panel1/95 w-auto [--post-bg:var(--color-panel1)]',
-      mine: 'bg-mine/95 [--post-bg:var(--color-mine)]',
-      repliedMine: 'bg-replied-mine/95 [--post-bg:var(--color-replied-mine)]',
+      default: '[--post-bg:var(--color-panel1)]',
+      op: 'w-auto [--post-bg:var(--color-panel1)]',
+      mine: '[--post-bg:var(--color-mine)]',
+      repliedMine: '[--post-bg:var(--color-replied-mine)]',
     },
     selected: {
       true: 'outline outline-accent -outline-offset-[1.5px] outline-[1.5px]',
@@ -56,10 +56,11 @@ export const postVariants = cva('relative px-2.5 py-2 w-fit max-w-post rounded-a
       true: 'isolate after:pointer-events-none after:absolute after:inset-0 after:z-[1] after:rounded-[inherit] after:bg-bg/50',
     },
     tooltip: {
-      true: 'outline outline-glass2 -outline-offset-[1px] outline-[1px]',
+      true: 'bg-[var(--post-bg)] outline outline-glass2 -outline-offset-[1px] outline-[1px]',
+      false: 'bg-[var(--post-bg)]/95',
     },
   },
-  defaultVariants: { variant: 'default' },
+  defaultVariants: { variant: 'default', tooltip: false },
 })
 
 const postTextVariants = cva('post-text whitespace-pre-wrap break-words', {
@@ -127,6 +128,7 @@ function PostCard(props: PostBodyProps) {
   const scope = () => model.scopes[forumKey(props.ctx.forumId)]
   const board = () => scope()?.entities.boards[props.ctx.boardId]
   const nav = useNav()
+  const postVariant = () => props.post.op ? 'op' : props.post.mine ? 'mine' : props.post.repliedMine ? 'repliedMine' : 'default'
   const { postTextLocale } = useI18n()
   const { reportError } = useErrors()
   const { openMedia: openGalleryMedia } = useGallery(() => props.ctx.forumId)
@@ -209,12 +211,13 @@ function PostCard(props: PostBodyProps) {
     <article
       id={`post-${props.post.number}`}
       data-post=""
+      data-post-variant={postVariant()}
       ref={postEl}
       onTouchStart={swipe.onTouchStart}
       onTouchEnd={swipe.onTouchEnd}
       onTouchCancel={swipe.onTouchCancel}
       class={postVariants({
-        variant: props.post.op ? 'op' : props.post.mine ? 'mine' : props.post.repliedMine ? 'repliedMine' : 'default',
+        variant: postVariant(),
         selected: selected(),
         deleted: props.post.hidden,
         threadRow: !!props.expansion,

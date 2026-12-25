@@ -30,10 +30,10 @@
   --post-border: var(--color-accent);
 }
 
-article.bg-mine {
+article[data-post-variant="mine"] {
   --post-border: var(--color-success);
 }
 
-article.bg-replied-mine {
+article[data-post-variant="repliedMine"] {
   --post-border: var(--color-warn);
 }
