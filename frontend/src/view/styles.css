@@ -380,6 +380,7 @@ main:has(> :is(.thread-viewport, .board-viewport)[data-parked]) {
 
 .thread-viewport > [data-composer] {
   position: absolute;
+  z-index: 7;
   inset: auto 0 0;
   max-height: calc(100% - var(--thread-header-height, 0px));
   min-height: 0;

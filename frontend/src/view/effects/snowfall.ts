@@ -39,6 +39,7 @@ export function observeSnowfall(layer: HTMLDivElement, settings: { decorations: 
   let postDrifts: PostDrift[] = []
   let width = 1
   let floor = 1
+  let driftBottom = 1
   let headerBottom = 0
   let scale = 1
   let scroller: HTMLElement | null = null
@@ -59,7 +60,7 @@ export function observeSnowfall(layer: HTMLDivElement, settings: { decorations: 
     for (const { left, top, snow } of postDrifts) {
       const edge = top + shift
       if (edge < headerBottom) continue
-      if (edge >= floor - 6 || bottom < edge - snow.depth) break
+      if (edge >= driftBottom - 6 || bottom < edge - snow.depth) break
       const x = flake.x - left
       if (previousBottom > edge || x < 0 || x > snow.width) continue
       const surface = edge - snow.heightAt(x)
@@ -89,7 +90,7 @@ export function observeSnowfall(layer: HTMLDivElement, settings: { decorations: 
       else if (flake.x > width + margin) flake.x -= width + 2 * margin
 
       const bottom = flake.y + flake.size / 2
-      if (bottom >= floor || flake.settles && landedOnPost(flake, previousBottom, bottom, scrollShift)) {
+      if (flake.y - flake.size / 2 >= floor || flake.settles && landedOnPost(flake, previousBottom, bottom, scrollShift)) {
         flakes[index] = spawnFlake(width)
         continue
       }
@@ -140,7 +141,8 @@ export function observeSnowfall(layer: HTMLDivElement, settings: { decorations: 
     const nextWidth = Math.round(Math.min(area.right, bounds.right) - left)
     headerBottom = Math.max(0, (header?.getBoundingClientRect().bottom ?? area.top) - area.top)
     const composerTop = (composer?.getBoundingClientRect().top ?? area.bottom) - area.top
-    floor = composerTop > headerBottom + 48 ? Math.min(area.height, composerTop) : area.height
+    floor = Math.min(area.bottom, bounds.bottom) - area.top
+    driftBottom = Math.min(floor, composerTop)
     if (nextWidth < 24 || floor < 48) {
       pause()
       return
@@ -163,7 +165,7 @@ export function observeSnowfall(layer: HTMLDivElement, settings: { decorations: 
       const top = rect.top - area.top
       const driftWidth = Math.floor(rect.width) - margin * 2
       const x = rect.left - left + margin
-      const visible = top >= headerBottom && top < floor - 6 && x + driftWidth > 0 && x < width
+      const visible = top >= headerBottom && top < driftBottom - 6 && x + driftWidth > 0 && x < width
       if (driftWidth < 20 || !virtualized && !visible) continue
 
       let view = postCanvases.get(post)
