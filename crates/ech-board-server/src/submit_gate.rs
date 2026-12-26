@@ -8,9 +8,12 @@ use actix_web::http::{StatusCode, header};
 use actix_web::middleware::Next;
 use actix_web::{HttpRequest, HttpResponse, web};
 use ech_board_entity::Stored;
-use ech_board_program::entity::{Board, BoardKey, Post, Thread};
-use ech_board_program::types::{Hash, Sid};
-use ech_db_protocol::value::Call;
+use ech_board_program::component::permissions::Permissions;
+use ech_board_program::entity::{
+    Board, BoardKey, Forum as ForumEntity, ForumKey, Post, Thread, ThreadKey,
+};
+use ech_board_program::types::{Esid, Hash, Sid};
+use ech_db_protocol::value::{Author, Call};
 
 use crate::content;
 use crate::error::DomainError;
@@ -46,6 +49,7 @@ pub(crate) async fn allows(
         .collect();
     let mut needs_verification = false;
     let mut has_post_requiring_verification = false;
+    let mut forum_moderators = None;
     for entry in signed {
         let call = &entry.user.call;
         if forum_exempt
@@ -53,6 +57,9 @@ pub(crate) async fn allows(
                 .await?
                 .is_none_or(|board| established_boards.contains(&board))
         {
+            continue;
+        }
+        if moderation_allowed(forum, entry, &mut forum_moderators).await? {
             continue;
         }
         needs_verification = true;
@@ -68,6 +75,105 @@ pub(crate) async fn allows(
     Ok(!needs_verification || verified)
 }
 
+async fn moderation_allowed(
+    forum: &Forum,
+    entry: &Signed,
+    forum_moderators: &mut Option<Vec<Esid>>,
+) -> Result<bool, DomainError> {
+    let call = &entry.user.call;
+    let required = match call.function.as_str() {
+        "forum.set_title"
+        | "forum.set_pow_bits"
+        | "forum.ban"
+        | "forum.unban"
+        | "board.create"
+        | "board.add_moderator"
+        | "board.remove_moderator"
+        | "board.set_readonly"
+        | "board.set_bump_limit"
+        | "board.set_max_media"
+        | "board.set_post_rate_limit"
+        | "board.set_reaction_rate_limit"
+        | "board.set_pow_bits"
+        | "board.set_ignore_forum_bans" => Permissions::ForumMod,
+        "board.ban"
+        | "board.unban"
+        | "board.set_description"
+        | "board.set_reactions"
+        | "board.set_pinned"
+        | "thread.set_pinned" => Permissions::BoardMod,
+        "thread.set_admin" | "thread.add_moderator" | "thread.remove_moderator" => {
+            Permissions::ThreadAdmin
+        }
+        "thread.ban"
+        | "thread.unban"
+        | "thread.set_closed"
+        | "thread.set_deleted"
+        | "thread.set_topic"
+        | "thread.set_min_posts"
+        | "thread.set_allow_art"
+        | "thread.set_allow_ai"
+        | "thread.set_allow_agi"
+        | "post.set_text"
+        | "post.set_deleted"
+        | "post.ban_media"
+        | "post.unban_media"
+        | "post.set_mod_note" => Permissions::ThreadMod,
+        _ => return Ok(false),
+    };
+    let Author::User { esid, .. } = &entry.user.author else {
+        return Ok(false);
+    };
+    if forum_moderators.is_none() {
+        *forum_moderators = Some(
+            entity::<ForumEntity>(forum, ForumEntity::id(&ForumKey {}))
+                .await?
+                .moderators
+                .clone(),
+        );
+    }
+    if forum_moderators
+        .as_ref()
+        .is_some_and(|mods| mods.contains(esid))
+    {
+        return Ok(true);
+    }
+    if required == Permissions::ForumMod {
+        return Ok(false);
+    }
+
+    let id = submit_target(call)?;
+    let thread = match call.function.split_once('.') {
+        Some(("thread", _)) => Some(entity::<Thread>(forum, id).await?),
+        Some(("post", _)) => {
+            let post = entity::<Post>(forum, id).await?;
+            let thread = Thread::id(&ThreadKey {
+                board: post.key.board.clone(),
+                number: post.thread,
+            });
+            Some(entity::<Thread>(forum, thread).await?)
+        }
+        _ => None,
+    };
+    let board = match thread {
+        Some(thread) => {
+            if required <= Permissions::ThreadAdmin && thread.admin.as_ref() == Some(esid)
+                || required == Permissions::ThreadMod && thread.moderators.contains(esid)
+            {
+                return Ok(true);
+            }
+            Board::id(&BoardKey {
+                slug: thread.key.board.clone(),
+            })
+        }
+        None => id,
+    };
+    Ok(entity::<Board>(forum, board)
+        .await?
+        .moderators
+        .contains(esid))
+}
+
 async fn board_id(forum: &Forum, call: &Call) -> Result<Option<Hash>, DomainError> {
     let function = call.function.as_str();
     let namespace = match function {
@@ -80,17 +186,20 @@ async fn board_id(forum: &Forum, call: &Call) -> Result<Option<Hash>, DomainErro
     if !matches!(namespace, "board" | "post" | "thread") {
         return Ok(None);
     }
-    let id: Hash = call
-        .args
-        .get(..32)
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| DomainError::BadRequest("missing submit target".into()))?;
+    let id = submit_target(call)?;
     let slug = match namespace {
         "post" => entity::<Post>(forum, id).await?.key.board,
         "thread" => entity::<Thread>(forum, id).await?.key.board,
         _ => return Ok(Some(id)),
     };
     Ok(Some(Board::id(&BoardKey { slug })))
+}
+
+fn submit_target(call: &Call) -> Result<Hash, DomainError> {
+    call.args
+        .get(..32)
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| DomainError::BadRequest("missing submit target".into()))
 }
 
 fn matches_verification(
