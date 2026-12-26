@@ -252,7 +252,7 @@ function PostCard(props: PostBodyProps) {
                     {renderText(text().name, 0, initial().start)}
                     <span class="relative">
                       {renderText(text().name, initial().start, initial().end)}
-                      <img src={santaHat} alt="" draggable={false} class="pointer-events-none absolute bottom-[calc(0.8em_-_2px)] left-[calc(50%_+_2px)] z-control w-[1.2em] max-w-none -translate-x-1/2 select-none" />
+                      <img src={santaHat} alt="" draggable={false} class="pointer-events-none absolute bottom-[calc(0.8em_-_3px)] left-[calc(50%_-_1px)] z-control w-[1.2em] max-w-none origin-bottom -translate-x-1/2 scale-x-[-1] -rotate-20 select-none" />
                     </span>
                     {renderText(text().name, initial().end)}
                   </>
