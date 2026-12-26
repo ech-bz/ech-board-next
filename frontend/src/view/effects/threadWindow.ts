@@ -1,5 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from 'solid-js'
 import type { ThreadPostListHandle } from '../components/ThreadPostList'
+import { threadVisibleBounds } from './scroll'
 import type { ThreadPostBounds } from './threadViewport'
 
 function markerHeight(index: number) {
@@ -159,6 +160,24 @@ export function createThreadWindow(
       const y = cardTop(index) - inset(node) - 4
       view()?.list.scrollToIndex(index, 'start')
       node.scrollTop = y
+    },
+    jumpToUnread(id: string) {
+      const current = view()
+      if (!current) return false
+      const node = current.dom.viewport
+      const index = current.list.getIndexById(id)
+      if (index < 0) return false
+      const { cache } = current.sizes
+      const offset = cache.getOffset(index) - inset(node)
+      const end = node.scrollHeight - node.clientHeight
+      let target = offset - 4
+      if (target > end) {
+        const { top, bottom } = threadVisibleBounds(node)
+        target = Math.min(end, offset + cache.getSize(index) - (bottom - top))
+      }
+      if (target <= node.scrollTop + 1) return false
+      node.scrollTop = target
+      return true
     },
   }
 }

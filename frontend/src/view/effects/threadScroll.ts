@@ -9,7 +9,8 @@ export interface ViewportObservation {
   reloadSequence: number
 }
 
-type ScrollIntent = { target: 'top' | 'bottom'; animated: boolean } | { target: 'post'; number: number; search: boolean }
+type PostScrollIntent = { target: 'post'; number: number; search: boolean } | { target: 'unread'; id: string }
+type ScrollIntent = { target: 'top' | 'bottom'; animated: boolean } | PostScrollIntent
 
 const isAtEnd = (y: number, edge: number) => y >= edge - 8
 
@@ -21,7 +22,7 @@ export function createThreadScroll(
   content: Accessor<HTMLElement | undefined>,
   active: Accessor<boolean>,
   restoring: Accessor<boolean>,
-  scrollToPost: (number: number, search: boolean) => void,
+  scrollToPost: (intent: PostScrollIntent) => void,
 ) {
   const [viewport, setViewport] = createSignal<ViewportObservation>({ y: 0, edge: 0, visible: false, total: 0, reloadSequence: revision() })
   let frame = 0
@@ -86,10 +87,10 @@ export function createThreadScroll(
     }
     const next = intent
     if (!next) return
-    if (next.target === 'post') {
+    if (next.target === 'post' || next.target === 'unread') {
       if (!previousTotal) return
       intent = null
-      scrollToPost(next.number, next.search)
+      scrollToPost(next)
       return
     }
     const target = next.target === 'top' ? 0 : edge
@@ -198,6 +199,7 @@ export function createThreadScroll(
     postBounds: () => viewportObserver?.postBounds(viewport().y),
     canAnchor,
     post,
+    unread(id: string) { stopFollowing(); request({ target: 'unread', id }) },
     atTop: () => viewport().y <= 1,
     atEnd: () => isAtEnd(viewport().y, viewport().edge),
     up() { stopFollowing(); request({ target: 'top', animated: false }) },

@@ -101,7 +101,12 @@ function ThreadBody(props: ThreadPageProps & {
   const [expanded, setExpanded] = createStore<Record<string, true | undefined>>({})
   const scroll = createThreadScroll(
     () => postWindow.count(), read.resyncSeq, () => props.hash, scroller, postColumn, () => props.active, () => props.restoring,
-    (number, search) => {
+    (intent) => {
+      if (intent.target === 'unread') {
+        if (!postWindow.jumpToUnread(intent.id)) scroll.down()
+        return
+      }
+      const { number, search } = intent
       const id = read.postId(props.slug, number, props.forumId)
       if (!id || search && scrollToThreadMatch(scroller(), number, postWindow.measureRow)) return
       postWindow.jumpTo(id)
@@ -127,6 +132,11 @@ function ThreadBody(props: ThreadPageProps & {
     connected,
   )
   const marker = createMemo(() => postWindow.layout().markerId)
+  const down = () => {
+    const id = marker() ?? (unread.unreadCount() > 0 ? posts()[model.unread.readCount] : undefined)
+    if (id) scroll.unread(id)
+    else scroll.down()
+  }
   const search = createThreadSearch((id) => {
     const post = postOf(id)
     if (post) scroll.post(post.number, true)
@@ -249,7 +259,7 @@ function ThreadBody(props: ThreadPageProps & {
         slug={props.slug}
         nav={
           <Show when={!scroll.atEnd()}>
-            <ThreadNavDown unread={unread.unreadCount()} onClick={scroll.down} />
+            <ThreadNavDown unread={unread.unreadCount()} onClick={down} />
           </Show>
         }
       />
