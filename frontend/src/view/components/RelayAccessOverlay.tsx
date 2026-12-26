@@ -31,6 +31,9 @@ export function RelayAccessOverlay() {
               sandbox="allow-forms allow-scripts allow-same-origin"
               referrerpolicy="no-referrer"
             />
+            <p class="absolute inset-x-0 top-[calc(12px+env(safe-area-inset-top,0px))] text-center text-md text-scrim-fg" role="status">
+              {t('relay.accessChallengeNumber', { number: prompt.challengeNumber() })}
+            </p>
           </div>
         )
       }}

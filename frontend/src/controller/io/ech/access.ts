@@ -12,6 +12,7 @@ type RelayAccessStage = 'opening' | 'loading' | 'initializing' | 'interactive' |
 interface Prompt {
   href: string
   stage: () => RelayAccessStage
+  challengeNumber: () => number
   attach: (frame: HTMLIFrameElement) => void
   cancel: () => void
 }
@@ -44,6 +45,8 @@ function requestAccess(key: string, origin: string, binding: string): Pending {
   challenge.searchParams.set('channel', id)
   challenge.searchParams.set('binding', binding)
   const [stage, setStage] = createSignal<RelayAccessStage>('opening')
+  const [challengeNumber, setChallengeNumber] = createSignal(0)
+  let challengeShown = false
   let frame: HTMLIFrameElement | undefined
   let backgroundTimer: number | undefined
   let timer: number | undefined
@@ -90,9 +93,14 @@ function requestAccess(key: string, origin: string, binding: string): Pending {
       } else if (status === 'initializing') {
         if (stage() === 'loading') setStage(status)
       } else if (status === 'interactive') {
+        if (!challengeShown) {
+          challengeShown = true
+          setChallengeNumber((number) => number + 1)
+        }
         window.clearTimeout(backgroundTimer)
         setStage(status)
       } else {
+        if (status === 'loading') challengeShown = false
         setStage(status)
         window.clearTimeout(backgroundTimer)
         backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
@@ -120,7 +128,7 @@ function requestAccess(key: string, origin: string, binding: string): Pending {
     backgroundTimer = window.setTimeout(timeout, BACKGROUND_CHALLENGE_TIMEOUT)
     timer = window.setTimeout(timeout, CHALLENGE_TIMEOUT)
   }
-  const prompt = { href: challenge.href, stage, attach, cancel }
+  const prompt = { href: challenge.href, stage, challengeNumber, attach, cancel }
   const request = { result, waiting: 0, prompt }
   pending.set(key, request)
   setPrompt(pending.values().next().value?.prompt)

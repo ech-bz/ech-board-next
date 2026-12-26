@@ -2,6 +2,7 @@ import type { Dict } from './ru'
 
 export const en: Dict = {
   'relay.accessTitle': 'Verify access',
+  'relay.accessChallengeNumber': 'CAPTCHA {number} / ???',
   'relay.accessStage.opening': 'while opening the verification page',
   'relay.accessStage.loading': 'while loading the CAPTCHA script',
   'relay.accessStage.initializing': 'while starting the CAPTCHA widget',

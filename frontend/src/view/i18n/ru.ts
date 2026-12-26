@@ -1,5 +1,6 @@
 export const ru = {
   'relay.accessTitle': 'Проверка доступа',
+  'relay.accessChallengeNumber': 'Капча {number} / ???',
   'relay.accessStage.opening': 'при открытии страницы проверки',
   'relay.accessStage.loading': 'при загрузке скрипта капчи',
   'relay.accessStage.initializing': 'при запуске виджета капчи',
